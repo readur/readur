@@ -221,7 +221,7 @@ jobs:
           # Install pinned ocrmypdf from PyPI instead of stale apt version.
           # Pinned so upstream releases can't break unrelated PRs (e.g. 17.8.0
           # moved --help/--version to stderr); Renovate bumps this pin.
-          pip3 install --no-cache-dir 'ocrmypdf==17.15.0'
+          pip3 install --no-cache-dir 'ocrmypdf==17.15.1'
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
@@ -341,7 +341,7 @@ jobs:
             antiword \
             catdoc
           # Pinned so upstream releases can't break unrelated PRs; Renovate bumps this pin.
-          pip3 install --no-cache-dir 'ocrmypdf==17.15.0'
+          pip3 install --no-cache-dir 'ocrmypdf==17.15.1'
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
