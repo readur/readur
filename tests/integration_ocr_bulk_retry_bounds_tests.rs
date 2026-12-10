@@ -10,6 +10,8 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use readur::models::Document;
+use readur::ocr::queue::EnqueueOutcome;
+use readur::services::ocr_retry_service::OcrRetryService;
 use readur::test_utils::{document_helpers, TestContext};
 
 async fn insert(ctx: &TestContext, user_id: Uuid) -> Document {
@@ -98,7 +100,7 @@ async fn bulk_retry_filter_limit_is_clamped() {
         insert(&ctx, user.user_response.id).await;
     }
 
-    for limit in [-1, 0, 100_000] {
+    for (limit, expected) in [(-1, 1), (0, 1), (100_000, 3)] {
         let (status, body) = post_bulk(
             &ctx,
             &token,
@@ -106,8 +108,11 @@ async fn bulk_retry_filter_limit_is_clamped() {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "limit {limit}: {body}");
-        let matched = body["matched_count"].as_u64().unwrap();
-        assert!((1..=1000).contains(&matched), "limit {limit}: {body}");
+        assert_eq!(
+            body["matched_count"],
+            json!(expected),
+            "limit {limit}: {body}"
+        );
     }
 }
 
@@ -139,12 +144,13 @@ async fn bulk_retry_does_not_wipe_text_when_not_enqueued() {
     let token = auth.login_user(&user.username, &user.password).await;
     let doc = insert(&ctx, user.user_response.id).await;
     set_text(&ctx, doc.id, "previously extracted text").await;
-    let _ = ctx
+    let setup = ctx
         .state()
         .queue_service
         .enqueue_document(doc.id, 5, 1)
         .await
         .unwrap();
+    assert!(matches!(setup, EnqueueOutcome::Queued(_)));
 
     let (status, body) = post_bulk(
         &ctx,
@@ -178,4 +184,42 @@ async fn bulk_retry_resets_text_when_enqueued() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["queued_count"], json!(1), "{body}");
     assert_eq!(ocr_text(&ctx, doc.id).await, None);
+}
+
+#[tokio::test]
+async fn retry_service_does_not_wipe_text_of_an_already_queued_document() {
+    let ctx = TestContext::new().await;
+    let user = ctx.auth_helper().create_test_user().await;
+    let user_id = user.user_response.id;
+    let queued = insert(&ctx, user_id).await;
+    let fresh = insert(&ctx, user_id).await;
+    set_text(&ctx, queued.id, "keep me").await;
+    set_text(&ctx, fresh.id, "old text").await;
+    sqlx::query("UPDATE documents SET ocr_retry_count = 2 WHERE id = $1")
+        .bind(fresh.id)
+        .execute(&ctx.state().db.pool)
+        .await
+        .unwrap();
+    let setup = ctx
+        .state()
+        .queue_service
+        .enqueue_document(queued.id, 5, 1)
+        .await
+        .unwrap();
+    assert!(matches!(setup, EnqueueOutcome::Queued(_)));
+
+    let result = OcrRetryService::new(ctx.state().clone())
+        .retry_specific_documents(user_id, vec![queued.id, fresh.id], None)
+        .await
+        .unwrap();
+    assert_eq!(result.queued_count, 1);
+    assert_eq!(ocr_text(&ctx, queued.id).await.as_deref(), Some("keep me"));
+    assert_eq!(ocr_text(&ctx, fresh.id).await, None);
+    let count: Option<i32> =
+        sqlx::query_scalar("SELECT ocr_retry_count FROM documents WHERE id = $1")
+            .bind(fresh.id)
+            .fetch_one(&ctx.state().db.pool)
+            .await
+            .unwrap();
+    assert_eq!(count, Some(3), "the retry count is kept, then incremented");
 }

@@ -70,10 +70,21 @@ const RETIRE_UNCLAIMABLE_SQL: &str = concat!(
     ", FALSE)"
 );
 
-/// Clears a document's OCR results ahead of a retry.
+/// What a retry does to the document's retry counter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetryCounter {
+    /// Start counting again from zero.
+    Clear,
+    /// Keep it, for callers that cap retries by that count.
+    Keep,
+}
+
+/// Clears a document's OCR results ahead of a retry; `$2` is whether to
+/// also clear the retry counter.
 const RESET_OCR_RESULTS_SQL: &str = "UPDATE documents \
      SET ocr_status = 'pending', ocr_text = NULL, ocr_error = NULL, \
-         ocr_failure_reason = NULL, ocr_retry_count = NULL, ocr_confidence = NULL, \
+         ocr_failure_reason = NULL, ocr_retry_count = CASE WHEN $2 THEN NULL ELSE ocr_retry_count END, \
+         ocr_confidence = NULL, \
          ocr_word_count = NULL, ocr_processing_time_ms = NULL, \
          ocr_completed_at = NULL, updated_at = NOW() \
      WHERE id = $1";
@@ -114,21 +125,8 @@ impl OcrQueueService {
         priority: i32,
         file_size: i64,
     ) -> Result<EnqueueOutcome> {
-        let mut tx = self.pool.begin().await?;
-        let outcome = insert_job(&mut tx, document_id, priority, file_size).await?;
-        tx.commit().await?;
-
-        match outcome {
-            EnqueueOutcome::Queued(_) => info!(
-                "Enqueued document {} with priority {} for OCR processing",
-                document_id, priority
-            ),
-            EnqueueOutcome::AlreadyQueued => info!(
-                "Document {} is already queued for OCR; no job added",
-                document_id
-            ),
-        }
-        Ok(outcome)
+        self.enqueue_then_reset(document_id, priority, file_size, None)
+            .await
     }
 
     /// Queues a document for a retry and, only if a job was added, clears
@@ -141,16 +139,42 @@ impl OcrQueueService {
         document_id: Uuid,
         priority: i32,
         file_size: i64,
+        retry_counter: RetryCounter,
+    ) -> Result<EnqueueOutcome> {
+        self.enqueue_then_reset(document_id, priority, file_size, Some(retry_counter))
+            .await
+    }
+
+    /// Adds the job and, when `reset` is set and a job was added, resets the
+    /// document's OCR results, all in one transaction.
+    async fn enqueue_then_reset(
+        &self,
+        document_id: Uuid,
+        priority: i32,
+        file_size: i64,
+        reset: Option<RetryCounter>,
     ) -> Result<EnqueueOutcome> {
         let mut tx = self.pool.begin().await?;
         let outcome = insert_job(&mut tx, document_id, priority, file_size).await?;
-        if matches!(outcome, EnqueueOutcome::Queued(_)) {
+        if let (EnqueueOutcome::Queued(_), Some(counter)) = (outcome, reset) {
             sqlx::query(RESET_OCR_RESULTS_SQL)
                 .bind(document_id)
+                .bind(counter == RetryCounter::Clear)
                 .execute(&mut *tx)
                 .await?;
         }
         tx.commit().await?;
+
+        match outcome {
+            EnqueueOutcome::Queued(_) => info!(
+                "Enqueued document {} with priority {} for OCR processing",
+                document_id, priority
+            ),
+            EnqueueOutcome::AlreadyQueued => info!(
+                "Document {} is already queued for OCR; no job added",
+                document_id
+            ),
+        }
         Ok(outcome)
     }
 

@@ -33,7 +33,7 @@ pub use cancel::{
 };
 pub(crate) use claim::lock_claimed_job;
 pub use claim::{ClaimLoss, JobClaim, JobRun, HEARTBEAT_INTERVAL};
-pub use enqueue::EnqueueOutcome;
+pub use enqueue::{EnqueueOutcome, RetryCounter};
 
 /// Upper bound on concurrent OCR jobs, to avoid exhausting the background DB pool.
 const MAX_CONCURRENT_OCR_JOBS: usize = 15;

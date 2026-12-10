@@ -15,7 +15,7 @@ use crate::{
     auth::AuthUser,
     db::sanitize::{strip_nul, strip_nul_vec},
     models::UserRole,
-    ocr::queue::EnqueueOutcome,
+    ocr::queue::{EnqueueOutcome, RetryCounter},
     services::ocr_retry_service::{retry_priority, OcrRetryFilter},
     AppState,
 };
@@ -194,7 +194,12 @@ pub async fn bulk_retry_ocr(
 
             match state
                 .queue_service
-                .enqueue_document_resetting_ocr(doc.id, priority, doc.file_size)
+                .enqueue_document_resetting_ocr(
+                    doc.id,
+                    priority,
+                    doc.file_size,
+                    RetryCounter::Clear,
+                )
                 .await
             {
                 Ok(EnqueueOutcome::AlreadyQueued) => {
