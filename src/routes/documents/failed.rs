@@ -139,12 +139,14 @@ pub async fn get_failed_documents(
         .unwrap_or(0);
     
     // Convert to JSON response format
+    let is_admin = auth_user.user.role == UserRole::Admin;
     let documents: Vec<serde_json::Value> = failed_docs.iter().map(|row| {
         serde_json::json!({
             "id": row.get::<uuid::Uuid, _>("id"),
             "filename": row.get::<String, _>("filename"),
             "original_filename": row.get::<Option<String>, _>("original_filename"),
-            "file_path": row.get::<Option<String>, _>("file_path"),
+            // The server path is for admins; owners get null, as for a file never stored.
+            "file_path": if is_admin { row.get::<Option<String>, _>("file_path") } else { None },
             "file_size": row.get::<Option<i64>, _>("file_size"),
             "mime_type": row.get::<Option<String>, _>("mime_type"),
             "content": row.get::<Option<String>, _>("content"),
@@ -334,7 +336,7 @@ pub async fn get_failed_ocr_documents(
             "total": total_count,
             "limit": limit,
             "offset": offset,
-            "has_more": offset + limit < total_count
+            "has_more": offset.saturating_add(limit) < total_count
         },
         "statistics": {
             "total_failed": total_count,
