@@ -2,7 +2,7 @@ use std::sync::Arc;
 use ts_rs::TS;
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     routing::{get, post},
     Json, Router,
@@ -10,7 +10,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing::{error, info, warn};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::auth::AuthUser;
@@ -19,6 +19,7 @@ use crate::models::source::{
     WebDAVScanFailureType,
 };
 use crate::models::source_error::{SourceErrorSeverity, SourceErrorType};
+use crate::utils::bounds::{clamp_page, MAX_LIST_PAGE};
 use crate::AppState;
 
 /// Map generic source error type to WebDAV-specific type
@@ -86,6 +87,15 @@ pub struct ScanFailureStatsResponse {
     pub ready_for_retry: i64,
 }
 
+/// Page of `GET /api/webdav/scan/failures`.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ScanFailuresPageQuery {
+    /// Failures per page (default 50, at most 200; values below 1 read as 1)
+    pub limit: Option<i64>,
+    /// Failures to skip (negative reads as 0)
+    pub offset: Option<i64>,
+}
+
 #[derive(Debug, Serialize, ToSchema, TS)]
 #[ts(export)]
 pub struct ScanFailuresListResponse {
@@ -97,6 +107,7 @@ pub struct ScanFailuresListResponse {
 #[utoipa::path(
     get,
     path = "/api/webdav/scan/failures",
+    params(ScanFailuresPageQuery),
     responses(
         (status = 200, description = "List of scan failures", body = ScanFailuresListResponse),
         (status = 401, description = "Unauthorized"),
@@ -110,6 +121,7 @@ pub struct ScanFailuresListResponse {
 pub async fn list_scan_failures(
     State(state): State<Arc<AppState>>,
     auth_user: AuthUser,
+    Query(page): Query<ScanFailuresPageQuery>,
 ) -> Result<Json<ScanFailuresListResponse>, StatusCode> {
     info!(
         "📋 Listing WebDAV scan failures for user: {}",
@@ -118,9 +130,12 @@ pub async fn list_scan_failures(
 
     // Get WebDAV failures from generic system using source type filter
     use crate::models::{ErrorSourceType, ListFailuresQuery};
+    let (limit, offset) = clamp_page(page.limit, page.offset, 50, MAX_LIST_PAGE);
     let query = ListFailuresQuery {
         source_type: Some(ErrorSourceType::WebDAV),
         include_resolved: Some(false),
+        limit: i32::try_from(limit).ok(),
+        offset: Some(i32::try_from(offset).unwrap_or(i32::MAX)),
         ..Default::default()
     };
 

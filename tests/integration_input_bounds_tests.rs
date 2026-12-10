@@ -346,6 +346,27 @@ async fn source_errors_list_clamps_limit_and_offset() {
 }
 
 #[tokio::test]
+async fn webdav_scan_failures_list_takes_limit_and_offset() {
+    let ctx = TestContext::new().await;
+    let (token, user_id) = user(&ctx).await;
+    seed_sql(
+        &ctx,
+        "INSERT INTO source_scan_failures (user_id, source_type, resource_path)
+         SELECT $1, 'webdav', '/dir' || g FROM generate_series(1, 3) g",
+        user_id,
+    )
+    .await;
+    let path = "/api/webdav/scan/failures";
+
+    assert_page_bounds(&ctx, &token, path, |b| len(&b["failures"])).await;
+    let (status, body) = get(&ctx, &format!("{path}?limit=2&offset=2"), &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(len(&body["failures"]), 1, "{body}");
+
+    ctx.cleanup_and_close().await.ok();
+}
+
+#[tokio::test]
 async fn comments_list_treats_a_negative_offset_as_zero() {
     let ctx = TestContext::new().await;
     let (token, user_id) = user(&ctx).await;
