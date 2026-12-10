@@ -38,7 +38,10 @@ pub fn validate_and_sanitize_path(input_path: &str) -> Result<String> {
                     ));
                 }
 
-                // Check for control characters (except newline and tab which might be in file content)
+                // Check for control characters. Newline and tab stay allowed
+                // here only so stored files whose recorded names contain them
+                // (allowed by older releases) can still be read and deleted;
+                // new filenames are rejected by `validate_filename`.
                 for ch in name_str.chars() {
                     if ch.is_control() && ch != '\n' && ch != '\t' {
                         return Err(anyhow::anyhow!("Filename contains control characters"));
