@@ -56,6 +56,16 @@ function initialState(editing: LabelData | undefined, prefilledName: string): Fo
   };
 }
 
+/** What to send for the description: an edit that emptied it sends "" (omitting it would keep the old text). */
+function descriptionPayload(
+  description: string,
+  changed: boolean,
+  editing: boolean,
+): string | undefined {
+  if (editing) return changed ? description : undefined;
+  return description || undefined;
+}
+
 function hasErrorCode(error: unknown, code: string): boolean {
   return (
     axios.isAxiosError(error) &&
@@ -127,7 +137,7 @@ function LabelCreateDialog({
       const backgroundChanged = form.background_color !== (editingLabel?.background_color ?? '');
       await onSubmit({
         name,
-        description: !editingLabel || descriptionChanged ? description || undefined : undefined,
+        description: descriptionPayload(description, descriptionChanged, Boolean(editingLabel)),
         color: form.color.trim(),
         background_color:
           !editingLabel || backgroundChanged ? form.background_color || undefined : undefined,

@@ -152,3 +152,18 @@ async fn label_update_db_error_is_not_echoed() {
         assert!(!text.contains(leak), "{leak} leaked: {text}");
     }
 }
+
+#[tokio::test]
+async fn update_with_empty_description_clears_it() {
+    let s = Setup::new().await;
+    let (_, label, _) = s
+        .create(json!({"name": "described", "description": "old words"}))
+        .await;
+    let uri = format!("/api/labels/{}", label["id"].as_str().unwrap());
+
+    let (status, body, text) = s.send("PUT", &uri, json!({"description": ""})).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(body["description"], "");
+    let (_, fetched, _) = s.send("GET", &uri, json!({})).await;
+    assert_eq!(fetched["description"], "");
+}

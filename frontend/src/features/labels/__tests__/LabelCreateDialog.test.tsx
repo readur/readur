@@ -297,6 +297,14 @@ describe('LabelCreateDialog', () => {
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: 'New words' }));
     });
 
+    test('clearing the description sends an empty string so the server clears it', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, editingLabel });
+      await user.clear(descriptionField());
+      await user.click(submitButton('Update'));
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: '' }));
+    });
+
     test('does not submit a changed description that is still too long', async () => {
       const onSubmit = vi.fn();
       renderDialog({ onSubmit, editingLabel: { ...editingLabel, description: 'd'.repeat(1500) } });
