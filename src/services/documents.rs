@@ -267,6 +267,7 @@ async fn ingest_upload(
         label_ids,
     } = request;
 
+    check_upload_filename(&filename)?;
     let owner_settings = upload_settings(state, user.id).await?;
     check_upload_size_against(
         &filename,
@@ -281,6 +282,7 @@ async fn ingest_upload(
 
     info!("Uploading document: {} ({} bytes)", filename, data.len());
 
+    let mime_type = stored_upload_mime(&data, &filename, &mime_type);
     let file_info = upload_file_info(user, &filename, &mime_type, &data).await;
 
     let ingestion_service =
@@ -424,6 +426,32 @@ async fn finish_new_upload(
         status: "success".to_string(),
         message: "Document uploaded successfully".to_string(),
         warnings,
+    }
+}
+
+/// Rejects an upload filename that no storage backend should accept
+/// (control characters, path separators, reserved names, ...), so every
+/// backend gets the same check, not only local storage.
+fn check_upload_filename(filename: &str) -> Result<(), DocumentError> {
+    crate::utils::security::validate_filename(filename)
+        .map(|_| ())
+        .map_err(|e| DocumentError::BadRequest(format!("Invalid filename: {}", e)))
+}
+
+/// The MIME type to store for an upload: detected from its bytes (falling
+/// back to the declared type when the bytes are not recognised), and never
+/// an active content type, which is stored as `application/octet-stream`.
+fn stored_upload_mime(data: &[u8], filename: &str, declared: &str) -> String {
+    let detected =
+        crate::mime_detection::detect_mime_from_content(data, filename, Some(declared)).mime_type;
+    if crate::utils::security::is_active_content_mime(&detected) {
+        warn!(
+            "Upload {} has active content type {} (declared {}); storing as application/octet-stream",
+            filename, detected, declared
+        );
+        "application/octet-stream".to_string()
+    } else {
+        detected
     }
 }
 
