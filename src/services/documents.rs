@@ -440,19 +440,25 @@ fn check_upload_filename(filename: &str) -> Result<(), DocumentError> {
 
 /// The MIME type to store for an upload: detected from its bytes (falling
 /// back to the declared type when the bytes are not recognised), and never
-/// an active content type, which is stored as `application/octet-stream`.
+/// an active content type. When detection says active content (e.g. a text
+/// file that starts with markup) but the client declared a safe-inline type,
+/// the declared type is kept: it is served with `nosniff` and never executes.
+/// Otherwise active content is stored as `application/octet-stream`.
 fn stored_upload_mime(data: &[u8], filename: &str, declared: &str) -> String {
+    use crate::utils::security::{is_active_content_mime, is_safe_inline_mime};
     let detected =
         crate::mime_detection::detect_mime_from_content(data, filename, Some(declared)).mime_type;
-    if crate::utils::security::is_active_content_mime(&detected) {
-        warn!(
-            "Upload {} has active content type {} (declared {}); storing as application/octet-stream",
-            filename, detected, declared
-        );
-        "application/octet-stream".to_string()
-    } else {
-        detected
+    if !is_active_content_mime(&detected) {
+        return detected;
     }
+    if is_safe_inline_mime(declared) {
+        return declared.to_string();
+    }
+    warn!(
+        "Upload {:?} has active content type {:?} (declared {:?}); storing as application/octet-stream",
+        filename, detected, declared
+    );
+    "application/octet-stream".to_string()
 }
 
 /// Describes an uploaded file for ingestion, including any metadata that

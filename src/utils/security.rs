@@ -140,7 +140,7 @@ fn sanitize_filename(filename: &str) -> String {
             // Replace problematic characters with underscores
             '<' | '>' | ':' | '"' | '|' | '?' | '*' => sanitized.push('_'),
             // Allow most other characters
-            _ if !ch.is_control() || ch == '\n' || ch == '\t' => sanitized.push(ch),
+            _ if !ch.is_control() => sanitized.push(ch),
             // Skip control characters
             _ => {}
         }
@@ -378,15 +378,20 @@ pub fn is_active_content_mime(mime: &str) -> bool {
         .trim()
         .to_ascii_lowercase();
     mime.is_empty()
+        // Any XML-based type (RSS, Atom, XHTML variants, ...) can carry markup
+        // or stylesheets a browser will interpret.
+        || mime.ends_with("+xml")
         || matches!(
             mime.as_str(),
             "text/html"
-                | "application/xhtml+xml"
-                | "image/svg+xml"
                 | "text/xml"
                 | "application/xml"
+                | "text/xsl"
                 | "text/javascript"
                 | "application/javascript"
+                | "application/x-javascript"
+                | "application/ecmascript"
+                | "text/ecmascript"
                 | "application/x-shockwave-flash"
         )
 }
@@ -461,6 +466,27 @@ mod tests {
         assert!(is_active_content_mime("image/svg+xml"));
         assert!(!is_active_content_mime("application/pdf"));
         assert!(!is_active_content_mime("image/png"));
+        for active in [
+            "application/rss+xml",
+            "application/atom+xml",
+            "application/vnd.wap.xhtml+xml",
+            "Application/Foo+XML; charset=utf-8",
+            "text/xsl",
+            "application/x-javascript",
+            "application/ecmascript",
+            "text/ecmascript",
+        ] {
+            assert!(is_active_content_mime(active), "{active}");
+        }
+        assert!(!is_active_content_mime("text/plain"));
+        assert!(!is_active_content_mime(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ));
+    }
+
+    #[test]
+    fn test_sanitize_filename_drops_all_control_characters() {
+        assert_eq!(sanitize_filename("a\tb\nc\rd.pdf"), "abcd.pdf");
     }
 
     #[test]

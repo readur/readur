@@ -95,6 +95,25 @@ async fn upload_html_declared_as_html_is_not_stored_as_html() {
 }
 
 #[tokio::test]
+async fn upload_svg_declared_as_png_keeps_declared_png() {
+    // SVG has no magic bytes, so the declared safe type is kept. That is not
+    // executable: it is served as image/png with nosniff, so a browser never
+    // runs it as SVG, and the viewer only shows it as a (broken) image.
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>"#;
+    let mime = uploaded_mime("x.png", "image/png", svg).await;
+    assert_eq!(mime, "image/png");
+}
+
+#[tokio::test]
+async fn upload_text_with_markup_declared_plain_keeps_plain_text() {
+    // Magic-byte detection calls this text/html; the declared type is safe
+    // inline (served with nosniff, never executed), so it is kept and the
+    // file still gets plain-text extraction.
+    let mime = uploaded_mime("notes.txt", "text/plain", b"<!-- x -->\nhello").await;
+    assert_eq!(mime, "text/plain");
+}
+
+#[tokio::test]
 async fn upload_png_declared_as_html_is_stored_as_png() {
     let mime = uploaded_mime("pic.png", "text/html", &fixture("small_50x50.png")).await;
     assert_eq!(mime, "image/png");
