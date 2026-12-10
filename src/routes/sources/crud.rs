@@ -13,7 +13,7 @@ use crate::{
     db::unique_violation::is_source_name_taken,
     errors::source::SourceError,
     models::{
-        merge_stored_secrets, CreateSource, SourceResponse, SourceType, SourceWithStats,
+        merge_stored_secrets, CreateSource, Source, SourceResponse, SourceType, SourceWithStats,
         UpdateSource, User, UserRole,
     },
     services::local_folder_service::{authorize_local_folder_paths, LocalFolderPathError},
@@ -23,6 +23,9 @@ use crate::{
     utils::outbound::{validate_outbound_url, validate_outbound_url_for_config},
     AppState,
 };
+
+use super::config_rules::validate_source_name;
+pub use super::config_rules::validate_source_semantics;
 
 /// How long a delete waits for a stopped sync task to exit.
 const SYNC_STOP_WAIT: Duration = Duration::from_secs(5);
@@ -73,13 +76,15 @@ pub async fn list_sources(
 pub async fn create_source(
     auth_user: AuthUser,
     State(state): State<Arc<AppState>>,
-    Json(source_data): Json<CreateSource>,
+    Json(mut source_data): Json<CreateSource>,
 ) -> Result<(StatusCode, Json<SourceResponse>), SourceError> {
-    // Validate source configuration based on type
-    if let Err(validation_error) = validate_source_config(&source_data) {
+    source_data.name =
+        validate_source_name(&source_data.name).map_err(SourceError::validation_failed)?;
+    source_data.config = validate_source_semantics(&source_data.source_type, &source_data.config)
+        .map_err(|validation_error| {
         error!("Source validation failed: {}", validation_error);
-        return Err(SourceError::configuration_invalid(validation_error));
-    }
+        SourceError::configuration_invalid(validation_error)
+    })?;
 
     authorize_source_config(
         source_data.source_type,
@@ -222,35 +227,20 @@ pub async fn update_source(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
 
-    // Validate config if provided
-    if let Some(config) = update_data.config.take() {
-        let config = match merge_stored_secrets(existing.source_type, &existing.config, config) {
-            Ok(config) => config,
-            Err(refused) => return Ok(super::validation::secret_reuse_refused(refused)),
-        };
-        if let Err(validation_error) = validate_config_for_type(&existing.source_type, &config) {
-            error!(
-                "Config validation failed for source {}: {}",
-                source_id, validation_error
-            );
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        authorize_source_config(
-            existing.source_type,
-            &config,
-            &auth_user.user,
-            &state,
-            false,
-        )
-        .await
-        .map_err(|rejection| match rejection {
-            ConfigRejection::Forbidden => StatusCode::FORBIDDEN,
-            ConfigRejection::Invalid(reason) => {
-                error!("Config rejected for source {}: {}", source_id, reason);
-                StatusCode::BAD_REQUEST
-            }
+    // Fields absent from the request are not re-validated, so a stored value
+    // from before a rule existed does not block other changes.
+    if let Some(name) = update_data.name.take() {
+        let name = validate_source_name(&name).map_err(|reason| {
+            info!("Not renaming source {}: {}", source_id, reason);
+            StatusCode::BAD_REQUEST
         })?;
-        update_data.config = Some(config);
+        update_data.name = Some(name);
+    }
+    if let Some(config) = update_data.config.take() {
+        match checked_update_config(&existing, config, &auth_user.user, &state).await {
+            Ok(config) => update_data.config = Some(config),
+            Err(response) => return Ok(response),
+        }
     }
 
     // A disabled source must not keep syncing; a stop with nothing running is fine.
@@ -364,33 +354,34 @@ pub async fn delete_source(
     }
 }
 
-/// Validate source configuration based on type
-fn validate_source_config(source: &CreateSource) -> Result<(), &'static str> {
-    validate_config_for_type(&source.source_type, &source.config)
-}
-
-/// Validate configuration for a specific source type
-pub fn validate_config_for_type(
-    source_type: &SourceType,
-    config: &serde_json::Value,
-) -> Result<(), &'static str> {
-    match source_type {
-        SourceType::WebDAV => {
-            let _: crate::models::WebDAVSourceConfig = serde_json::from_value(config.clone())
-                .map_err(|_| "Invalid WebDAV configuration")?;
-            Ok(())
-        }
-        SourceType::LocalFolder => {
-            let _: crate::models::LocalFolderSourceConfig = serde_json::from_value(config.clone())
-                .map_err(|_| "Invalid Local Folder configuration")?;
-            Ok(())
-        }
-        SourceType::S3 => {
-            let _: crate::models::S3SourceConfig =
-                serde_json::from_value(config.clone()).map_err(|_| "Invalid S3 configuration")?;
-            Ok(())
-        }
-    }
+/// The configuration to store when updating `existing`: the incoming one with
+/// stored secrets carried over, checked and normalized, then authorized for
+/// `user`. A refusal is returned as the response to send.
+async fn checked_update_config(
+    existing: &Source,
+    config: serde_json::Value,
+    user: &User,
+    state: &AppState,
+) -> Result<serde_json::Value, Response> {
+    let merged = merge_stored_secrets(existing.source_type, &existing.config, config)
+        .map_err(super::validation::secret_reuse_refused)?;
+    let config = validate_source_semantics(&existing.source_type, &merged).map_err(|reason| {
+        error!(
+            "Config validation failed for source {}: {}",
+            existing.id, reason
+        );
+        StatusCode::BAD_REQUEST.into_response()
+    })?;
+    authorize_source_config(existing.source_type, &config, user, state, false)
+        .await
+        .map_err(|rejection| match rejection {
+            ConfigRejection::Forbidden => StatusCode::FORBIDDEN.into_response(),
+            ConfigRejection::Invalid(reason) => {
+                error!("Config rejected for source {}: {}", existing.id, reason);
+                StatusCode::BAD_REQUEST.into_response()
+            }
+        })?;
+    Ok(config)
 }
 
 /// Why a source configuration was refused beyond its basic shape.
