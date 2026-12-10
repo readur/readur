@@ -699,7 +699,7 @@ async fn get_filtered_documents(
 }
 
 /// Most documents one bulk retry request may select.
-const MAX_BULK_RETRY: i64 = 1000;
+const MAX_BULK_RETRY: i64 = crate::utils::bounds::MAX_BULK_IDS as i64;
 
 /// The row limit for a filter-mode retry: the requested limit clamped to
 /// `1..=MAX_BULK_RETRY`, or `MAX_BULK_RETRY` when none was requested.

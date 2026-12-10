@@ -9,8 +9,12 @@ use tracing::{debug, error, warn};
 
 use super::types::{DocumentUploadResponse, PaginatedDocumentsResponse, PaginationQuery};
 use crate::{
-    auth::AuthUser, errors::document::DocumentError, models::DocumentResponse,
-    services::documents as documents_service, AppState,
+    auth::AuthUser,
+    errors::document::DocumentError,
+    models::DocumentResponse,
+    services::documents as documents_service,
+    utils::bounds::{clamp_page, MAX_DOCUMENT_PAGE, MAX_LIST_PAGE},
+    AppState,
 };
 
 /// Upload a new document
@@ -259,6 +263,7 @@ pub async fn list_documents(
 ) -> Result<Json<PaginatedDocumentsResponse>, DocumentError> {
     let filters = query.filters();
     filters.validate().map_err(DocumentError::InvalidQuery)?;
+    let (limit, offset) = clamp_page(query.limit, query.offset, 25, MAX_DOCUMENT_PAGE);
 
     let response = documents_service::list_documents(
         &state,
@@ -266,8 +271,8 @@ pub async fn list_documents(
         &filters,
         query.sort_by,
         query.sort_order,
-        query.limit.unwrap_or(25),
-        query.offset.unwrap_or(0),
+        limit,
+        offset,
     )
     .await
     .map_err(|e| {
@@ -449,8 +454,7 @@ pub async fn get_user_duplicates(
     auth_user: AuthUser,
     Query(query): Query<PaginationQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let limit = query.limit.unwrap_or(25);
-    let offset = query.offset.unwrap_or(0);
+    let (limit, offset) = clamp_page(query.limit, query.offset, 25, MAX_LIST_PAGE);
 
     let duplicates = state
         .db

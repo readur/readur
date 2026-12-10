@@ -15,6 +15,7 @@ use crate::{
         LabelRemoveOutcome, LabelReplaceOutcome,
     },
     errors::label::LabelError,
+    utils::bounds::MAX_BULK_IDS,
     AppState,
 };
 
@@ -260,6 +261,9 @@ pub async fn update_document_labels(
     auth_user: AuthUser,
     Json(payload): Json<LabelAssignment>,
 ) -> Result<Json<Vec<Label>>, StatusCode> {
+    if payload.label_ids.len() > MAX_BULK_IDS {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let outcome = state
         .db
         .replace_document_labels_for_user(document_id, &payload.label_ids, auth_user.user.id)
@@ -367,6 +371,9 @@ pub async fn bulk_update_document_labels(
     Json(payload): Json<BulkUpdateRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let mode = BulkLabelMode::parse(&payload.mode).ok_or(StatusCode::BAD_REQUEST)?;
+    if payload.document_ids.len() > MAX_BULK_IDS || payload.label_ids.len() > MAX_BULK_IDS {
+        return Err(StatusCode::BAD_REQUEST);
+    }
 
     let outcome = state
         .db

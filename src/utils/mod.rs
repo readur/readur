@@ -1,3 +1,4 @@
+pub mod bounds;
 pub mod client_ip;
 pub mod debug;
 pub mod extension_filter;
