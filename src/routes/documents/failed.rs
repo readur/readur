@@ -12,6 +12,7 @@ use crate::{
     auth::AuthUser,
     db::sanitize::ToDb,
     models::UserRole,
+    utils::bounds::{clamp_page, MAX_LIST_PAGE},
     AppState,
 };
 use super::types::FailedDocumentsQuery;
@@ -41,8 +42,7 @@ pub async fn get_failed_documents(
     auth_user: AuthUser,
     Query(params): Query<FailedDocumentsQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let limit = params.limit.unwrap_or(25);
-    let offset = params.offset.unwrap_or(0);
+    let (limit, offset) = clamp_page(params.limit, params.offset, 25, MAX_LIST_PAGE);
     
     // Query the unified failed_documents table
     let mut query_builder = sqlx::QueryBuilder::new(
@@ -237,8 +237,7 @@ pub async fn get_failed_ocr_documents(
     auth_user: AuthUser,
     Query(pagination): Query<super::types::PaginationQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let limit = pagination.limit.unwrap_or(50);
-    let offset = pagination.offset.unwrap_or(0);
+    let (limit, offset) = clamp_page(pagination.limit, pagination.offset, 50, MAX_LIST_PAGE);
     
     // Get failed OCR documents with additional failure details
     let failed_docs = sqlx::query(
