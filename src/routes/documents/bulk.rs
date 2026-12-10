@@ -8,12 +8,10 @@ use tracing::{debug, error, info, warn};
 
 use serde::Deserialize;
 
-use crate::{
-    auth::AuthUser,
-    models::UserRole,
-    AppState,
+use super::types::{
+    BulkDeleteRequest, BulkDeleteResponse, DeleteLowConfidenceRequest, FailedOcrCleanupRequest,
 };
-use super::types::{BulkDeleteRequest, DeleteLowConfidenceRequest, FailedOcrCleanupRequest, BulkDeleteResponse};
+use crate::{auth::AuthUser, models::UserRole, AppState};
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 pub struct CleanupScopeQuery {
@@ -127,8 +125,10 @@ pub async fn bulk_delete_documents(
         total_files_failed: files_failed,
     };
 
-    info!("Bulk delete completed: {} deleted, {} failed", 
-        response.deleted_count, response.failed_count);
+    info!(
+        "Bulk delete completed: {} deleted, {} failed",
+        response.deleted_count, response.failed_count
+    );
 
     Ok(Json(response))
 }
@@ -163,7 +163,10 @@ pub async fn delete_low_confidence_documents(
 
     let preview_only = request.preview_only.unwrap_or(false);
 
-    info!("Finding documents with OCR confidence <= {}", request.max_confidence);
+    info!(
+        "Finding documents with OCR confidence <= {}",
+        request.max_confidence
+    );
 
     // Find documents with low confidence
     let low_confidence_docs = state
@@ -185,19 +188,21 @@ pub async fn delete_low_confidence_documents(
         let preview_docs: Vec<_> = low_confidence_docs
             .iter()
             .take(10) // Show max 10 in preview
-            .map(|doc| serde_json::json!({
-                "id": doc.id.to_string(),
-                "filename": doc.original_filename,
-                "ocr_confidence": doc.ocr_confidence,
-                "created_at": doc.created_at
-            }))
+            .map(|doc| {
+                serde_json::json!({
+                    "id": doc.id.to_string(),
+                    "filename": doc.original_filename,
+                    "ocr_confidence": doc.ocr_confidence,
+                    "created_at": doc.created_at
+                })
+            })
             .collect();
 
         return Ok(Json(serde_json::json!({
             "preview": true,
             "total_found": low_confidence_docs.len(),
             "documents": preview_docs,
-            "message": format!("Found {} documents with OCR confidence <= {}", 
+            "message": format!("Found {} documents with OCR confidence <= {}",
                 low_confidence_docs.len(), request.max_confidence)
         })));
     }
@@ -244,8 +249,11 @@ pub async fn delete_low_confidence_documents(
         }
     }
 
-    info!("Low confidence delete completed: {} deleted, {} failed", 
-        deleted_ids.len(), failed_ids.len());
+    info!(
+        "Low confidence delete completed: {} deleted, {} failed",
+        deleted_ids.len(),
+        failed_ids.len()
+    );
 
     Ok(Json(serde_json::json!({
         "deleted_count": deleted_ids.len(),
@@ -254,7 +262,7 @@ pub async fn delete_low_confidence_documents(
         "files_failed": files_failed,
         "deleted_documents": deleted_ids,
         "failed_documents": failed_ids,
-        "message": format!("Deleted {} documents with OCR confidence <= {}", 
+        "message": format!("Deleted {} documents with OCR confidence <= {}",
             deleted_ids.len(), request.max_confidence)
     })))
 }
@@ -266,13 +274,15 @@ fn failed_ocr_preview(docs: &[crate::models::Document]) -> serde_json::Value {
     let preview_docs: Vec<_> = docs
         .iter()
         .take(10) // Show max 10 in preview
-        .map(|doc| serde_json::json!({
-            "id": doc.id.to_string(),
-            "filename": doc.original_filename,
-            "file_size": doc.file_size,
-            "ocr_status": doc.ocr_status,
-            "created_at": doc.created_at
-        }))
+        .map(|doc| {
+            serde_json::json!({
+                "id": doc.id.to_string(),
+                "filename": doc.original_filename,
+                "file_size": doc.file_size,
+                "ocr_status": doc.ocr_status,
+                "created_at": doc.created_at
+            })
+        })
         .collect();
 
     serde_json::json!({
@@ -297,7 +307,9 @@ fn failed_ocr_preview(docs: &[crate::models::Document]) -> serde_json::Value {
     request_body(content = FailedOcrCleanupRequest, description = "Optional; omit to delete"),
     responses(
         (status = 200, description = "Failed OCR delete results, or the preview when `preview_only` is true"),
+        (status = 400, description = "Body is not valid JSON"),
         (status = 401, description = "Unauthorized"),
+        (status = 422, description = "Body has a field other than `preview_only`"),
         (status = 500, description = "Internal server error")
     )
 )]
@@ -371,8 +383,11 @@ pub async fn delete_failed_ocr_documents(
         }
     }
 
-    info!("Failed OCR delete completed: {} deleted, {} failed", 
-        deleted_ids.len(), failed_ids.len());
+    info!(
+        "Failed OCR delete completed: {} deleted, {} failed",
+        deleted_ids.len(),
+        failed_ids.len()
+    );
 
     Ok(Json(serde_json::json!({
         "deleted_count": deleted_ids.len(),
@@ -440,12 +455,7 @@ pub async fn get_cleanup_preview(
     if include_failed {
         let failed_docs = state
             .db
-            .find_failed_ocr_documents(
-                auth_user.user.id,
-                scope_role,
-                100,
-                0,
-            )
+            .find_failed_ocr_documents(auth_user.user.id, scope_role, 100, 0)
             .await
             .map_err(|e| {
                 error!("Database error finding failed OCR documents: {}", e);
