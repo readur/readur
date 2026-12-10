@@ -8,6 +8,7 @@ import Label from './Label';
 import {
   DEFAULT_LABEL_COLOR,
   LABEL_ICONS,
+  labelIcon,
   isHexColor,
   type LabelData,
   type LabelDraft,
@@ -104,7 +105,8 @@ function LabelCreateDialog({
         description: form.description.trim() || undefined,
         color: form.color.trim(),
         background_color: form.background_color || undefined,
-        icon: form.icon || undefined,
+        // A stored icon the API no longer accepts is left out so the rest of the label can be saved.
+        icon: labelIcon(form.icon) ? form.icon : undefined,
       });
       onClose();
     } catch (error) {

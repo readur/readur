@@ -79,6 +79,7 @@ pub async fn get_labels(
     responses(
         (status = 201, description = "Label created successfully", body = Label),
         (status = 400, description = "Invalid input or label already exists"),
+        (status = 409, description = "Label limit reached"),
     )
 )]
 pub async fn create_label(
@@ -87,6 +88,7 @@ pub async fn create_label(
     Json(payload): Json<CreateLabel>,
 ) -> Result<(StatusCode, Json<Label>), LabelError> {
     payload.validate()?;
+    state.db.ensure_label_capacity(auth_user.user.id).await?;
 
     let label = state
         .db
@@ -97,7 +99,7 @@ pub async fn create_label(
             if is_label_name_taken(&e) {
                 LabelError::duplicate_name(payload.name.clone())
             } else {
-                LabelError::invalid_name(payload.name.clone(), e.to_string())
+                LabelError::Internal
             }
         })?;
 
@@ -163,11 +165,10 @@ pub async fn update_label(
         .await
         .map_err(|e| {
             tracing::error!("Failed to update label: {}", e);
-            let name = payload.name.clone().unwrap_or_default();
             if is_label_name_taken(&e) {
-                LabelError::duplicate_name(name)
+                LabelError::duplicate_name(payload.name.clone().unwrap_or_default())
             } else {
-                LabelError::invalid_name(name, e.to_string())
+                LabelError::Internal
             }
         })?;
 

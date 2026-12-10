@@ -268,13 +268,26 @@ describe('LabelCreateDialog', () => {
       });
     });
 
+    test('leaves out a stored icon the API no longer accepts', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, editingLabel: { ...editingLabel, icon: 'legacy-thing' } });
+      await user.clear(nameField());
+      await user.paste('Renamed');
+      await user.click(submitButton('Update'));
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Renamed', icon: undefined }),
+      );
+    });
+
     test('sends only the name when nothing else is set', async () => {
       const onSubmit = vi.fn();
       renderDialog({ onSubmit });
       await user.click(nameField());
       await user.paste('Minimal Label');
       await user.click(submitButton());
-      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Minimal Label', description: undefined }));
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Minimal Label', description: undefined }),
+      );
     });
 
     test('trims the name', async () => {
@@ -296,7 +309,10 @@ describe('LabelCreateDialog', () => {
     test('shows the server error and stays open', async () => {
       const onClose = vi.fn();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-      renderDialog({ onClose, onSubmit: vi.fn().mockRejectedValue(new Error('Name already taken')) });
+      renderDialog({
+        onClose,
+        onSubmit: vi.fn().mockRejectedValue(new Error('Name already taken')),
+      });
       await user.type(nameField(), 'Dup');
       await user.click(submitButton());
       expect(await screen.findByText('Name already taken')).toBeInTheDocument();
@@ -319,9 +335,16 @@ describe('LabelCreateDialog', () => {
       renderDialog({ onSubmit });
       await user.type(nameField(), 'Test Label');
       await user.click(submitButton());
-      await waitFor(() => expect(screen.getByRole('button', { name: /saving/i })).toHaveAttribute('aria-busy', 'true'));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /saving/i })).toHaveAttribute(
+          'aria-busy',
+          'true',
+        ),
+      );
       resolve();
-      await waitFor(() => expect(screen.queryByRole('button', { name: /saving/i })).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /saving/i })).not.toBeInTheDocument(),
+      );
     });
 
     test('disables the fields while saving', async () => {
@@ -361,12 +384,16 @@ describe('LabelCreateDialog', () => {
       await user.keyboard('{Escape}');
       expect(onClose).not.toHaveBeenCalled();
       resolve();
-      await waitFor(() => expect(screen.queryByRole('button', { name: /saving/i })).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /saving/i })).not.toBeInTheDocument(),
+      );
     });
 
     test('resets the form when reopened with another name', () => {
       const { rerender } = renderDialog({ open: false, prefilledName: 'Initial Name' });
-      rerender(<LabelCreateDialog open onClose={vi.fn()} onSubmit={vi.fn()} prefilledName="New Name" />);
+      rerender(
+        <LabelCreateDialog open onClose={vi.fn()} onSubmit={vi.fn()} prefilledName="New Name" />,
+      );
       expect(nameField()).toHaveValue('New Name');
     });
   });
