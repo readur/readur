@@ -49,10 +49,32 @@ async fn user(ctx: &TestContext) -> (uuid::Uuid, String) {
     (user.user_response.id, token)
 }
 
+/// Whether Tesseract here has English data. Without it every language is
+/// refused, so a rejection would prove nothing about the language check.
+fn english_installed() -> bool {
+    readur::ocr::health::OcrHealthChecker::new()
+        .get_available_languages()
+        .is_ok_and(|langs| langs.iter().any(|l| l == "eng"))
+}
+
 #[tokio::test]
 async fn settings_rejects_uninstalled_language() {
+    if !english_installed() {
+        eprintln!("SKIPPED settings_rejects_uninstalled_language: Tesseract with 'eng' data is not installed");
+        return;
+    }
     let ctx = TestContext::new().await;
     let (_, token) = user(&ctx).await;
+
+    // Positive control: an installed language is accepted.
+    let (status, body) = send(
+        &ctx,
+        "PUT",
+        &token,
+        Some(json!({"preferred_languages": ["eng"], "primary_language": "eng"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let (_, before) = send(&ctx, "GET", &token, None).await;
 
     let (status, body) = send(
