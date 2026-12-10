@@ -135,6 +135,126 @@ async fn document_list_clamps_limit_and_offset() {
     let (status, _) = get(&ctx, "/api/documents/duplicates?limit=-1&offset=-1", &token).await;
     assert_eq!(status, StatusCode::OK);
 
+    // The largest offset cannot overflow `offset + limit`.
+    for path in ["/api/documents", "/api/documents/duplicates"] {
+        let uri = format!("{path}?offset={}", i64::MAX);
+        let (status, body) = get(&ctx, &uri, &token).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    }
+
+    ctx.cleanup_and_close().await.ok();
+}
+
+#[tokio::test]
+async fn duplicates_report_the_total_number_of_groups() {
+    let ctx = TestContext::new().await;
+    // A user cannot hold two files with one hash, so the groups span two users and are
+    // read by an admin, who sees every user's duplicates.
+    for _ in 0..2 {
+        let (_, user_id) = user(&ctx).await;
+        seed_sql(
+            &ctx,
+            "INSERT INTO documents (filename, original_filename, file_path, file_size,
+                                    mime_type, user_id, file_hash)
+             SELECT 'd' || g, 'd' || g, '/p/d' || g, 1, 'text/plain', $1, 'bounds-hash' || g
+             FROM generate_series(1, 3) g",
+            user_id,
+        )
+        .await;
+    }
+    let auth = ctx.auth_helper();
+    let admin = auth.create_admin_user().await;
+    let token = auth.login_user(&admin.username, &admin.password).await;
+
+    let (status, body) = get(&ctx, "/api/documents/duplicates?limit=1", &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(len(&body["duplicates"]), 1, "{body}");
+    assert_eq!(body["pagination"]["total"], json!(3), "{body}");
+    assert_eq!(body["pagination"]["has_more"], json!(true), "{body}");
+    assert_eq!(body["statistics"]["total_duplicate_groups"], json!(3));
+
+    let (_, body) = get(&ctx, "/api/documents/duplicates?limit=1&offset=2", &token).await;
+    assert_eq!(len(&body["duplicates"]), 1, "{body}");
+    assert_eq!(body["pagination"]["has_more"], json!(false), "{body}");
+
+    ctx.cleanup_and_close().await.ok();
+}
+
+#[tokio::test]
+async fn other_lists_are_capped_at_200_rows() {
+    let ctx = TestContext::new().await;
+    let (token, user_id) = user(&ctx).await;
+    seed_sql(
+        &ctx,
+        "INSERT INTO notifications (user_id, notification_type, title, message)
+         SELECT $1, 'info', 't' || g, 'm' FROM generate_series(1, 201) g",
+        user_id,
+    )
+    .await;
+
+    let (status, body) = get(&ctx, "/api/notifications?limit=100000", &token).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(len(&body), 200);
+
+    ctx.cleanup_and_close().await.ok();
+}
+
+#[tokio::test]
+async fn failed_documents_show_the_server_path_to_admins_only() {
+    let ctx = TestContext::new().await;
+    let (token, user_id) = user(&ctx).await;
+    seed_sql(
+        &ctx,
+        "INSERT INTO failed_documents (user_id, filename, file_path, failure_reason,
+                                       failure_stage, ingestion_source)
+         VALUES ($1, 'f', '/srv/readur/failed/f', 'other', 'ingestion', 'upload')",
+        user_id,
+    )
+    .await;
+
+    let (status, body) = get(&ctx, "/api/documents/failed", &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(len(&body["documents"]), 1, "{body}");
+    assert_eq!(body["documents"][0]["file_path"], Value::Null, "{body}");
+    assert!(!body.to_string().contains("/srv/readur"), "{body}");
+
+    let auth = ctx.auth_helper();
+    let admin = auth.create_admin_user().await;
+    let admin_token = auth.login_user(&admin.username, &admin.password).await;
+    let (_, body) = get(&ctx, "/api/documents/failed", &admin_token).await;
+    let paths: Vec<&Value> = body["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| &d["file_path"])
+        .collect();
+    assert!(paths.contains(&&json!("/srv/readur/failed/f")), "{body}");
+
+    ctx.cleanup_and_close().await.ok();
+}
+
+#[tokio::test]
+async fn integrity_check_hides_read_errors_from_non_admin() {
+    let ctx = TestContext::new().await;
+    let (token, user_id) = user(&ctx).await;
+    let doc = seed_documents(&ctx, user_id, 1, "completed").await[0];
+    let uri = format!("/api/documents/{doc}/validate");
+
+    let (status, body) = get(&ctx, &uri, &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.to_string().contains("Cannot read file"), "{body}");
+    assert!(!body.to_string().contains("/srv/readur"), "{body}");
+
+    let auth = ctx.auth_helper();
+    let admin = auth.create_admin_user().await;
+    let admin_token = auth.login_user(&admin.username, &admin.password).await;
+    let (status, body) = get(&ctx, &uri, &admin_token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body.to_string().contains("/srv/readur"),
+        "admin keeps the detail: {body}"
+    );
+
     ctx.cleanup_and_close().await.ok();
 }
 
@@ -362,6 +482,7 @@ async fn failure_notes_and_reasons_are_capped() {
 
     let accepted = [
         ("source/errors", "retry", json!({"notes": max})),
+        ("source/errors", "retry", json!({"notes": "crlf\r\nnotes"})),
         (
             "webdav/scan/failures",
             "retry",

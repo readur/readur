@@ -4,7 +4,7 @@ use axum::{
     response::Json,
 };
 use std::sync::Arc;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use super::types::DocumentDebugInfo;
 use crate::{auth::AuthUser, models::UserRole, AppState};
@@ -341,7 +341,16 @@ pub async fn validate_document_integrity(
             }
         }
         Err(e) => {
-            issues.push(format!("Cannot read file: {}", e));
+            // The error names the server path, so only admins see it.
+            warn!(
+                "Integrity check cannot read document {}: {}",
+                document.id, e
+            );
+            issues.push(if auth_user.user.role == UserRole::Admin {
+                format!("Cannot read file: {}", e)
+            } else {
+                "Cannot read file".to_string()
+            });
         }
     }
 
