@@ -18,7 +18,7 @@ use crate::{
     AppState,
 };
 
-use super::crud::{authorize_source_config, ConfigRejection};
+use super::crud::{authorize_source_config, source_type_permitted, ConfigRejection};
 
 #[derive(Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
@@ -87,6 +87,9 @@ pub async fn test_connection_with_config(
     State(state): State<Arc<AppState>>,
     Json(request): Json<TestConnectionRequest>,
 ) -> Result<Response, StatusCode> {
+    if !source_type_permitted(request.source_type, &auth_user.user, &state) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     // Only the list sizes: testing is allowed before the rest of the form is valid.
     super::config_rules::check_config_list_caps(&request.config)
         .map_err(|_| StatusCode::BAD_REQUEST)?;

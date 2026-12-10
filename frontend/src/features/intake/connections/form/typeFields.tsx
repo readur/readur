@@ -5,6 +5,7 @@ import { Notice } from '../../shared/parts';
 import { ChoiceField } from './fields';
 import {
   MAX_INTERVAL,
+  MAX_NAME_CHARS,
   MIN_INTERVAL,
   type AddressingStyle,
   type FieldKey,
@@ -38,8 +39,15 @@ export function errorText(t: TFunction, code?: FormErrorCode): string | undefine
   switch (code) {
     case 'required':
       return t('intake.form.errors.required', 'Required');
+    case 'nameTooLong':
+      return t('intake.form.errors.nameTooLong', 'Use at most {{max}} characters', {
+        max: MAX_NAME_CHARS,
+      });
     case 'url':
-      return t('intake.form.errors.url', 'Enter a server address such as cloud.example.com or https://cloud.example.com');
+      return t(
+        'intake.form.errors.url',
+        'Enter a server address such as cloud.example.com or https://cloud.example.com',
+      );
     case 'folderRequired':
       return t('intake.form.errors.folderRequired', 'Add at least one folder');
     case 'interval':
@@ -82,9 +90,21 @@ export function WebDAVFields({ form, set, errors, stored }: TypeFieldsProps) {
         value={form.server_type}
         onChange={(server_type) => set({ server_type })}
         options={[
-          { value: 'nextcloud', label: 'Nextcloud', description: t('intake.form.webdav.nextcloud', 'Optimized for Nextcloud servers') },
-          { value: 'owncloud', label: 'ownCloud', description: t('intake.form.webdav.owncloud', 'Optimized for ownCloud servers') },
-          { value: 'generic', label: t('intake.form.webdav.generic', 'Generic WebDAV'), description: t('intake.form.webdav.genericHint', 'Standard WebDAV protocol') },
+          {
+            value: 'nextcloud',
+            label: 'Nextcloud',
+            description: t('intake.form.webdav.nextcloud', 'Optimized for Nextcloud servers'),
+          },
+          {
+            value: 'owncloud',
+            label: 'ownCloud',
+            description: t('intake.form.webdav.owncloud', 'Optimized for ownCloud servers'),
+          },
+          {
+            value: 'generic',
+            label: t('intake.form.webdav.generic', 'Generic WebDAV'),
+            description: t('intake.form.webdav.genericHint', 'Standard WebDAV protocol'),
+          },
         ]}
       />
       <TextField
@@ -137,7 +157,10 @@ export function LocalFolderFields({ form, set }: TypeFieldsProps) {
       />
       <Switch
         label={t('intake.form.local.symlinks', 'Follow symbolic links')}
-        description={t('intake.form.local.symlinksHint', 'Follow symlinks when scanning directories')}
+        description={t(
+          'intake.form.local.symlinksHint',
+          'Follow symlinks when scanning directories',
+        )}
         isSelected={form.follow_symlinks}
         onChange={(follow_symlinks) => set({ follow_symlinks })}
       />
@@ -155,7 +178,9 @@ export function S3Fields({ form, set, errors, stored }: TypeFieldsProps) {
   );
   return (
     <fieldset className={styles.group}>
-      <legend className={styles.legend}>{t('intake.form.s3.title', 'S3-compatible storage')}</legend>
+      <legend className={styles.legend}>
+        {t('intake.form.s3.title', 'S3-compatible storage')}
+      </legend>
       <Notice>
         {t(
           'intake.form.s3.hint',
@@ -218,15 +243,22 @@ export function S3Fields({ form, set, errors, stored }: TypeFieldsProps) {
         )}
       >
         <SelectItem id="auto">{t('intake.form.s3.auto', 'Auto-detect')}</SelectItem>
-        <SelectItem id="path">{t('intake.form.s3.path', 'Path-style (endpoint/bucket/key)')}</SelectItem>
-        <SelectItem id="vhost">{t('intake.form.s3.vhost', 'Virtual-hosted (bucket.endpoint/key)')}</SelectItem>
+        <SelectItem id="path">
+          {t('intake.form.s3.path', 'Path-style (endpoint/bucket/key)')}
+        </SelectItem>
+        <SelectItem id="vhost">
+          {t('intake.form.s3.vhost', 'Virtual-hosted (bucket.endpoint/key)')}
+        </SelectItem>
       </Select>
       <TextField
         label={t('intake.form.s3.prefix', 'Object key prefix (optional)')}
         value={form.prefix}
         onChange={(prefix) => set({ prefix })}
         placeholder="documents/"
-        description={t('intake.form.s3.prefixHint', 'Only scan object keys that start with this prefix.')}
+        description={t(
+          'intake.form.s3.prefixHint',
+          'Only scan object keys that start with this prefix.',
+        )}
       />
     </fieldset>
   );

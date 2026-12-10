@@ -2762,6 +2762,7 @@
         "duplicateName": "A connection with this name already exists.",
         "folderRequired": "Add at least one folder",
         "interval": "Enter whole minutes between {{min}} and {{max}}",
+        "nameTooLong": "Use at most {{max}} characters",
         "required": "Required",
         "summary": "Fix the highlighted fields before saving.",
         "url": "Enter a server address such as cloud.example.com or https://cloud.example.com"

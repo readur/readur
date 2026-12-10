@@ -158,17 +158,14 @@ async fn update_source_rejects_blank_name() {
     assert_eq!(stored(&ctx, &id).await.0, "Renamed");
 }
 
-#[tokio::test]
-async fn update_source_name_only_succeeds_with_legacy_interval() {
-    let ctx = TestContext::new().await;
-    let (user_id, token) = user_token(&ctx).await;
-
+/// A row saved before the interval rule existed: auto sync every 5 minutes.
+async fn insert_legacy_source(ctx: &TestContext, user_id: Uuid) -> (Uuid, Value) {
     let mut legacy = webdav_config();
     legacy["sync_interval_minutes"] = json!(5);
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO sources (id, user_id, name, source_type, enabled, config, status, created_at, updated_at)
-         VALUES ($1, $2, 'legacy', 'webdav', false, $3, 'idle', NOW(), NOW())",
+         VALUES ($1, $2, 'legacy', 'webdav', true, $3, 'idle', NOW(), NOW())",
     )
     .bind(id)
     .bind(user_id)
@@ -176,6 +173,89 @@ async fn update_source_name_only_succeeds_with_legacy_interval() {
     .execute(ctx.state.db.get_pool())
     .await
     .unwrap();
+    (id, legacy)
+}
+
+#[tokio::test]
+async fn update_source_enabled_only_succeeds_with_legacy_interval() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = user_token(&ctx).await;
+    let (id, legacy) = insert_legacy_source(&ctx, user_id).await;
+
+    let uri = format!("/api/sources/{id}");
+    let (status, body) = send(
+        &ctx,
+        &token,
+        "PUT",
+        &uri,
+        Some(&json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], false);
+    assert_eq!(stored(&ctx, &id.to_string()).await.1, legacy);
+}
+
+#[tokio::test]
+async fn legacy_source_is_listed_and_readable() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = user_token(&ctx).await;
+    let (id, _) = insert_legacy_source(&ctx, user_id).await;
+
+    let (status, body) = send(&ctx, &token, "GET", "/api/sources", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let listed = body
+        .as_array()
+        .and_then(|sources| sources.iter().find(|s| s["id"] == id.to_string()))
+        .unwrap_or_else(|| panic!("legacy source missing from list: {body}"));
+    assert_eq!(listed["config"]["sync_interval_minutes"], 5);
+
+    let (status, body) = send(&ctx, &token, "GET", &format!("/api/sources/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["source"]["config"]["sync_interval_minutes"], 5);
+}
+
+#[tokio::test]
+async fn non_admin_local_folder_requests_are_forbidden_before_validation() {
+    let ctx = TestContext::new().await;
+    let (_, token) = user_token(&ctx).await;
+    let folders: Vec<String> = (0..101).map(|i| format!("/tmp/f{i}")).collect();
+    let base = json!({
+        "watch_folders": ["/tmp"], "file_extensions": ["pdf"], "auto_sync": true,
+        "sync_interval_minutes": 60, "recursive": true, "follow_symlinks": false
+    });
+    let mut bad_interval = base.clone();
+    bad_interval["sync_interval_minutes"] = json!(1);
+    let mut too_many = base.clone();
+    too_many["watch_folders"] = json!(folders);
+
+    for (name, config) in [
+        ("local", &bad_interval),
+        ("local", &too_many),
+        ("  ", &base),
+    ] {
+        let body = json!({ "name": name, "source_type": "local_folder", "config": config });
+        let (status, response) = create(&ctx, &token, &body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "create {body}: {response}");
+
+        let request = json!({ "source_type": "local_folder", "config": config });
+        let (status, response) = send(
+            &ctx,
+            &token,
+            "POST",
+            "/api/sources/test/connection",
+            Some(&request),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "test {request}: {response}");
+    }
+}
+
+#[tokio::test]
+async fn update_source_name_only_succeeds_with_legacy_interval() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = user_token(&ctx).await;
+    let (id, legacy) = insert_legacy_source(&ctx, user_id).await;
 
     let (status, body) = send(
         &ctx,

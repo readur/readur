@@ -2,8 +2,16 @@
  * Source form state and the pure rules around it: defaults per type, loading an existing
  * source, the config/test payloads the backend expects, validation and the sync URL preview.
  */
-import type { JsonValue, SourceResponse, SourceType, TestConnectionRequest } from '../../../../types/generated';
-import { buildSourceConfig, buildTestConnectionRequest } from '../../../../services/sourceConnectionTest';
+import type {
+  JsonValue,
+  SourceResponse,
+  SourceType,
+  TestConnectionRequest,
+} from '../../../../types/generated';
+import {
+  buildSourceConfig,
+  buildTestConnectionRequest,
+} from '../../../../services/sourceConnectionTest';
 
 export type ServerType = 'nextcloud' | 'owncloud' | 'generic';
 export type AddressingStyle = 'auto' | 'path' | 'vhost';
@@ -39,6 +47,8 @@ export const DEFAULT_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'tiff', 'bmp', '
 export const MIN_INTERVAL = 15;
 export const MAX_INTERVAL = 1440;
 export const DEFAULT_INTERVAL = 60;
+/** Longest connection name the server stores, counted in characters after trimming. */
+export const MAX_NAME_CHARS = 255;
 
 /** Default watch folders for a new source of each type. */
 export function defaultFolders(type: SourceType): string[] {
@@ -95,7 +105,9 @@ export function formFromSource(source: SourceResponse): SourceFormData {
     username: str(c.username),
     // Secrets are never returned by the API; blank keeps the stored value.
     password: '',
-    server_type: (['nextcloud', 'owncloud', 'generic'].includes(serverType) ? serverType : 'generic') as ServerType,
+    server_type: (['nextcloud', 'owncloud', 'generic'].includes(serverType)
+      ? serverType
+      : 'generic') as ServerType,
     recursive: c.recursive !== undefined ? Boolean(c.recursive) : true,
     follow_symlinks: Boolean(c.follow_symlinks),
     bucket_name: str(c.bucket_name),
@@ -103,14 +115,16 @@ export function formFromSource(source: SourceResponse): SourceFormData {
     access_key_id: str(c.access_key_id),
     secret_access_key: '',
     endpoint_url: str(c.endpoint_url),
-    force_path_style: c.force_path_style === true ? 'path' : c.force_path_style === false ? 'vhost' : 'auto',
+    force_path_style:
+      c.force_path_style === true ? 'path' : c.force_path_style === false ? 'vhost' : 'auto',
     prefix: str(c.prefix),
     watch_folders: list(c.watch_folders, ['/Documents']),
     file_extensions: list(c.file_extensions, [...DEFAULT_EXTENSIONS]),
     auto_sync: Boolean(c.auto_sync),
-    sync_interval_minutes: typeof c.sync_interval_minutes === 'number' && c.sync_interval_minutes > 0
-      ? c.sync_interval_minutes
-      : DEFAULT_INTERVAL,
+    sync_interval_minutes:
+      typeof c.sync_interval_minutes === 'number' && c.sync_interval_minutes > 0
+        ? c.sync_interval_minutes
+        : DEFAULT_INTERVAL,
   };
 }
 
@@ -125,10 +139,12 @@ export const NO_STORED_SECRETS: StoredSecrets = { password: false, secretAccessK
 export function storedSecrets(source: SourceResponse | null | undefined): StoredSecrets {
   if (!source) return NO_STORED_SECRETS;
   const c = (source.config && typeof source.config === 'object' ? source.config : {}) as Config;
-  const isSet = (flag: unknown, value: unknown) => flag === true || (typeof value === 'string' && value.length > 0);
+  const isSet = (flag: unknown, value: unknown) =>
+    flag === true || (typeof value === 'string' && value.length > 0);
   return {
     password: source.source_type === 'webdav' && isSet(c.has_password, c.password),
-    secretAccessKey: source.source_type === 's3' && isSet(c.has_secret_access_key, c.secret_access_key),
+    secretAccessKey:
+      source.source_type === 's3' && isSet(c.has_secret_access_key, c.secret_access_key),
   };
 }
 
@@ -141,7 +157,10 @@ type ConfigOut = { [key: string]: JsonValue };
  * The `config` object saved for the selected type. With `omitBlankSecrets` (editing) a blank
  * secret is left out, which the server reads as "keep the stored value".
  */
-export function buildConfig(f: SourceFormData, { omitBlankSecrets = false }: { omitBlankSecrets?: boolean } = {}): ConfigOut {
+export function buildConfig(
+  f: SourceFormData,
+  { omitBlankSecrets = false }: { omitBlankSecrets?: boolean } = {},
+): ConfigOut {
   return buildSourceConfig(
     { ...f, sync_interval_minutes: sanitizedInterval(f.sync_interval_minutes) },
     { omitBlankSecrets },
@@ -161,14 +180,19 @@ export function buildTestRequest(
 }
 
 /** Test connection needs the minimum to reach the server: the same rule the old form used. */
-export function canTestConnection(f: SourceFormData, stored: StoredSecrets = NO_STORED_SECRETS): boolean {
+export function canTestConnection(
+  f: SourceFormData,
+  stored: StoredSecrets = NO_STORED_SECRETS,
+): boolean {
   switch (f.source_type) {
     case 'webdav':
       return Boolean(f.server_url && f.username);
     case 'local_folder':
       return f.watch_folders.length > 0;
     case 's3':
-      return Boolean(f.bucket_name && f.access_key_id && (f.secret_access_key || stored.secretAccessKey));
+      return Boolean(
+        f.bucket_name && f.access_key_id && (f.secret_access_key || stored.secretAccessKey),
+      );
     default:
       return false;
   }
@@ -184,11 +208,7 @@ export type FieldKey =
   | 'watch_folders'
   | 'sync_interval_minutes';
 
-export type FormErrorCode =
-  | 'required'
-  | 'url'
-  | 'folderRequired'
-  | 'interval';
+export type FormErrorCode = 'required' | 'nameTooLong' | 'url' | 'folderRequired' | 'interval';
 
 export type FormErrors = Partial<Record<FieldKey, FormErrorCode>>;
 
@@ -212,9 +232,15 @@ export function isValidInterval(minutes: number): boolean {
 }
 
 /** Everything that must hold before saving. Empty object means valid. */
-export function validateForm(f: SourceFormData, stored: StoredSecrets = NO_STORED_SECRETS): FormErrors {
+export function validateForm(
+  f: SourceFormData,
+  stored: StoredSecrets = NO_STORED_SECRETS,
+): FormErrors {
   const errors: FormErrors = {};
-  if (!f.name.trim()) errors.name = 'required';
+  const name = f.name.trim();
+  if (!name) errors.name = 'required';
+  // Spread counts code points, as the server does, not UTF-16 units.
+  else if ([...name].length > MAX_NAME_CHARS) errors.name = 'nameTooLong';
   if (f.source_type === 'webdav') {
     if (!f.server_url.trim()) errors.server_url = 'required';
     else if (!isValidServerUrl(f.server_url)) errors.server_url = 'url';
@@ -226,7 +252,8 @@ export function validateForm(f: SourceFormData, stored: StoredSecrets = NO_STORE
     if (!f.secret_access_key && !stored.secretAccessKey) errors.secret_access_key = 'required';
   }
   if (f.watch_folders.length === 0) errors.watch_folders = 'folderRequired';
-  if (f.auto_sync && !isValidInterval(f.sync_interval_minutes)) errors.sync_interval_minutes = 'interval';
+  if (f.auto_sync && !isValidInterval(f.sync_interval_minutes))
+    errors.sync_interval_minutes = 'interval';
   return errors;
 }
 
@@ -250,7 +277,15 @@ export interface UrlPart {
 
 export type UrlPreviewInput = Pick<
   SourceFormData,
-  'source_type' | 'server_url' | 'username' | 'server_type' | 'watch_folders' | 'bucket_name' | 'region' | 'endpoint_url' | 'prefix'
+  | 'source_type'
+  | 'server_url'
+  | 'username'
+  | 'server_type'
+  | 'watch_folders'
+  | 'bucket_name'
+  | 'region'
+  | 'endpoint_url'
+  | 'prefix'
 >;
 
 /**
@@ -294,7 +329,8 @@ export function buildExampleSyncUrl(formData: UrlPreviewInput): { parts: UrlPart
   } else if (formData.source_type === 's3') {
     if (!formData.bucket_name) return null;
 
-    const endpoint = formData.endpoint_url?.trim() || `https://s3.${formData.region || 'us-east-1'}.amazonaws.com`;
+    const endpoint =
+      formData.endpoint_url?.trim() || `https://s3.${formData.region || 'us-east-1'}.amazonaws.com`;
     const cleanEndpoint = endpoint.replace(/\/+$/, '');
     const prefix = formData.prefix?.trim().replace(/^\/+|\/+$/g, '') || '';
     const cleanFolder = firstFolder.replace(/^\/+|\/+$/, '');

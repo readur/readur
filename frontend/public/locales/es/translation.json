@@ -2762,6 +2762,7 @@
         "duplicateName": "Ya existe una conexión con este nombre.",
         "folderRequired": "Añade al menos una carpeta",
         "interval": "Introduce minutos enteros entre {{min}} y {{max}}",
+        "nameTooLong": "Usa como máximo {{max}} caracteres",
         "required": "Obligatorio",
         "summary": "Corrige los campos resaltados antes de guardar.",
         "url": "Introduce una dirección de servidor, como cloud.example.com o https://cloud.example.com"

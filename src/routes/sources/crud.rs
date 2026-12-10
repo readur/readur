@@ -78,11 +78,14 @@ pub async fn create_source(
     State(state): State<Arc<AppState>>,
     Json(mut source_data): Json<CreateSource>,
 ) -> Result<(StatusCode, Json<SourceResponse>), SourceError> {
+    if !source_type_permitted(source_data.source_type, &auth_user.user, &state) {
+        return Err(local_folder_forbidden());
+    }
     source_data.name =
         validate_source_name(&source_data.name).map_err(SourceError::validation_failed)?;
     source_data.config = validate_source_semantics(&source_data.source_type, &source_data.config)
         .map_err(|validation_error| {
-        error!("Source validation failed: {}", validation_error);
+        warn!("Source validation failed: {}", validation_error);
         SourceError::configuration_invalid(validation_error)
     })?;
 
@@ -95,9 +98,7 @@ pub async fn create_source(
     )
     .await
     .map_err(|rejection| match rejection {
-        ConfigRejection::Forbidden => {
-            SourceError::access_denied("local folder", "not permitted for this user")
-        }
+        ConfigRejection::Forbidden => local_folder_forbidden(),
         ConfigRejection::Invalid(reason) => SourceError::configuration_invalid(reason),
     })?;
 
@@ -228,19 +229,20 @@ pub async fn update_source(
         .ok_or(StatusCode::NOT_FOUND)?;
 
     // Fields absent from the request are not re-validated, so a stored value
-    // from before a rule existed does not block other changes.
+    // from before a rule existed does not block other changes. The config goes
+    // first so a refused local folder is a 403 whatever else is wrong.
+    if let Some(config) = update_data.config.take() {
+        match checked_update_config(&existing, config, &auth_user.user, &state).await {
+            Ok(config) => update_data.config = Some(config),
+            Err(response) => return Ok(response),
+        }
+    }
     if let Some(name) = update_data.name.take() {
         let name = validate_source_name(&name).map_err(|reason| {
             info!("Not renaming source {}: {}", source_id, reason);
             StatusCode::BAD_REQUEST
         })?;
         update_data.name = Some(name);
-    }
-    if let Some(config) = update_data.config.take() {
-        match checked_update_config(&existing, config, &auth_user.user, &state).await {
-            Ok(config) => update_data.config = Some(config),
-            Err(response) => return Ok(response),
-        }
     }
 
     // A disabled source must not keep syncing; a stop with nothing running is fine.
@@ -363,6 +365,9 @@ async fn checked_update_config(
     user: &User,
     state: &AppState,
 ) -> Result<serde_json::Value, Response> {
+    if !source_type_permitted(existing.source_type, user, state) {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    }
     let merged = merge_stored_secrets(existing.source_type, &existing.config, config)
         .map_err(super::validation::secret_reuse_refused)?;
     let config = validate_source_semantics(&existing.source_type, &merged).map_err(|reason| {
@@ -382,6 +387,26 @@ async fn checked_update_config(
             }
         })?;
     Ok(config)
+}
+
+/// Whether `user` may use sources of this type at all. Only local folders are
+/// restricted; this is the role check of [`authorize_local_folder_paths`] on
+/// its own (it runs before that function looks at any folder), so it can come
+/// before other validation and a refused user always gets the same 403.
+pub fn source_type_permitted(source_type: SourceType, user: &User, state: &AppState) -> bool {
+    source_type != SourceType::LocalFolder
+        || !matches!(
+            authorize_local_folder_paths(
+                &[],
+                user.role == UserRole::Admin,
+                &state.config.security.local_source_allowed_paths,
+            ),
+            Err(LocalFolderPathError::Forbidden)
+        )
+}
+
+fn local_folder_forbidden() -> SourceError {
+    SourceError::access_denied("local folder", "not permitted for this user")
 }
 
 /// Why a source configuration was refused beyond its basic shape.

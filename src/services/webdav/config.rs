@@ -88,9 +88,14 @@ impl WebDAVConfig {
     pub fn normalize_server_url(url: &str) -> String {
         let trimmed = url.trim();
 
-        // If protocol is already specified, return as-is
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-            return trimmed.to_string();
+        // A protocol given in any case is kept, written in lower case.
+        for scheme in ["http://", "https://"] {
+            if trimmed
+                .get(..scheme.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+            {
+                return format!("{}{}", scheme, &trimmed[scheme.len()..]);
+            }
         }
 
         // If no protocol specified, default to HTTPS for security
@@ -251,5 +256,29 @@ impl WebDAVConfig {
     /// Gets the timeout duration
     pub fn timeout(&self) -> std::time::Duration {
         std::time::Duration::from_secs(self.timeout_seconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WebDAVConfig;
+
+    #[test]
+    fn normalize_server_url_detects_the_scheme_in_any_case() {
+        assert_eq!(
+            WebDAVConfig::normalize_server_url("Https://dav.example.com"),
+            "https://dav.example.com"
+        );
+        assert_eq!(
+            WebDAVConfig::normalize_server_url(" HTTP://dav.example.com/x "),
+            "http://dav.example.com/x"
+        );
+        assert_eq!(
+            WebDAVConfig::normalize_server_url("dav.example.com"),
+            "https://dav.example.com"
+        );
+        assert!(WebDAVConfig::validate_server_url("Https://dav.example.com").is_ok());
+        assert!(WebDAVConfig::validate_server_url("HTTP://dav.example.com").is_ok());
+        assert!(WebDAVConfig::validate_server_url("HTTPS://").is_err());
     }
 }

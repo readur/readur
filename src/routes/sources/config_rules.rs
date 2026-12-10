@@ -364,10 +364,13 @@ mod tests {
                 with(webdav(), "server_type", server_type),
             );
         }
-        accepted(
-            SourceType::WebDAV,
-            with(webdav(), "server_url", json!("dav.example.com")),
-        );
+        for url in [
+            "dav.example.com",
+            "Https://dav.example.com",
+            "HTTP://dav.example.com",
+        ] {
+            accepted(SourceType::WebDAV, with(webdav(), "server_url", json!(url)));
+        }
     }
 
     #[test]

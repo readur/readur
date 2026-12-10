@@ -2762,6 +2762,7 @@
         "duplicateName": "Eine Verbindung mit diesem Namen existiert bereits.",
         "folderRequired": "Fügen Sie mindestens einen Ordner hinzu",
         "interval": "Geben Sie ganze Minuten zwischen {{min}} und {{max}} ein",
+        "nameTooLong": "Verwenden Sie höchstens {{max}} Zeichen",
         "required": "Erforderlich",
         "summary": "Korrigieren Sie die markierten Felder vor dem Speichern.",
         "url": "Geben Sie eine Serveradresse ein, z. B. cloud.example.com oder https://cloud.example.com"

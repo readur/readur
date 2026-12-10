@@ -46,7 +46,11 @@ describe('SourceForm: type and per-type fields', () => {
     const dialog = renderForm();
     expect(within(dialog).getByRole('heading', { name: 'Add connection' })).toBeInTheDocument();
     const types = within(dialog).getByRole('radiogroup', { name: 'Connection type' });
-    expect(within(types).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['webdav', 'local_folder', 's3']);
+    expect(
+      within(types)
+        .getAllByRole('radio')
+        .map((r) => r.getAttribute('value')),
+    ).toEqual(['webdav', 'local_folder', 's3']);
     expect(within(types).getByRole('radio', { name: /webdav/i })).toBeChecked();
   });
 
@@ -66,7 +70,11 @@ describe('SourceForm: type and per-type fields', () => {
     expect(screen.getByRole('switch', { name: /scan subfolders/i })).toBeChecked();
     expect(screen.getByRole('switch', { name: /follow symbolic links/i })).not.toBeChecked();
     expect(screen.queryByRole('textbox', { name: /server url/i })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Directories to monitor' })).getByText('/home/user/Documents')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Directories to monitor' })).getByText(
+        '/home/user/Documents',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('switches to S3 fields: bucket, region, keys, endpoint, addressing style and prefix', async () => {
@@ -79,8 +87,14 @@ describe('SourceForm: type and per-type fields', () => {
     expect(screen.getByLabelText(/secret access key/i)).toHaveAttribute('type', 'password');
     expect(field(/endpoint url/i)).toBeInTheDocument();
     expect(field(/object key prefix/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /addressing style/i })).toHaveTextContent('Auto-detect');
-    expect(within(screen.getByRole('list', { name: 'Object prefixes to monitor' })).getByText('documents/')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /addressing style/i })).toHaveTextContent(
+      'Auto-detect',
+    );
+    expect(
+      within(screen.getByRole('list', { name: 'Object prefixes to monitor' })).getByText(
+        'documents/',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('hides the type choice when editing and loads every saved value', () => {
@@ -114,7 +128,11 @@ describe('SourceForm: validation', () => {
     await user.type(field(/server url/i), 'ftp://example.com');
     await user.type(field(/username/i), 'u');
     await user.click(screen.getByRole('button', { name: 'Add connection' }));
-    expect(await screen.findByText('Enter a server address such as cloud.example.com or https://cloud.example.com')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Enter a server address such as cloud.example.com or https://cloud.example.com',
+      ),
+    ).toBeInTheDocument();
     expect(sourcesService.create).not.toHaveBeenCalled();
   });
 
@@ -131,7 +149,9 @@ describe('SourceForm: validation', () => {
 
   it('still saves an existing connection stored without a scheme', async () => {
     const user = userEvent.setup();
-    renderForm(source('s1', { config: { ...source('s1').config, server_url: 'cloud.example.com' } }));
+    renderForm(
+      source('s1', { config: { ...source('s1').config, server_url: 'cloud.example.com' } }),
+    );
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(sourcesService.update).toHaveBeenCalled());
   });
@@ -145,6 +165,18 @@ describe('SourceForm: validation', () => {
     expect(field(/bucket name/i)).toHaveAttribute('aria-invalid', 'true');
     expect(field(/access key id/i)).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText(/secret access key/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('limits the name to 255 characters, as the server does', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await fillWebdav(user);
+    await user.clear(field(/^name/i));
+    await user.click(field(/^name/i));
+    await user.paste('n'.repeat(256));
+    await user.click(screen.getByRole('button', { name: 'Add connection' }));
+    expect(await screen.findByText('Use at most 255 characters')).toBeInTheDocument();
+    expect(sourcesService.create).not.toHaveBeenCalled();
   });
 
   it('requires at least one folder', async () => {
@@ -190,7 +222,9 @@ describe('SourceForm: folders and file types (ported from WebDAVTab)', () => {
     const user = userEvent.setup();
     renderForm();
     await user.type(field(/folders to monitor/i), '/Scans{Enter}');
-    expect(within(screen.getByRole('list', { name: 'Folders to monitor' })).getByText('/Scans')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Folders to monitor' })).getByText('/Scans'),
+    ).toBeInTheDocument();
   });
 
   it('removes a folder', async () => {
@@ -206,7 +240,9 @@ describe('SourceForm: folders and file types (ported from WebDAVTab)', () => {
     await user.type(field(/folders to monitor/i), '/Documents');
     await user.click(screen.getByRole('button', { name: 'Add to Folders to monitor' }));
     expect(screen.getByText('“/Documents” is already in the list')).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Folders to monitor' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(
+      within(screen.getByRole('list', { name: 'Folders to monitor' })).getAllByRole('listitem'),
+    ).toHaveLength(1);
   });
 
   it('keeps Add disabled for an empty value', () => {
@@ -219,8 +255,14 @@ describe('SourceForm: folders and file types (ported from WebDAVTab)', () => {
     renderForm();
     await user.type(field(/folders to monitor/i), 'relative/path');
     await user.click(screen.getByRole('button', { name: 'Add to Folders to monitor' }));
-    expect(within(screen.getByRole('list', { name: 'Folders to monitor' })).getByText('relative/path')).toBeInTheDocument();
-    expect(screen.getByText('“relative/path” is a relative path. Absolute paths starting with “/” are recommended.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Folders to monitor' })).getByText('relative/path'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '“relative/path” is a relative path. Absolute paths starting with “/” are recommended.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('uses new-password autocomplete for the WebDAV password', () => {
@@ -233,7 +275,9 @@ describe('SourceForm: folders and file types (ported from WebDAVTab)', () => {
     renderForm();
     await user.type(field(/file extensions/i), '.docx');
     await user.click(screen.getByRole('button', { name: 'Add to File extensions' }));
-    expect(within(screen.getByRole('list', { name: 'File extensions' })).getByText('docx')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'File extensions' })).getByText('docx'),
+    ).toBeInTheDocument();
   });
 
   it('updates the example sync URL as the server details change', async () => {
@@ -263,7 +307,9 @@ describe('SourceForm: test connection', () => {
   });
 
   it('sends the form to the test endpoint and shows the server message', async () => {
-    sourcesService.testConnection.mockImplementation(() => ok({ success: true, message: 'Connected to Nextcloud 28' }));
+    sourcesService.testConnection.mockImplementation(() =>
+      ok({ success: true, message: 'Connected to Nextcloud 28' }),
+    );
     const user = userEvent.setup();
     renderForm();
     await fillWebdav(user);
@@ -271,21 +317,31 @@ describe('SourceForm: test connection', () => {
     expect(await screen.findByText('Connected to Nextcloud 28')).toBeInTheDocument();
     expect(sourcesService.testConnection).toHaveBeenCalledWith({
       source_type: 'webdav',
-      config: expect.objectContaining({ server_url: 'https://cloud.example.com', username: 'ada', watch_folders: ['/Documents'] }),
+      config: expect.objectContaining({
+        server_url: 'https://cloud.example.com',
+        username: 'ada',
+        watch_folders: ['/Documents'],
+      }),
     });
   });
 
   it('explains an authentication failure', async () => {
-    sourcesService.testConnection.mockImplementation(() => Promise.reject(apiError(401, 'SOURCE_AUTH_FAILED', 'bad creds')));
+    sourcesService.testConnection.mockImplementation(() =>
+      Promise.reject(apiError(401, 'SOURCE_AUTH_FAILED', 'bad creds')),
+    );
     const user = userEvent.setup();
     renderForm();
     await fillWebdav(user);
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Check the username and password.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sign-in failed. Check the username and password.',
+    );
   });
 
   it('shows an unsuccessful test result from the server', async () => {
-    sourcesService.testConnection.mockImplementation(() => ok({ success: false, message: 'Folder /Documents not found' }));
+    sourcesService.testConnection.mockImplementation(() =>
+      ok({ success: false, message: 'Folder /Documents not found' }),
+    );
     const user = userEvent.setup();
     renderForm();
     await fillWebdav(user);
@@ -305,7 +361,12 @@ describe('SourceForm: saving', () => {
       name: 'Office cloud',
       source_type: 'webdav',
       enabled: true,
-      config: expect.objectContaining({ server_url: 'https://cloud.example.com', username: 'ada', server_type: 'generic', auto_sync: false }),
+      config: expect.objectContaining({
+        server_url: 'https://cloud.example.com',
+        username: 'ada',
+        server_type: 'generic',
+        auto_sync: false,
+      }),
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -325,7 +386,16 @@ describe('SourceForm: saving', () => {
   it('keeps a stored password when the field is left blank', async () => {
     const user = userEvent.setup();
     const saved = source('s1', {
-      config: { server_url: 'https://cloud.example.com', username: 'ada', has_password: true, server_type: 'nextcloud', watch_folders: ['/Documents'], file_extensions: ['pdf'], auto_sync: false, sync_interval_minutes: 60 },
+      config: {
+        server_url: 'https://cloud.example.com',
+        username: 'ada',
+        has_password: true,
+        server_type: 'nextcloud',
+        watch_folders: ['/Documents'],
+        file_extensions: ['pdf'],
+        auto_sync: false,
+        sync_interval_minutes: 60,
+      },
     });
     renderForm(saved);
     const password = screen.getByLabelText(/^password/i);
@@ -340,21 +410,36 @@ describe('SourceForm: saving', () => {
   it('tests a saved connection with its stored password', async () => {
     sourcesService.testConnection.mockImplementation(() => ok({ success: true, message: 'ok' }));
     const user = userEvent.setup();
-    renderForm(source('s1', {
-      config: { server_url: 'https://cloud.example.com', username: 'ada', has_password: true, watch_folders: ['/Documents'], file_extensions: ['pdf'] },
-    }));
+    renderForm(
+      source('s1', {
+        config: {
+          server_url: 'https://cloud.example.com',
+          username: 'ada',
+          has_password: true,
+          watch_folders: ['/Documents'],
+          file_extensions: ['pdf'],
+        },
+      }),
+    );
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() => expect(sourcesService.testConnection).toHaveBeenCalled());
-    expect(sourcesService.testConnection.mock.calls[0][0]).toMatchObject({ source_type: 'webdav', source_id: 's1' });
+    expect(sourcesService.testConnection.mock.calls[0][0]).toMatchObject({
+      source_type: 'webdav',
+      source_id: 's1',
+    });
   });
 
   it('keeps the dialog open and explains a duplicate name', async () => {
-    sourcesService.create.mockImplementation(() => Promise.reject(apiError(409, 'SOURCE_DUPLICATE_NAME', 'dup')));
+    sourcesService.create.mockImplementation(() =>
+      Promise.reject(apiError(409, 'SOURCE_DUPLICATE_NAME', 'dup')),
+    );
     const user = userEvent.setup();
     renderForm();
     await fillWebdav(user);
     await user.click(screen.getByRole('button', { name: 'Add connection' }));
-    expect(await screen.findByText('A connection with this name already exists.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('A connection with this name already exists.'),
+    ).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
@@ -369,7 +454,15 @@ describe('SourceForm: crawl estimate (ported from WebDAVTab)', () => {
   it('asks the server for the saved connection and shows the totals and folders', async () => {
     sourcesService.estimate.mockImplementation(() =>
       ok({
-        folders: [{ path: '/Documents', total_files: 1500, supported_files: 1200, estimated_time_hours: 0.67, total_size_mb: 2500.5 }],
+        folders: [
+          {
+            path: '/Documents',
+            total_files: 1500,
+            supported_files: 1200,
+            estimated_time_hours: 0.67,
+            total_size_mb: 2500.5,
+          },
+        ],
         total_files: 1500,
         total_supported_files: 1200,
         total_estimated_time_hours: 0.67,
@@ -383,18 +476,25 @@ describe('SourceForm: crawl estimate (ported from WebDAVTab)', () => {
     const totals = await screen.findByRole('group', { name: 'Estimate results' });
     expect(within(totals).getByText('0.7h')).toBeInTheDocument();
     expect(within(totals).getByText('2.4 GB')).toBeInTheDocument();
-    expect(screen.getByRole('grid', { name: 'Estimate by folder' })).toHaveTextContent('/Documents');
+    expect(screen.getByRole('grid', { name: 'Estimate by folder' })).toHaveTextContent(
+      '/Documents',
+    );
   });
 });
 
 describe('SourceForm: local folders for regular users', () => {
   const renderAs = (role: 'admin' | 'user') =>
-    renderIntake(<SourceForm isOpen onOpenChange={onOpenChange} source={null} onSaved={onSaved} />, { role });
+    renderIntake(
+      <SourceForm isOpen onOpenChange={onOpenChange} source={null} onSaved={onSaved} />,
+      { role },
+    );
 
   it('tells a regular user up front, without blocking the request', async () => {
     const user = userEvent.setup();
     renderAs('user');
-    expect(screen.queryByText('Only an administrator can add local folders.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Only an administrator can add local folders.'),
+    ).not.toBeInTheDocument();
     await chooseType(user, /local folder/i);
     expect(screen.getByText('Only an administrator can add local folders.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add connection' })).toBeEnabled();
@@ -404,7 +504,9 @@ describe('SourceForm: local folders for regular users', () => {
     const user = userEvent.setup();
     renderAs('admin');
     await chooseType(user, /local folder/i);
-    expect(screen.queryByText('Only an administrator can add local folders.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Only an administrator can add local folders.'),
+    ).not.toBeInTheDocument();
   });
 
   it('names the reason when the server refuses with 403, and keeps the dialog open', async () => {
@@ -415,7 +517,9 @@ describe('SourceForm: local folders for regular users', () => {
     await chooseType(user, /local folder/i);
     await user.click(screen.getByRole('button', { name: 'Add connection' }));
     await waitFor(() => expect(sourcesService.create).toHaveBeenCalled());
-    expect(await screen.findAllByText('Only an administrator can add local folders.')).toHaveLength(2);
+    expect(await screen.findAllByText('Only an administrator can add local folders.')).toHaveLength(
+      2,
+    );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
