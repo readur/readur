@@ -1265,7 +1265,8 @@
       "invalidName": "Label-Name enthält ungültige Zeichen. Bitte verwenden Sie nur Buchstaben, Zahlen und einfache Satzzeichen.",
       "invalidColor": "Ungültiges Farbformat. Bitte verwenden Sie eine gültige Hex-Farbe wie #0969da.",
       "maxLabelsReached": "Maximale Anzahl von Labels erreicht. Bitte löschen Sie einige Labels, bevor Sie neue erstellen.",
-      "commaNotAllowed": "Label-Namen dürfen keine Kommas enthalten."
+      "commaNotAllowed": "Label-Namen dürfen keine Kommas enthalten.",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein."
     },
     "colors": {
       "blue": "Blau",

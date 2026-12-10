@@ -194,6 +194,8 @@ impl Database {
         &self,
         user_id: Uuid,
     ) -> std::result::Result<(), LabelError> {
+        // Count-then-insert is not atomic: concurrent creates can overshoot the cap slightly,
+        // which is acceptable for an abuse limit.
         let owned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM labels WHERE user_id = $1")
             .bind(user_id)
             .fetch_one(&self.pool)

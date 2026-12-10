@@ -294,4 +294,32 @@ mod tests {
             .validate()
             .is_err());
     }
+
+    #[test]
+    fn icon_keys_match_the_frontend_icon_list() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/frontend/src/features/labels/labelData.ts"
+        );
+        let source = std::fs::read_to_string(path).expect("labelData.ts is readable");
+        let start = source
+            .find("export const LABEL_ICONS")
+            .expect("LABEL_ICONS");
+        let list = &source[start..];
+        let list = &list[..list.find("\n];").expect("end of LABEL_ICONS")];
+
+        let mut frontend: Vec<&str> = list
+            .split("key: '")
+            .skip(1)
+            .filter_map(|rest| rest.split('\'').next())
+            .collect();
+        frontend.sort_unstable();
+        let mut server: Vec<&str> = LABEL_ICON_KEYS
+            .iter()
+            .copied()
+            .filter(|k| *k != "user")
+            .collect();
+        server.sort_unstable();
+        assert_eq!(server, frontend, "LABEL_ICON_KEYS and LABEL_ICONS disagree");
+    }
 }

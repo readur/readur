@@ -135,3 +135,20 @@ async fn label_db_error_is_not_echoed() {
         assert!(!text.contains(leak), "{leak} leaked: {text}");
     }
 }
+
+#[tokio::test]
+async fn label_update_db_error_is_not_echoed() {
+    let s = Setup::new().await;
+    let (_, label, _) = s.create(json!({"name": "blue"})).await;
+    sqlx::query("ALTER TABLE labels ADD CONSTRAINT zz_no_red CHECK (color <> '#ff0000')")
+        .execute(s.ctx.state.db.get_pool())
+        .await
+        .unwrap();
+
+    let uri = format!("/api/labels/{}", label["id"].as_str().unwrap());
+    let (status, _, text) = s.send("PUT", &uri, json!({"color": "#ff0000"})).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{text}");
+    for leak in ["sqlx", "constraint", "relation", "zz_no_red"] {
+        assert!(!text.contains(leak), "{leak} leaked: {text}");
+    }
+}

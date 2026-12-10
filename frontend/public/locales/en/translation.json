@@ -1264,6 +1264,7 @@
       "inUse": "Cannot delete label because it is currently assigned to documents. Please remove the label from all documents first.",
       "invalidName": "Label name contains invalid characters. Please use only letters, numbers, and basic punctuation.",
       "commaNotAllowed": "Label names cannot contain commas.",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
       "invalidColor": "Invalid color format. Please use a valid hex color like #0969da.",
       "maxLabelsReached": "Maximum number of labels reached. Please delete some labels before creating new ones."
     },

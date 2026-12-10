@@ -1166,7 +1166,8 @@
       "invalidName": "El nombre de la etiqueta contiene caracteres inválidos. Por favor usa solo letras, números y puntuación básica.",
       "invalidColor": "Formato de color inválido. Por favor usa un color hexadecimal válido como #0969da.",
       "maxLabelsReached": "Se alcanzó el número máximo de etiquetas. Por favor elimina algunas etiquetas antes de crear nuevas.",
-      "commaNotAllowed": "Los nombres de las etiquetas no pueden contener comas."
+      "commaNotAllowed": "Los nombres de las etiquetas no pueden contener comas.",
+      "descriptionTooLong": "Las descripciones pueden tener como máximo 1000 caracteres."
     },
     "colors": {
       "blue": "Azul",

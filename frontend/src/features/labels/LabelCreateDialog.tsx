@@ -34,6 +34,8 @@ interface FormState {
 }
 
 const NO_ICON = 'none';
+/** Longest description the API accepts. */
+const MAX_DESCRIPTION = 1000;
 
 function initialState(editing: LabelData | undefined, prefilledName: string): FormState {
   if (editing) {
@@ -52,6 +54,13 @@ function initialState(editing: LabelData | undefined, prefilledName: string): Fo
     background_color: '',
     icon: '',
   };
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
+  return (
+    axios.isAxiosError(error) &&
+    (error.response?.data as { code?: unknown } | undefined)?.code === code
+  );
 }
 
 function errorText(error: unknown): string | null {
@@ -77,12 +86,18 @@ function LabelCreateDialog({
   const [form, setForm] = useState<FormState>(() => initialState(editingLabel, prefilledName));
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [descriptionError, setDescriptionError] = useState('');
 
   useEffect(() => {
     setForm(initialState(editingLabel, prefilledName));
     setNameError('');
+    setDescriptionError('');
   }, [editingLabel, prefilledName, open]);
 
+  const tooLong = t(
+    'labels.errors.descriptionTooLong',
+    'Descriptions can be at most 1000 characters.',
+  );
   const colorValid = isHexColor(form.color);
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -97,20 +112,35 @@ function LabelCreateDialog({
       setNameError(t('labels.errors.commaNotAllowed', 'Label names cannot contain commas.'));
       return;
     }
+    const description = form.description.trim();
+    const descriptionChanged = form.description !== (editingLabel?.description ?? '');
+    if (descriptionChanged && description.length > MAX_DESCRIPTION) {
+      setDescriptionError(tooLong);
+      return;
+    }
     if (!colorValid) return;
+    setDescriptionError('');
     setSaving(true);
     try {
+      // On edit, fields the user did not touch are left out: a stored value the API would now
+      // refuse must not stop the label from being renamed.
+      const backgroundChanged = form.background_color !== (editingLabel?.background_color ?? '');
       await onSubmit({
         name,
-        description: form.description.trim() || undefined,
+        description: !editingLabel || descriptionChanged ? description || undefined : undefined,
         color: form.color.trim(),
-        background_color: form.background_color || undefined,
+        background_color:
+          !editingLabel || backgroundChanged ? form.background_color || undefined : undefined,
         // A stored icon the API no longer accepts is left out so the rest of the label can be saved.
         icon: labelIcon(form.icon) ? form.icon : undefined,
       });
       onClose();
     } catch (error) {
       console.error('Failed to save label:', error);
+      if (hasErrorCode(error, 'LABEL_DESCRIPTION_TOO_LONG')) {
+        setDescriptionError(tooLong);
+        return;
+      }
       setNameError(
         errorText(error) ?? t('labels.errors.serverError', 'Server error. Please try again later.'),
       );
@@ -203,9 +233,16 @@ function LabelCreateDialog({
         <TextField
           label={t('labels.create.descriptionLabel', 'Description (optional)')}
           value={form.description}
-          onChange={(description) => update({ description })}
+          onChange={(description) => {
+            update({ description });
+            setDescriptionError('');
+          }}
           multiline
           rows={2}
+          maxLength={MAX_DESCRIPTION}
+          validationBehavior="aria"
+          isInvalid={Boolean(descriptionError)}
+          errorMessage={descriptionError}
           isDisabled={saving}
         />
         <ColorChoices

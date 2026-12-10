@@ -78,8 +78,8 @@ pub async fn get_labels(
     request_body = CreateLabel,
     responses(
         (status = 201, description = "Label created successfully", body = Label),
-        (status = 400, description = "Invalid input or label already exists"),
-        (status = 409, description = "Label limit reached"),
+        (status = 400, description = "Invalid input"),
+        (status = 409, description = "A label with this name already exists, or the label limit is reached"),
     )
 )]
 pub async fn create_label(

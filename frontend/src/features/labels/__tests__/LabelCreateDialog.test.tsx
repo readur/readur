@@ -261,11 +261,57 @@ describe('LabelCreateDialog', () => {
       await user.click(submitButton('Update'));
       expect(onSubmit).toHaveBeenCalledWith({
         name: 'Updated Label',
-        description: 'An existing label',
+        description: undefined,
         color: '#ff0000',
         background_color: undefined,
         icon: 'star',
       });
+    });
+
+    test('renames a label whose stored description is over the limit without sending it', async () => {
+      const onSubmit = vi.fn().mockResolvedValue(undefined);
+      renderDialog({
+        onSubmit,
+        editingLabel: {
+          ...editingLabel,
+          description: 'd'.repeat(1500),
+          background_color: 'not-a-colour',
+        },
+      });
+      await user.clear(nameField());
+      await user.paste('Renamed');
+      await user.click(submitButton('Update'));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      const payload = onSubmit.mock.calls[0][0];
+      expect(payload.name).toBe('Renamed');
+      expect(payload.description).toBeUndefined();
+      expect(payload.background_color).toBeUndefined();
+    });
+
+    test('sends an edited description', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, editingLabel });
+      await user.clear(descriptionField());
+      await user.paste('New words');
+      await user.click(submitButton('Update'));
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: 'New words' }));
+    });
+
+    test('does not submit a changed description that is still too long', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, editingLabel: { ...editingLabel, description: 'd'.repeat(1500) } });
+      await user.type(descriptionField(), '{Backspace}');
+      await user.click(submitButton('Update'));
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByText('Descriptions can be at most 1000 characters.')).toBeInTheDocument();
+    });
+
+    test('still sends a valid icon the user picks', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, prefilledName: 'Name' });
+      await user.click(within(iconGroup()).getByRole('radio', { name: 'Star' }));
+      await user.click(submitButton());
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ icon: 'star' }));
     });
 
     test('leaves out a stored icon the API no longer accepts', async () => {
