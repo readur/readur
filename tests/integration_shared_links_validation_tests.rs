@@ -152,6 +152,22 @@ async fn protected_link_verify_returns_metadata() {
             "{field} missing after unlock: {body}"
         );
     }
+    // Only the document's details: nothing about the link itself.
+    for internal in [
+        "password_hash",
+        "token",
+        "max_views",
+        "view_count",
+        "expires_at",
+        "document_id",
+        "created_by",
+        "file_path",
+        "id",
+    ] {
+        assert!(body.get(internal).is_none(), "{internal} leaked: {body}");
+    }
+    let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
+    assert_eq!(keys.len(), DOCUMENT_FIELDS.len() + 1, "{body}");
 
     // The page then views the file with the same password.
     let (status, _) = send(

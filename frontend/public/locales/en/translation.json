@@ -2121,6 +2121,9 @@
       "expiresHint": "Leave empty for no expiry",
       "maxViews": "View limit (optional)",
       "maxViewsHint": "Leave empty for unlimited views",
+      "passwordBlank": "A password can't be only spaces. Leave it empty for open access.",
+      "expiresPast": "Pick an expiry time in the future.",
+      "maxViewsInvalid": "The view limit must be a whole number of at least 1.",
       "create": "Create link"
     },
     "details": {

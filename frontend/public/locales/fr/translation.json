@@ -2121,6 +2121,9 @@
       "expiresHint": "Laisser vide pour aucune expiration",
       "maxViews": "Limite de vues (facultatif)",
       "maxViewsHint": "Laisser vide pour des vues illimitées",
+      "passwordBlank": "Un mot de passe ne peut pas contenir uniquement des espaces. Laissez-le vide pour un accès libre.",
+      "expiresPast": "Choisissez une date d'expiration dans le futur.",
+      "maxViewsInvalid": "La limite de vues doit être un nombre entier d'au moins 1.",
       "create": "Créer le lien"
     },
     "details": {

@@ -2121,6 +2121,9 @@
       "expiresHint": "Leer lassen für kein Ablaufdatum",
       "maxViews": "Aufruflimit (optional)",
       "maxViewsHint": "Leer lassen für unbegrenzte Aufrufe",
+      "passwordBlank": "Ein Passwort darf nicht nur aus Leerzeichen bestehen. Leer lassen für freien Zugriff.",
+      "expiresPast": "Wähle einen Ablaufzeitpunkt in der Zukunft.",
+      "maxViewsInvalid": "Das Aufruflimit muss eine ganze Zahl von mindestens 1 sein.",
       "create": "Link erstellen"
     },
     "details": {

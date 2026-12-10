@@ -2121,6 +2121,9 @@
       "expiresHint": "Déjalo vacío para que no caduque",
       "maxViews": "Límite de vistas (opcional)",
       "maxViewsHint": "Déjalo vacío para vistas ilimitadas",
+      "passwordBlank": "Una contraseña no puede ser solo espacios. Déjala vacía para acceso libre.",
+      "expiresPast": "Elige una fecha de caducidad en el futuro.",
+      "maxViewsInvalid": "El límite de vistas debe ser un número entero de al menos 1.",
       "create": "Crear enlace"
     },
     "details": {

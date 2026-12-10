@@ -165,6 +165,22 @@ describe('shared document page', () => {
     click.mockRestore();
   });
 
+  it('explains a missing document when the password checks out but the file is gone', async () => {
+    const user = userEvent.setup();
+    m.sharedLinksPublicService.getMetadata.mockResolvedValue({ data: { requires_password: true } });
+    m.sharedLinksPublicService.verifyPassword.mockRejectedValue(
+      httpError(404, 'The shared document is no longer available'),
+    );
+    renderShared();
+    await user.type(await screen.findByLabelText('Password'), 'right');
+    await user.click(screen.getByRole('button', { name: 'Open document' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'This link is not available' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('It does not exist or has been removed.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+  });
+
   it('shows the expired state for a 410', async () => {
     m.sharedLinksPublicService.getMetadata.mockRejectedValue(httpError(410));
     renderShared();

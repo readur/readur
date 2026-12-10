@@ -83,8 +83,9 @@ export function SharedDocumentPage() {
       setState({ status: 'ready' });
     } catch (err) {
       const status = httpStatus(err);
-      if (status === 410) {
-        setState({ status: 'error', kind: 'expired' });
+      if (status === 410 || status === 404) {
+        // Expired, or the link or its document is gone: the same states the metadata load shows.
+        setState({ status: 'error', kind: errorKind(err) });
       } else if (status === 403) {
         setPasswordError(
           t('document.shared.wrongPassword', 'That password is not right. Try again.'),
