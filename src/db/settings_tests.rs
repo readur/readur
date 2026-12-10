@@ -134,6 +134,15 @@ fn validate_settings_constraints_rejects_malformed_language_codes() {
 }
 
 #[test]
+fn validate_settings_constraints_rejects_a_malformed_primary_language() {
+    let primary = UpdateSettings {
+        primary_language: Some("../x".into()),
+        ..Default::default()
+    };
+    assert!(validate(primary).is_err());
+}
+
+#[test]
 fn validate_settings_constraints_accepts_tesseract_language_codes() {
     let update = UpdateSettings {
         preferred_languages: languages(&["eng", "chi_sim", "deu"]),
