@@ -314,6 +314,26 @@ describe('LabelCreateDialog', () => {
       expect(screen.getByText('Descriptions can be at most 1000 characters.')).toBeInTheDocument();
     });
 
+    test('counts the description in characters, so 1000 emoji are accepted', async () => {
+      const onSubmit = vi.fn();
+      const description = '😀'.repeat(1000);
+      renderDialog({ onSubmit, prefilledName: 'Name' });
+      await user.click(descriptionField());
+      await user.paste(description);
+      await user.click(submitButton());
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description }));
+    });
+
+    test('does not submit a new description over 1000 characters', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({ onSubmit, prefilledName: 'Name' });
+      await user.click(descriptionField());
+      await user.paste('😀'.repeat(1001));
+      await user.click(submitButton());
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByText('Descriptions can be at most 1000 characters.')).toBeInTheDocument();
+    });
+
     test('still sends a valid icon the user picks', async () => {
       const onSubmit = vi.fn();
       renderDialog({ onSubmit, prefilledName: 'Name' });

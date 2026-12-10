@@ -124,7 +124,8 @@ function LabelCreateDialog({
     }
     const description = form.description.trim();
     const descriptionChanged = form.description !== (editingLabel?.description ?? '');
-    if (descriptionChanged && description.length > MAX_DESCRIPTION) {
+    // Characters, not UTF-16 units: the API counts an emoji as one.
+    if (descriptionChanged && [...description].length > MAX_DESCRIPTION) {
       setDescriptionError(tooLong);
       return;
     }
@@ -249,7 +250,6 @@ function LabelCreateDialog({
           }}
           multiline
           rows={2}
-          maxLength={MAX_DESCRIPTION}
           validationBehavior="aria"
           isInvalid={Boolean(descriptionError)}
           errorMessage={descriptionError}
