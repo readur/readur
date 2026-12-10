@@ -331,8 +331,9 @@ pub fn validate_email(email: &str) -> std::result::Result<(), &'static str> {
     }
 }
 
-/// Longest username, in bytes, a login attempt may submit.
-pub const MAX_LOGIN_USERNAME_BYTES: usize = 255;
+/// Longest username, in characters, a login attempt may submit (the
+/// username column is VARCHAR(255)).
+pub const MAX_LOGIN_USERNAME_CHARS: usize = 255;
 /// Longest password, in bytes, a login attempt may submit.
 pub const MAX_LOGIN_PASSWORD_BYTES: usize = 1024;
 
@@ -340,7 +341,8 @@ pub const MAX_LOGIN_PASSWORD_BYTES: usize = 1024;
 /// Only lengths are checked, so accounts whose names predate the username
 /// character rules can still sign in.
 pub fn login_input_within_bounds(username: &str, password: &str) -> bool {
-    username.len() <= MAX_LOGIN_USERNAME_BYTES && password.len() <= MAX_LOGIN_PASSWORD_BYTES
+    password.len() <= MAX_LOGIN_PASSWORD_BYTES
+        && username.chars().count() <= MAX_LOGIN_USERNAME_CHARS
 }
 
 /// Validate a password against the password policy.
@@ -479,6 +481,19 @@ mod tests {
         assert!(validate_email("a@.b").is_err());
         assert!(validate_email("a@b.").is_err());
         assert!(validate_email("a@b..co").is_err());
+    }
+
+    #[test]
+    fn test_login_input_bounds() {
+        let pw = "p".repeat(1024);
+        assert!(login_input_within_bounds(&"u".repeat(255), &pw));
+        assert!(!login_input_within_bounds(&"u".repeat(256), "pw"));
+        // The username cap counts characters, matching the VARCHAR(255) column.
+        assert!(login_input_within_bounds(&"\u{e9}".repeat(255), "pw"));
+        assert!(!login_input_within_bounds(&"\u{e9}".repeat(256), "pw"));
+        assert!(!login_input_within_bounds("u", &"p".repeat(1025)));
+        // The password cap counts bytes.
+        assert!(!login_input_within_bounds("u", &"\u{e9}".repeat(513)));
     }
 
     #[test]

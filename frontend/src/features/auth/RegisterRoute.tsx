@@ -8,6 +8,7 @@ import { Button, Skeleton, TextField } from '../../ui';
 import { Error as ErrorIcon } from '../../ui/icons';
 import { AuthLayout } from './AuthLayout';
 import { MIN_PASSWORD_LENGTH, validateNewPassword } from './passwordPolicy';
+import { validateUsername } from './usernamePolicy';
 import styles from './Auth.module.css';
 import { apiErrorMessage } from '../../services/errors';
 
@@ -50,7 +51,7 @@ export default function RegisterRoute() {
     e.preventDefault();
     if (pending) return;
     setError('');
-    const policyError = validateNewPassword(password, t);
+    const policyError = validateUsername(username, t) ?? validateNewPassword(password, t);
     if (policyError) {
       setError(policyError);
       return;

@@ -883,11 +883,11 @@ async fn create_new_oidc_user(
 
     // Prefer the provider's username when it is valid and not already taken;
     // never attach to an existing account by username.
-    let mut username = info
-        .preferred_username
-        .clone()
-        .or_else(|| info.email.clone())
-        .filter(|u| validate_account_username(u).is_ok())
+    let mut username = [&info.preferred_username, &info.email]
+        .into_iter()
+        .flatten()
+        .find(|u| validate_account_username(u).is_ok())
+        .cloned()
         .unwrap_or_else(|| fallback.clone());
     match state.db.get_user_by_username(&username).await {
         Ok(Some(_)) => username = fallback,

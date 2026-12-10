@@ -1343,7 +1343,8 @@
       "failed": "Failed to register",
       "disabled": "Self-registration is disabled on this server.",
       "passwordTooShort": "Password must be at least {{min}} characters long",
-      "rateLimited": "Too many registration attempts. Please try again later."
+      "rateLimited": "Too many registration attempts. Please try again later.",
+      "usernameInvalid": "Use 1–{{max}} characters: letters A–Z, digits, '_', '-', '.' and '@', not starting with '.' or containing '..'."
     },
     "passwordHint": "At least {{min}} characters",
     "pendingApproval": "Account created. An administrator must approve it before you can sign in."

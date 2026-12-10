@@ -43,6 +43,29 @@ pub fn router() -> Router<Arc<AppState>> {
 
 /// Generate a fresh plaintext key of the form `readur_pat_<43 chars of base64url>`.
 /// 32 bytes of OS randomness = 256 bits of entropy.
+/// Invisible Unicode format characters (general category Cf): zero-width
+/// characters, bidi embeddings, overrides and isolates, the BOM, and the like.
+/// They make a key name display differently from what is stored.
+fn is_invisible_format_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
+}
+
 fn generate_plaintext_key() -> String {
     let bytes: [u8; 32] = rand::rng().random();
     let tail = base64ct::Base64UrlUnpadded::encode_string(&bytes);
@@ -80,7 +103,10 @@ pub async fn create_api_key(
             reason: "Name is required".into(),
         });
     }
-    if name.chars().any(char::is_control) {
+    if name
+        .chars()
+        .any(|c| c.is_control() || is_invisible_format_char(c))
+    {
         return Err(ApiKeyError::InvalidRequest {
             reason: "Name must not contain control characters".into(),
         });
@@ -199,5 +225,20 @@ pub async fn revoke_api_key(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiKeyError::NotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_invisible_format_char;
+
+    #[test]
+    fn invisible_format_chars_are_detected() {
+        for c in ['\u{202E}', '\u{200B}', '\u{2066}', '\u{FEFF}'] {
+            assert!(is_invisible_format_char(c), "{c:?}");
+        }
+        for c in ['a', ' ', '-', '\u{e9}', '\u{4e2d}'] {
+            assert!(!is_invisible_format_char(c), "{c:?}");
+        }
     }
 }

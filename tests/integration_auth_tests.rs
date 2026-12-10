@@ -79,6 +79,7 @@ mod tests {
         assert!(result.is_err());
     }
 }
+
 /// Login input bounds, exercised through the full API router.
 mod login_bounds {
     use axum::body::Body;

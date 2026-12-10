@@ -1343,7 +1343,8 @@
       "failed": "Échec de l'inscription",
       "disabled": "L'inscription libre est désactivée sur ce serveur.",
       "passwordTooShort": "Le mot de passe doit contenir au moins {{min}} caractères",
-      "rateLimited": "Trop de tentatives d'inscription. Réessayez plus tard."
+      "rateLimited": "Trop de tentatives d'inscription. Réessayez plus tard.",
+      "usernameInvalid": "Utilisez 1 à {{max}} caractères : lettres A–Z, chiffres, '_', '-', '.' et '@', sans commencer par '.' ni contenir '..'."
     },
     "passwordHint": "Au moins {{min}} caractères",
     "pendingApproval": "Compte créé. Un administrateur doit le valider avant que vous puissiez vous connecter."

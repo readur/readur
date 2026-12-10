@@ -1554,7 +1554,8 @@
       "failed": "Falló el registro",
       "disabled": "El registro abierto está desactivado en este servidor.",
       "passwordTooShort": "La contraseña debe tener al menos {{min}} caracteres",
-      "rateLimited": "Demasiados intentos de registro. Inténtalo de nuevo más tarde."
+      "rateLimited": "Demasiados intentos de registro. Inténtalo de nuevo más tarde.",
+      "usernameInvalid": "Usa entre 1 y {{max}} caracteres: letras A–Z, dígitos, '_', '-', '.' y '@', sin empezar por '.' ni contener '..'."
     },
     "passwordHint": "Al menos {{min}} caracteres",
     "pendingApproval": "Cuenta creada. Un administrador debe aprobarla antes de que puedas iniciar sesión."

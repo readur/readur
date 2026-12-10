@@ -5,14 +5,29 @@ import { userWatchService } from '../../../services/api';
 import UsersSection from '../users/UsersSection';
 import { adminUser, apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
 
-vi.mock('../../../services/api', async (importOriginal) => (await import('./apiMock')).mockApiModule(importOriginal));
+vi.mock('../../../services/api', async (importOriginal) =>
+  (await import('./apiMock')).mockApiModule(importOriginal),
+);
 
 const USERS = [
-  { id: adminUser.id, username: 'ada', email: 'ada@example.com', role: 'admin', created_at: '2026-01-02T00:00:00Z' },
-  { id: 'u2', username: 'bob', email: 'bob@example.com', role: 'user', created_at: '2026-03-04T00:00:00Z' },
+  {
+    id: adminUser.id,
+    username: 'ada',
+    email: 'ada@example.com',
+    role: 'admin',
+    created_at: '2026-01-02T00:00:00Z',
+  },
+  {
+    id: 'u2',
+    username: 'bob',
+    email: 'bob@example.com',
+    role: 'user',
+    created_at: '2026-03-04T00:00:00Z',
+  },
 ];
 
-const render = (perUserWatch = false) => renderSettings(<UsersSection />, { path: '/settings/users', perUserWatch });
+const render = (perUserWatch = false) =>
+  renderSettings(<UsersSection />, { path: '/settings/users', perUserWatch });
 
 beforeEach(() => {
   apiMock.get.mockResolvedValue(ok(USERS));
@@ -50,6 +65,52 @@ describe('UsersSection', () => {
     expect(apiMock.post).not.toHaveBeenCalled();
   });
 
+  it('rejects a username the server would refuse when creating', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Add user' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create New User' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Username/ }), '\u0430dmin');
+    await user.type(within(dialog).getByRole('textbox', { name: /Email/ }), 'admin2@example.com');
+    await user.type(within(dialog).getByLabelText(/^Password/), 's3cretPass');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(within(dialog).getByText(/letters A–Z/)).toBeInTheDocument();
+    expect(apiMock.post).not.toHaveBeenCalled();
+  });
+
+  it('rejects a rename the server would refuse', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit bob' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit User' });
+    const name = within(dialog).getByRole('textbox', { name: /Username/ });
+    await user.clear(name);
+    await user.type(name, 'bob..smith');
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    expect(within(dialog).getByText(/letters A–Z/)).toBeInTheDocument();
+    expect(apiMock.put).not.toHaveBeenCalled();
+  });
+
+  it('still edits a user whose legacy name breaks the current rule', async () => {
+    apiMock.get.mockResolvedValue(
+      ok([...USERS, { ...USERS[1], id: 'u3', username: 'jörg', email: 'j@example.com' }]),
+    );
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit jörg' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit User' });
+    const email = within(dialog).getByRole('textbox', { name: /Email/ });
+    await user.clear(email);
+    await user.type(email, 'jorg@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    await waitFor(() =>
+      expect(apiMock.put).toHaveBeenCalledWith('/users/u3', {
+        username: 'jörg',
+        email: 'jorg@example.com',
+      }),
+    );
+  });
+
   it('creates a user and toasts', async () => {
     const user = userEvent.setup();
     render();
@@ -81,7 +142,10 @@ describe('UsersSection', () => {
     await user.type(email, 'robert@example.com');
     await user.click(within(dialog).getByRole('button', { name: 'Update' }));
     await waitFor(() =>
-      expect(apiMock.put).toHaveBeenCalledWith('/users/u2', { username: 'bob', email: 'robert@example.com' }),
+      expect(apiMock.put).toHaveBeenCalledWith('/users/u2', {
+        username: 'bob',
+        email: 'robert@example.com',
+      }),
     );
     expect(await screen.findByText('User updated successfully')).toBeInTheDocument();
   });
@@ -94,12 +158,18 @@ describe('UsersSection', () => {
     await user.type(within(dialog).getByLabelText(/New Password/), 'n3wPassword');
     await user.click(within(dialog).getByRole('button', { name: 'Update' }));
     await waitFor(() =>
-      expect(apiMock.put).toHaveBeenCalledWith('/users/u2', { username: 'bob', email: 'bob@example.com', password: 'n3wPassword' }),
+      expect(apiMock.put).toHaveBeenCalledWith('/users/u2', {
+        username: 'bob',
+        email: 'bob@example.com',
+        password: 'n3wPassword',
+      }),
     );
   });
 
   it('keeps the dialog open with the mapped server error', async () => {
-    apiMock.post.mockRejectedValue(httpError(409, { error: 'dup', code: 'USER_DUPLICATE_USERNAME' }));
+    apiMock.post.mockRejectedValue(
+      httpError(409, { error: 'dup', code: 'USER_DUPLICATE_USERNAME' }),
+    );
     const user = userEvent.setup();
     render();
     await user.click(await screen.findByRole('button', { name: 'Add user' }));
@@ -109,7 +179,9 @@ describe('UsersSection', () => {
     await user.type(within(dialog).getByLabelText(/^Password/), 'x');
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(
-      await within(dialog).findByText('This username is already taken. Please choose a different username.'),
+      await within(dialog).findByText(
+        'This username is already taken. Please choose a different username.',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -118,7 +190,9 @@ describe('UsersSection', () => {
     render();
     await user.click(await screen.findByRole('button', { name: 'Delete bob' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Delete user' });
-    expect(within(confirm).getByText('Are you sure you want to delete bob (bob@example.com)?')).toBeInTheDocument();
+    expect(
+      within(confirm).getByText('Are you sure you want to delete bob (bob@example.com)?'),
+    ).toBeInTheDocument();
     expect(apiMock.delete).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(apiMock.delete).toHaveBeenCalledWith('/users/u2'));
@@ -129,7 +203,9 @@ describe('UsersSection', () => {
     const user = userEvent.setup();
     render();
     await user.click(await screen.findByRole('button', { name: 'Delete bob' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(apiMock.delete).not.toHaveBeenCalled();
   });
@@ -144,20 +220,34 @@ describe('UsersSection', () => {
   });
 
   it('explains a restricted delete', async () => {
-    apiMock.delete.mockRejectedValue(httpError(409, { error: 'x', code: 'USER_DELETE_RESTRICTED' }));
+    apiMock.delete.mockRejectedValue(
+      httpError(409, { error: 'x', code: 'USER_DELETE_RESTRICTED' }),
+    );
     const user = userEvent.setup();
     render();
     await user.click(await screen.findByRole('button', { name: 'Delete bob' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
     expect(
-      await screen.findByText('Cannot delete this user: They may have associated data or be the last admin.'),
+      await screen.findByText(
+        'Cannot delete this user: They may have associated data or be the last admin.',
+      ),
     ).toBeInTheDocument();
   });
 
   it('shows per-user watch directories when enabled and creates one', async () => {
     vi.spyOn(userWatchService, 'getUserWatchDirectory').mockImplementation(async (id: string) => {
       if (id === 'u2') throw httpError(404);
-      return { data: { user_id: id, username: 'ada', watch_directory_path: './user_watch/ada', exists: true, enabled: true } } as never;
+      return {
+        data: {
+          user_id: id,
+          username: 'ada',
+          watch_directory_path: './user_watch/ada',
+          exists: true,
+          enabled: true,
+        },
+      } as never;
     });
     vi.spyOn(userWatchService, 'createUserWatchDirectory').mockResolvedValue({
       data: { success: true, message: 'ok', watch_directory_path: './user_watch/bob' },
@@ -176,7 +266,13 @@ describe('UsersSection', () => {
 
   it('confirms before removing a watch directory', async () => {
     vi.spyOn(userWatchService, 'getUserWatchDirectory').mockResolvedValue({
-      data: { user_id: 'u2', username: 'bob', watch_directory_path: './user_watch/bob', exists: true, enabled: true },
+      data: {
+        user_id: 'u2',
+        username: 'bob',
+        watch_directory_path: './user_watch/bob',
+        exists: true,
+        enabled: true,
+      },
     } as never);
     vi.spyOn(userWatchService, 'deleteUserWatchDirectory').mockResolvedValue({
       data: { success: true, message: 'ok', watch_directory_path: null },
@@ -187,7 +283,9 @@ describe('UsersSection', () => {
     const confirm = await screen.findByRole('alertdialog', { name: 'Remove Watch Directory' });
     expect(userWatchService.deleteUserWatchDirectory).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Remove Directory' }));
-    await waitFor(() => expect(userWatchService.deleteUserWatchDirectory).toHaveBeenCalledWith('u2'));
+    await waitFor(() =>
+      expect(userWatchService.deleteUserWatchDirectory).toHaveBeenCalledWith('u2'),
+    );
     expect(await screen.findByText('Watch directory removed successfully')).toBeInTheDocument();
   });
 
@@ -205,12 +303,16 @@ describe('UsersSection', () => {
     expect(within(grid).getByRole('switch', { name: 'Account active for ada' })).toBeDisabled();
     // The reason is on the muted delete button's tooltip, not a line that unbalances the row.
     expect(within(grid).queryByText(/cannot deactivate your own account/)).not.toBeInTheDocument();
-    const del = within(grid).getAllByRole('button').find((b) => b.getAttribute('aria-disabled') === 'true') as HTMLElement;
+    const del = within(grid)
+      .getAllByRole('button')
+      .find((b) => b.getAttribute('aria-disabled') === 'true') as HTMLElement;
     expect(del).toBeDefined();
     const user = userEvent.setup();
     await user.click(document.body); // a pointer interaction first, as React Aria tooltips expect
     await user.hover(del);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/deactivate or delete your own account/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /deactivate or delete your own account/,
+    );
   });
 
   it('flags accounts that are disabled or awaiting approval', async () => {
@@ -219,7 +321,9 @@ describe('UsersSection', () => {
     const grid = await screen.findByRole('grid', { name: 'User Management' });
     expect(within(grid).getByText('Disabled / pending approval')).toBeInTheDocument();
     expect(within(grid).getByRole('switch', { name: 'Account active for bob' })).not.toBeChecked();
-    expect(screen.getByText(/1 account\(s\) are disabled or awaiting approval/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 account\(s\) are disabled or awaiting approval/),
+    ).toBeInTheDocument();
   });
 
   it('enables and disables an account', async () => {
@@ -227,7 +331,9 @@ describe('UsersSection', () => {
     render();
     const grid = await screen.findByRole('grid', { name: 'User Management' });
     await user.click(within(grid).getByRole('switch', { name: 'Account active for bob' }));
-    await waitFor(() => expect(apiMock.put).toHaveBeenCalledWith('/users/u2', { is_active: false }));
+    await waitFor(() =>
+      expect(apiMock.put).toHaveBeenCalledWith('/users/u2', { is_active: false }),
+    );
     expect(await screen.findByText('bob has been disabled and signed out')).toBeInTheDocument();
     expect(within(grid).getByRole('switch', { name: 'Account active for bob' })).not.toBeChecked();
     await user.click(within(grid).getByRole('switch', { name: 'Account active for bob' }));

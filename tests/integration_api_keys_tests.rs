@@ -497,7 +497,14 @@ async fn api_key_name_rejects_control_chars() {
     let ctx = Ctx::new().await;
     let (jwt, _) = user_jwt(&ctx).await;
 
-    for name in ["a\nb", "a\u{0}b", "a\u{7f}b"] {
+    for name in [
+        "a\nb",
+        "a\u{0}b",
+        "a\u{7f}b",
+        "a\u{202e}b",
+        "a\u{200b}b",
+        "a\u{feff}b",
+    ] {
         let (status, body) = ctx
             .send(
                 "POST",

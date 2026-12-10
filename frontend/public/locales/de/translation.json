@@ -1343,7 +1343,8 @@
       "failed": "Registrierung fehlgeschlagen",
       "disabled": "Die Selbstregistrierung ist auf diesem Server deaktiviert.",
       "passwordTooShort": "Das Passwort muss mindestens {{min}} Zeichen lang sein",
-      "rateLimited": "Zu viele Registrierungsversuche. Bitte versuchen Sie es später erneut."
+      "rateLimited": "Zu viele Registrierungsversuche. Bitte versuchen Sie es später erneut.",
+      "usernameInvalid": "Verwenden Sie 1–{{max}} Zeichen: Buchstaben A–Z, Ziffern, '_', '-', '.' und '@', nicht mit '.' beginnend und ohne '..'."
     },
     "passwordHint": "Mindestens {{min}} Zeichen",
     "pendingApproval": "Konto erstellt. Ein Administrator muss es freigeben, bevor Sie sich anmelden können."
