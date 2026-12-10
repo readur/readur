@@ -57,7 +57,12 @@ export function SharedDocumentPage() {
         setState({ status: res.data.requires_password ? 'password' : 'ready' });
       })
       .catch((err) => {
-        if (!cancelled) setState({ status: 'error', kind: errorKind(err), message: apiErrorMessage(err) ?? undefined });
+        if (!cancelled)
+          setState({
+            status: 'error',
+            kind: errorKind(err),
+            message: apiErrorMessage(err) ?? undefined,
+          });
       });
     return () => {
       cancelled = true;
@@ -71,18 +76,24 @@ export function SharedDocumentPage() {
     setVerifying(true);
     setPasswordError(null);
     try {
+      // A protected link's details come only from a verified password.
       const res = await sharedLinksPublicService.verifyPassword(token, value);
-      if (res.data.valid) {
-        setVerified(value);
-        setState({ status: 'ready' });
-      } else {
-        setPasswordError(t('document.shared.wrongPassword', 'That password is not right. Try again.'));
-      }
+      setMeta(res.data);
+      setVerified(value);
+      setState({ status: 'ready' });
     } catch (err) {
-      if (httpStatus(err) === 410) {
+      const status = httpStatus(err);
+      if (status === 410) {
         setState({ status: 'error', kind: 'expired' });
+      } else if (status === 403) {
+        setPasswordError(
+          t('document.shared.wrongPassword', 'That password is not right. Try again.'),
+        );
       } else {
-        setPasswordError(apiErrorMessage(err) ?? t('document.shared.verifyFailed', "Couldn't check the password. Try again."));
+        setPasswordError(
+          apiErrorMessage(err) ??
+            t('document.shared.verifyFailed', "Couldn't check the password. Try again."),
+        );
       }
     } finally {
       setVerifying(false);
@@ -95,11 +106,17 @@ export function SharedDocumentPage() {
     setDownloadError(null);
     try {
       const res = await sharedLinksPublicService.downloadDocument(token, verified);
-      const name = filenameFromDisposition(res.headers?.['content-disposition']) ?? meta?.original_filename ?? 'download';
+      const name =
+        filenameFromDisposition(res.headers?.['content-disposition']) ??
+        meta?.original_filename ??
+        'download';
       saveBlob(res.data, name);
     } catch (err) {
       if (httpStatus(err) === 410) setState({ status: 'error', kind: 'expired' });
-      else setDownloadError(t('document.shared.downloadFailed', "Couldn't download the file. Try again."));
+      else
+        setDownloadError(
+          t('document.shared.downloadFailed', "Couldn't download the file. Try again."),
+        );
     } finally {
       setDownloading(false);
     }
@@ -116,7 +133,11 @@ export function SharedDocumentPage() {
 
       <main className={styles.main}>
         {state.status === 'loading' ? (
-          <div className={styles.card} role="status" aria-label={t('document.shared.loading', 'Loading shared document')}>
+          <div
+            className={styles.card}
+            role="status"
+            aria-label={t('document.shared.loading', 'Loading shared document')}
+          >
             <Skeleton width="60%" height={28} />
             <Skeleton height={72} />
           </div>
@@ -133,12 +154,19 @@ export function SharedDocumentPage() {
               }
               description={
                 state.kind === 'expired'
-                  ? t('document.shared.expired', 'It has passed its expiry date, reached its view limit or was revoked. Ask the sender for a new link.')
+                  ? t(
+                      'document.shared.expired',
+                      'It has passed its expiry date, reached its view limit or was revoked. Ask the sender for a new link.',
+                    )
                   : state.kind === 'missing'
                     ? t('document.shared.missing', 'It does not exist or has been removed.')
                     : state.kind === 'invalid'
                       ? t('document.shared.invalid', 'The link is incomplete.')
-                      : state.message || t('document.shared.error', "The shared document couldn't be loaded. Try again later.")
+                      : state.message ||
+                        t(
+                          'document.shared.error',
+                          "The shared document couldn't be loaded. Try again later.",
+                        )
               }
             />
           </div>
@@ -149,9 +177,14 @@ export function SharedDocumentPage() {
             <span className={styles.lock} aria-hidden="true">
               <Lock fontSize="inherit" />
             </span>
-            <h1 className={styles.title}>{t('document.shared.passwordTitle', 'Password required')}</h1>
+            <h1 className={styles.title}>
+              {t('document.shared.passwordTitle', 'Password required')}
+            </h1>
             <p className={styles.hint}>
-              {t('document.shared.passwordHint', 'This document is protected. Enter the password you were given.')}
+              {t(
+                'document.shared.passwordHint',
+                'This document is protected. Enter the password you were given.',
+              )}
             </p>
             <TextField
               label={t('document.shared.password', 'Password')}
@@ -166,7 +199,12 @@ export function SharedDocumentPage() {
               isInvalid={Boolean(passwordError)}
               errorMessage={passwordError ?? undefined}
             />
-            <Button type="submit" variant="primary" isPending={verifying} isDisabled={!password.trim()}>
+            <Button
+              type="submit"
+              variant="primary"
+              isPending={verifying}
+              isDisabled={!password.trim()}
+            >
               {t('document.shared.submit', 'Open document')}
             </Button>
           </form>
@@ -176,8 +214,14 @@ export function SharedDocumentPage() {
           <div className={styles.ready}>
             <div className={styles.intro}>
               <h1 className={styles.title}>{meta.original_filename}</h1>
-              <p className={styles.meta} role="group" aria-label={t('document.pass.label', 'Document summary')}>
-                <span className={styles.fact}>{typeCodeOf(meta.mime_type, meta.original_filename)}</span>
+              <p
+                className={styles.meta}
+                role="group"
+                aria-label={t('document.pass.label', 'Document summary')}
+              >
+                <span className={styles.fact}>
+                  {typeCodeOf(meta.mime_type, meta.original_filename)}
+                </span>
                 <span className={styles.fact}>{formatBytes(meta.file_size)}</span>
                 {meta.expires_at !== undefined ? (
                   <span className={styles.fact}>
@@ -197,17 +241,28 @@ export function SharedDocumentPage() {
               </p>
             ) : null}
             <div className={styles.actions}>
-              <Button variant="primary" icon={<Download fontSize="inherit" />} isPending={downloading} onPress={download}>
+              <Button
+                variant="primary"
+                icon={<Download fontSize="inherit" />}
+                isPending={downloading}
+                onPress={download}
+              >
                 {t('document.actions.download', 'Download')}
               </Button>
               {!showPreview ? (
-                <Button icon={<Visibility fontSize="inherit" />} onPress={() => setShowPreview(true)}>
+                <Button
+                  icon={<Visibility fontSize="inherit" />}
+                  onPress={() => setShowPreview(true)}
+                >
                   {t('document.shared.preview', 'Show preview')}
                 </Button>
               ) : null}
             </div>
             {showPreview ? (
-              <section className={styles.preview} aria-label={t('document.view.document', 'Document')}>
+              <section
+                className={styles.preview}
+                aria-label={t('document.view.document', 'Document')}
+              >
                 <DocumentViewer
                   documentId={token}
                   filename={meta.original_filename}
@@ -217,7 +272,10 @@ export function SharedDocumentPage() {
               </section>
             ) : (
               <p className={styles.hint}>
-                {t('document.shared.previewHint', 'Opening the preview counts as a view of this link.')}
+                {t(
+                  'document.shared.previewHint',
+                  'Opening the preview counts as a view of this link.',
+                )}
               </p>
             )}
           </div>

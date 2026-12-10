@@ -1000,8 +1000,8 @@ A shared link gives anyone who has its URL read access to one document, optional
 | `GET /api/shared/links` | user | The caller's links (administrators: every link) |
 | `GET /api/shared/links/document/{document_id}` | user | The links to one document (administrators: every user's) |
 | `DELETE /api/shared/links/{id}` | user | Revoke a link; its creator or an administrator may (`204 No Content`) |
-| `GET /api/public/shared/{token}` | public | The shared document's name, size and type, and whether a password is needed; does not count as a view |
-| `POST /api/public/shared/{token}/verify` | public | Check a link's password |
+| `GET /api/public/shared/{token}` | public | The shared document's name, size and type, and whether a password is needed; does not count as a view. For a protected link only `requires_password` is returned |
+| `POST /api/public/shared/{token}/verify` | public | Check a link's password; returns the document's name, size and type |
 | `POST /api/public/shared/{token}/download` | public | The file as an attachment; send `{"password": "..."}` for a protected link. Counts as a view |
 | `POST /api/public/shared/{token}/view` | public | The same, for display in the browser |
 
@@ -1023,7 +1023,7 @@ Content-Type: application/json
 }
 ```
 
-Only `document_id` is required.
+Only `document_id` is required. A blank `password`, a `max_views` below 1 or an `expires_at` that is not in the future gets `400 Bad Request` (`SHARED_LINK_INVALID_REQUEST`).
 
 **Response:** `201 Created`
 ```json
@@ -1060,6 +1060,8 @@ GET /api/public/shared/{token}
 }
 ```
 
+For a password-protected link the response is only `{"requires_password": true}`; the document's details come from verifying the password.
+
 #### Verify a Shared Link Password
 
 ```http
@@ -1074,10 +1076,15 @@ Content-Type: application/json
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `200 OK`, the document's details
 ```json
 {
-  "valid": true
+  "filename": "invoice-2024-03.pdf",
+  "original_filename": "invoice-2024-03.pdf",
+  "file_size": 48213,
+  "mime_type": "application/pdf",
+  "requires_password": true,
+  "created_at": "2026-04-21T12:34:56Z"
 }
 ```
 
@@ -1088,6 +1095,7 @@ A wrong password gets `403 Forbidden` (`SHARED_LINK_INVALID_PASSWORD`).
 | Code | HTTP Status | Meaning |
 |------|-------------|---------|
 | `SHARED_LINK_NOT_FOUND` | 404 | The token matches no link |
+| `SHARED_LINK_INVALID_REQUEST` | 400 | A field of a new link is invalid: a blank password, a view limit below 1 or an expiry in the past |
 | `SHARED_LINK_DOCUMENT_NOT_FOUND` | 404 | The document does not exist or the caller cannot share it |
 | `SHARED_LINK_EXPIRED` | 410 | The link is past its expiry time |
 | `SHARED_LINK_REVOKED` | 410 | The link was revoked |
