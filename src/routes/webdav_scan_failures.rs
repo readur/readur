@@ -10,12 +10,15 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tracing::{error, info, warn};
-use uuid::Uuid;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::auth::AuthUser;
-use crate::models::source::{WebDAVScanFailureResponse, WebDAVScanFailureType, WebDAVScanFailureSeverity, WebDAVFailureDiagnostics};
-use crate::models::source_error::{SourceErrorType, SourceErrorSeverity};
+use crate::models::source::{
+    WebDAVFailureDiagnostics, WebDAVScanFailureResponse, WebDAVScanFailureSeverity,
+    WebDAVScanFailureType,
+};
+use crate::models::source_error::{SourceErrorSeverity, SourceErrorType};
 use crate::AppState;
 
 /// Map generic source error type to WebDAV-specific type
@@ -112,7 +115,7 @@ pub async fn list_scan_failures(
         "📋 Listing WebDAV scan failures for user: {}",
         auth_user.user.id
     );
-    
+
     // Get WebDAV failures from generic system using source type filter
     use crate::models::{ErrorSourceType, ListFailuresQuery};
     let query = ListFailuresQuery {
@@ -120,21 +123,26 @@ pub async fn list_scan_failures(
         include_resolved: Some(false),
         ..Default::default()
     };
-    
-    let error_tracker = crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
-    let failures = error_tracker.list_failures(auth_user.user.id, query).await
+
+    let error_tracker =
+        crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
+    let failures = error_tracker
+        .list_failures(auth_user.user.id, query)
+        .await
         .map_err(|e| {
             error!("Failed to get scan failures: {}", e);
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-    
+
     // Get statistics for WebDAV
-    let generic_stats = error_tracker.get_stats(auth_user.user.id, Some(ErrorSourceType::WebDAV)).await
+    let generic_stats = error_tracker
+        .get_stats(auth_user.user.id, Some(ErrorSourceType::WebDAV))
+        .await
         .map_err(|e| {
             error!("Failed to get scan failure stats: {}", e);
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-    
+
     // Convert generic failures to WebDAV legacy format
     let mut failure_responses = Vec::new();
     for failure in failures {
@@ -160,7 +168,10 @@ pub async fn list_scan_failures(
                 estimated_item_count: failure.diagnostic_summary.estimated_item_count,
                 response_time_ms: failure.diagnostic_summary.response_time_ms,
                 response_size_mb: failure.diagnostic_summary.response_size_mb,
-                server_type: failure.diagnostic_summary.source_specific_info.get("webdav_server_type")
+                server_type: failure
+                    .diagnostic_summary
+                    .source_specific_info
+                    .get("webdav_server_type")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
                 recommended_action: failure.diagnostic_summary.recommended_action,
@@ -170,7 +181,7 @@ pub async fn list_scan_failures(
         };
         failure_responses.push(webdav_response);
     }
-    
+
     // Convert stats to response format
     let stats_response = ScanFailureStatsResponse {
         active_failures: generic_stats.active_failures,
@@ -182,12 +193,12 @@ pub async fn list_scan_failures(
         low_failures: generic_stats.low_failures,
         ready_for_retry: generic_stats.ready_for_retry,
     };
-    
+
     info!(
         "Found {} active scan failures for user",
         failure_responses.len()
     );
-    
+
     Ok(Json(ScanFailuresListResponse {
         failures: failure_responses,
         stats: stats_response,
@@ -221,10 +232,14 @@ pub async fn get_scan_failure(
         "🔍 Getting scan failure details for ID: {} (user: {})",
         failure_id, auth_user.user.id
     );
-    
-    let error_tracker = crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
-    
-    match error_tracker.get_failure_details(auth_user.user.id, failure_id).await {
+
+    let error_tracker =
+        crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
+
+    match error_tracker
+        .get_failure_details(auth_user.user.id, failure_id)
+        .await
+    {
         Ok(Some(failure)) => {
             info!("Found scan failure: {}", failure.resource_path);
             // Convert to WebDAV legacy format for backward compatibility
@@ -249,7 +264,10 @@ pub async fn get_scan_failure(
                     estimated_item_count: failure.diagnostic_summary.estimated_item_count,
                     response_time_ms: failure.diagnostic_summary.response_time_ms,
                     response_size_mb: failure.diagnostic_summary.response_size_mb,
-                    server_type: failure.diagnostic_summary.source_specific_info.get("webdav_server_type")
+                    server_type: failure
+                        .diagnostic_summary
+                        .source_specific_info
+                        .get("webdav_server_type")
                         .and_then(|v| v.as_str())
                         .map(|s| s.to_string()),
                     recommended_action: failure.diagnostic_summary.recommended_action,
@@ -299,22 +317,29 @@ pub async fn retry_scan_failure(
         "🔄 Retrying scan failure {} for user: {}",
         failure_id, auth_user.user.id
     );
-    
-    let error_tracker = crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
-    
+
+    let error_tracker =
+        crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
+
     // Use the generic retry functionality
     let retry_request = crate::models::RetryFailureRequest {
         reset_consecutive_count: Some(true),
         notes: request.notes,
     };
-    
-    match error_tracker.retry_failure(auth_user.user.id, failure_id, retry_request).await {
+    if !retry_request.is_valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    match error_tracker
+        .retry_failure(auth_user.user.id, failure_id, retry_request)
+        .await
+    {
         Ok(true) => {
             info!("✅ Reset scan failure {} - ready for retry", failure_id);
-            
+
             // TODO: Trigger an immediate scan of this directory
             // This would integrate with the WebDAV scheduler
-            
+
             Ok(Json(json!({
                 "success": true,
                 "message": "Failure has been reset and will be retried",
@@ -361,20 +386,29 @@ pub async fn exclude_scan_failure(
         "🚫 Excluding scan failure {} for user: {}",
         failure_id, auth_user.user.id
     );
-    
-    let error_tracker = crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
-    
+
+    let error_tracker =
+        crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
+
     // Use the generic exclude functionality
     let exclude_request = crate::models::ExcludeResourceRequest {
-        reason: request.notes.unwrap_or_else(|| "User excluded via WebDAV interface".to_string()),
+        reason: request
+            .notes
+            .unwrap_or_else(|| "User excluded via WebDAV interface".to_string()),
         notes: Some(format!("Permanent: {}", request.permanent)),
         permanent: Some(request.permanent),
     };
-    
-    match error_tracker.exclude_resource(auth_user.user.id, failure_id, exclude_request).await {
+    if !exclude_request.is_valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    match error_tracker
+        .exclude_resource(auth_user.user.id, failure_id, exclude_request)
+        .await
+    {
         Ok(true) => {
             info!("✅ Excluded failure {} from scanning", failure_id);
-            
+
             Ok(Json(json!({
                 "success": true,
                 "message": "Resource has been excluded from scanning",
@@ -415,15 +449,24 @@ pub async fn get_retry_candidates(
         "🔍 Getting retry candidates for user: {}",
         auth_user.user.id
     );
-    
-    let error_tracker = crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
-    
-    match error_tracker.get_retry_candidates(auth_user.user.id, Some(crate::models::ErrorSourceType::WebDAV), Some(20)).await {
+
+    let error_tracker =
+        crate::services::source_error_tracker::SourceErrorTracker::new(state.db.clone());
+
+    match error_tracker
+        .get_retry_candidates(
+            auth_user.user.id,
+            Some(crate::models::ErrorSourceType::WebDAV),
+            Some(20),
+        )
+        .await
+    {
         Ok(candidates) => {
-            let directories: Vec<String> = candidates.iter()
+            let directories: Vec<String> = candidates
+                .iter()
                 .map(|failure| failure.resource_path.clone())
                 .collect();
-            
+
             info!(
                 "Found {} WebDAV directories ready for retry",
                 directories.len()
