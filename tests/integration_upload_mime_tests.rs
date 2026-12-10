@@ -190,3 +190,12 @@ async fn service_upload_rejects_newline_in_filename() {
     );
     assert!(stored_mime_types(&ctx, user.id).await.is_empty());
 }
+
+#[tokio::test]
+async fn upload_tiny_pdf_header_does_not_crash() {
+    // A 9-byte PDF header used to panic metadata extraction (a 20-byte slice
+    // of a shorter buffer).
+    let ctx = TestContext::new().await;
+    let (_, status, body) = upload(&ctx, "tiny.pdf", "application/pdf", b"%PDF-1.4\n").await;
+    assert!(!status.is_server_error(), "{status} {body}");
+}
