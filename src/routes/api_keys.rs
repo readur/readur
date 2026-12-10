@@ -41,8 +41,6 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/{id}", delete(revoke_api_key))
 }
 
-/// Generate a fresh plaintext key of the form `readur_pat_<43 chars of base64url>`.
-/// 32 bytes of OS randomness = 256 bits of entropy.
 /// Invisible Unicode format characters (general category Cf): zero-width
 /// characters, bidi embeddings, overrides and isolates, the BOM, and the like.
 /// They make a key name display differently from what is stored.
@@ -66,6 +64,8 @@ fn is_invisible_format_char(c: char) -> bool {
     )
 }
 
+/// Generate a fresh plaintext key of the form `readur_pat_<43 chars of base64url>`.
+/// 32 bytes of OS randomness = 256 bits of entropy.
 fn generate_plaintext_key() -> String {
     let bytes: [u8; 32] = rand::rng().random();
     let tail = base64ct::Base64UrlUnpadded::encode_string(&bytes);
