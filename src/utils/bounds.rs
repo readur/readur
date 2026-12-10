@@ -10,8 +10,8 @@ pub const MAX_DOCUMENT_PAGE: i64 = 100;
 pub const MAX_LIST_PAGE: i64 = 200;
 
 /// Resolves a requested page to `(limit, offset)` that are safe to send to the database:
-/// the limit is `default_limit` when absent and is clamped to `1..=max_limit`; a negative
-/// offset becomes 0.
+/// the limit is `default_limit` when absent and is clamped to `1..=max_limit`; the offset is
+/// clamped to `0..=i64::MAX - max_limit`, so `offset + limit` never overflows.
 pub fn clamp_page(
     limit: Option<i64>,
     offset: Option<i64>,
@@ -19,17 +19,17 @@ pub fn clamp_page(
     max_limit: i64,
 ) -> (i64, i64) {
     let limit = limit.unwrap_or(default_limit).clamp(1, max_limit);
-    let offset = offset.unwrap_or(0).max(0);
+    let offset = offset.unwrap_or(0).clamp(0, i64::MAX - max_limit);
     (limit, offset)
 }
 
 /// True when `value` has at most `max_chars` characters and no control characters other
-/// than newline and tab.
+/// than newline, carriage return and tab.
 pub fn check_text(value: &str, max_chars: usize) -> bool {
     value.chars().count() <= max_chars
         && !value
             .chars()
-            .any(|c| c.is_control() && c != '\n' && c != '\t')
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 
 #[cfg(test)]
@@ -54,9 +54,18 @@ mod tests {
     }
 
     #[test]
+    fn clamp_page_keeps_offset_plus_limit_from_overflowing() {
+        let (limit, offset) = clamp_page(Some(10), Some(i64::MAX), 25, 100);
+        assert_eq!(limit, 10);
+        assert_eq!(offset, i64::MAX - 100);
+        assert!(offset.checked_add(100).is_some());
+    }
+
+    #[test]
     fn check_text_allows_newlines_and_tabs_within_the_limit() {
         assert!(check_text("a\nb", 10));
         assert!(check_text("a\tb", 10));
+        assert!(check_text("a\r\nb", 10));
         assert!(check_text("", 10));
         assert!(check_text(&"x".repeat(10), 10));
     }
@@ -64,7 +73,7 @@ mod tests {
     #[test]
     fn check_text_rejects_other_control_characters() {
         assert!(!check_text("a\u{0}", 10));
-        assert!(!check_text("a\r", 10));
+        assert!(!check_text("a\u{1b}", 10));
         assert!(!check_text("a\u{7f}", 10));
     }
 

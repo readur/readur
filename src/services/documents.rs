@@ -90,7 +90,7 @@ pub async fn list_documents(
             total,
             limit,
             offset,
-            has_more: offset + limit < total,
+            has_more: offset.saturating_add(limit) < total,
         },
     })
 }

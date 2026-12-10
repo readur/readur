@@ -408,7 +408,7 @@ pub struct RetryFailureRequest {
 }
 
 impl RetryFailureRequest {
-    /// True when the notes are within `MAX_FAILURE_NOTE_CHARS` and free of control characters.
+    /// True when the notes are within `MAX_FAILURE_NOTE_CHARS` and pass `check_text`.
     pub fn is_valid(&self) -> bool {
         note_ok(self.notes.as_deref())
     }
@@ -424,8 +424,7 @@ pub struct ExcludeResourceRequest {
 }
 
 impl ExcludeResourceRequest {
-    /// True when the reason and notes are within `MAX_FAILURE_NOTE_CHARS` and free of control
-    /// characters.
+    /// True when the reason and notes are within `MAX_FAILURE_NOTE_CHARS` and pass `check_text`.
     pub fn is_valid(&self) -> bool {
         note_ok(Some(&self.reason)) && note_ok(self.notes.as_deref())
     }
