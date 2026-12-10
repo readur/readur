@@ -1,4 +1,5 @@
 import type { StatusState } from '../../ui';
+import { isSafeInlineMime } from '../../services/contentSafety';
 
 /** Document OCR status as a StatusMark state. A missing status means the job is still queued. */
 export function ocrState(status: string | null | undefined): StatusState {
@@ -98,10 +99,14 @@ export function formatNumber(value: number, lng?: string): string {
 
 export type FileKind = 'pdf' | 'image' | 'text' | 'other';
 
+/**
+ * How a document can be previewed. PDFs and images are matched exactly against the safe-inline
+ * allowlist, so active content such as `image/svg+xml` is never treated as an image.
+ */
 export function fileKind(mimeType: string | null | undefined): FileKind {
-  const mime = (mimeType ?? '').toLowerCase();
-  if (mime.includes('pdf')) return 'pdf';
-  if (mime.startsWith('image/') || mime.includes('image')) return 'image';
+  const mime = (mimeType ?? '').split(';')[0].trim().toLowerCase();
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime.startsWith('image/') && isSafeInlineMime(mime)) return 'image';
   if (mime.startsWith('text/')) return 'text';
   return 'other';
 }
