@@ -174,7 +174,10 @@ pub struct BulkDeleteResponse {
 pub struct DocumentDebugInfo {
     pub document_id: uuid::Uuid,
     pub filename: String,
-    pub file_path: String,
+    /// The stored file's path on the server; sent to admins only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_path: Option<String>,
     pub file_size: i64,
     pub mime_type: String,
     pub created_at: chrono::DateTime<chrono::Utc>,

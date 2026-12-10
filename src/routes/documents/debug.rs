@@ -6,11 +6,8 @@ use axum::{
 use std::sync::Arc;
 use tracing::{debug, error, info};
 
-use crate::{
-    auth::AuthUser,
-    AppState,
-};
 use super::types::DocumentDebugInfo;
+use crate::{auth::AuthUser, models::UserRole, AppState};
 
 /// Get comprehensive debug information for a document
 #[utoipa::path(
@@ -46,7 +43,7 @@ pub async fn get_document_debug_info(
         .ok_or(StatusCode::NOT_FOUND)?;
 
     let file_service = &state.file_service;
-    
+
     // Check file existence and readability
     let file_exists = tokio::fs::metadata(&document.file_path).await.is_ok();
     let readable = if file_exists {
@@ -75,11 +72,11 @@ pub async fn get_document_debug_info(
 
     // Construct processing steps based on document state
     let mut processing_steps = vec!["uploaded".to_string()];
-    
+
     if document.content.is_some() {
         processing_steps.push("content_extracted".to_string());
     }
-    
+
     match document.ocr_status.as_deref() {
         Some("pending") => processing_steps.push("ocr_queued".to_string()),
         Some("processing") => processing_steps.push("ocr_in_progress".to_string()),
@@ -95,7 +92,8 @@ pub async fn get_document_debug_info(
     let debug_info = DocumentDebugInfo {
         document_id: document.id,
         filename: document.original_filename,
-        file_path: document.file_path,
+        // The absolute server path is an admin concern; owners see everything else.
+        file_path: (auth_user.user.role == UserRole::Admin).then_some(document.file_path),
         file_size: document.file_size,
         mime_type: document.mime_type,
         created_at: document.created_at,
@@ -147,10 +145,13 @@ pub async fn get_document_thumbnail(
         .ok_or(StatusCode::NOT_FOUND)?;
 
     let file_service = &state.file_service;
-    
+
     // Use the FileService to get or generate thumbnail
     #[cfg(feature = "ocr")]
-    match file_service.get_or_generate_thumbnail(&document.file_path, &document.original_filename).await {
+    match file_service
+        .get_or_generate_thumbnail(&document.file_path, &document.original_filename)
+        .await
+    {
         Ok(data) => {
             let response = axum::response::Response::builder()
                 .status(StatusCode::OK)
@@ -167,11 +168,14 @@ pub async fn get_document_thumbnail(
             Ok(response)
         }
         Err(e) => {
-            error!("Failed to get or generate thumbnail for document {}: {}", document_id, e);
+            error!(
+                "Failed to get or generate thumbnail for document {}: {}",
+                document_id, e
+            );
             Err(StatusCode::NOT_FOUND)
         }
     }
-    
+
     #[cfg(not(feature = "ocr"))]
     {
         error!("Thumbnail generation requires OCR feature to be enabled");
@@ -218,7 +222,7 @@ pub async fn get_processed_image(
     }
 
     let file_service = &state.file_service;
-    
+
     // Try to read processed image from the processed directory
     let processed_path = format!("{}/processed/{}.png", state.config.upload_path, document.id);
     match file_service.read_file(&processed_path).await {
@@ -237,9 +241,7 @@ pub async fn get_processed_image(
             debug!("Processed image served for document: {}", document_id);
             Ok(response)
         }
-        Err(_) => {
-            Err(StatusCode::NOT_FOUND)
-        }
+        Err(_) => Err(StatusCode::NOT_FOUND),
     }
 }
 
@@ -363,7 +365,11 @@ pub async fn validate_document_integrity(
 
     let is_valid = issues.is_empty();
 
-    info!("Document {} integrity check: {} issues found", document_id, issues.len());
+    info!(
+        "Document {} integrity check: {} issues found",
+        document_id,
+        issues.len()
+    );
 
     Ok(Json(serde_json::json!({
         "document_id": document_id,
