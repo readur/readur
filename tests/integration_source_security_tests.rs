@@ -9,7 +9,13 @@ use readur::test_utils::{document_helpers, TestContext};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-async fn send(ctx: &TestContext, method: &str, uri: &str, token: &str, body: Option<Value>) -> (StatusCode, HeaderMap, Vec<u8>) {
+async fn send(
+    ctx: &TestContext,
+    method: &str,
+    uri: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
     let mut builder = Request::builder()
         .method(method)
         .uri(uri)
@@ -21,10 +27,18 @@ async fn send(ctx: &TestContext, method: &str, uri: &str, token: &str, body: Opt
         }
         None => Body::empty(),
     };
-    let response = ctx.app().clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+    let response = ctx
+        .app()
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
     let headers = response.headers().clone();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
     (status, headers, bytes)
 }
 
@@ -66,7 +80,14 @@ async fn local_folder_sources_are_admin_only_without_allowlist() {
 
     // Existing and missing paths get the same response for a regular user.
     for candidate in [path, "/definitely/not/a/real/path"] {
-        let (status, _, _) = send(&ctx, "POST", "/api/sources", &user_token, Some(local_folder_source(candidate))).await;
+        let (status, _, _) = send(
+            &ctx,
+            "POST",
+            "/api/sources",
+            &user_token,
+            Some(local_folder_source(candidate)),
+        )
+        .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "create {}", candidate);
 
         let (status, _, _) = send(
@@ -77,11 +98,28 @@ async fn local_folder_sources_are_admin_only_without_allowlist() {
             Some(json!({"source_type": "local_folder", "config": local_folder_source(candidate)["config"]})),
         )
         .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "test connection {}", candidate);
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "test connection {}",
+            candidate
+        );
     }
 
-    let (status, _, body) = send(&ctx, "POST", "/api/sources", &admin_token, Some(local_folder_source(path))).await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+    let (status, _, body) = send(
+        &ctx,
+        "POST",
+        "/api/sources",
+        &admin_token,
+        Some(local_folder_source(path)),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
 
     let _ = ctx.cleanup_and_close().await;
 }
@@ -107,7 +145,12 @@ async fn source_credentials_are_redacted_and_preserved() {
         }
     });
     let (status, _, body) = send(&ctx, "POST", "/api/sources", &user_token, Some(create)).await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
     assert!(!String::from_utf8_lossy(&body).contains("stored-secret"));
     let created = json_body(&body);
     assert_eq!(created["config"]["has_password"], json!(true));
@@ -118,7 +161,14 @@ async fn source_credentials_are_redacted_and_preserved() {
     let mut config = created["config"].clone();
     config["watch_folders"] = json!(["/Documents", "/Scans"]);
     config["password"] = json!("");
-    let (status, _, body) = send(&ctx, "PUT", &format!("/api/sources/{}", id), &user_token, Some(json!({"config": config}))).await;
+    let (status, _, body) = send(
+        &ctx,
+        "PUT",
+        &format!("/api/sources/{}", id),
+        &user_token,
+        Some(json!({"config": config})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     assert_eq!(json_body(&body)["config"]["has_password"], json!(true));
 
@@ -137,13 +187,30 @@ async fn source_credentials_are_redacted_and_preserved() {
 
     // Changing the account or server without re-entering the password is refused,
     // both for updates and for connection tests against the stored source.
-    for (field, value) in [("username", json!("alice2")), ("server_url", json!("https://192.168.1.21/remote.php/dav"))] {
+    for (field, value) in [
+        ("username", json!("alice2")),
+        ("server_url", json!("https://192.168.1.21/remote.php/dav")),
+    ] {
         let mut changed = config.clone();
         changed[field] = value;
-        let (status, _, body) =
-            send(&ctx, "PUT", &format!("/api/sources/{}", id), &user_token, Some(json!({"config": changed.clone()}))).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "update with changed {}", field);
-        assert_eq!(json_body(&body)["error"], json!("Re-enter the password when changing the server or account"));
+        let (status, _, body) = send(
+            &ctx,
+            "PUT",
+            &format!("/api/sources/{}", id),
+            &user_token,
+            Some(json!({"config": changed.clone()})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "update with changed {}",
+            field
+        );
+        assert_eq!(
+            json_body(&body)["error"],
+            json!("Re-enter the password when changing the server or account")
+        );
 
         let (status, _, body) = send(
             &ctx,
@@ -153,8 +220,16 @@ async fn source_credentials_are_redacted_and_preserved() {
             Some(json!({"source_type": "webdav", "source_id": id, "config": changed})),
         )
         .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "test connection with changed {}", field);
-        assert_eq!(json_body(&body)["error"], json!("Re-enter the password when changing the server or account"));
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "test connection with changed {}",
+            field
+        );
+        assert_eq!(
+            json_body(&body)["error"],
+            json!("Re-enter the password when changing the server or account")
+        );
     }
     assert_eq!(stored_config().await["username"], json!("alice"));
 
@@ -162,13 +237,27 @@ async fn source_credentials_are_redacted_and_preserved() {
     let mut changed = config.clone();
     changed["username"] = json!("alice2");
     changed["password"] = json!("new-secret");
-    let (status, _, body) = send(&ctx, "PUT", &format!("/api/sources/{}", id), &user_token, Some(json!({"config": changed}))).await;
+    let (status, _, body) = send(
+        &ctx,
+        "PUT",
+        &format!("/api/sources/{}", id),
+        &user_token,
+        Some(json!({"config": changed})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     let row = stored_config().await;
     assert_eq!(row["username"], json!("alice2"));
     assert_eq!(row["password"], json!("new-secret"));
 
-    let (status, _, body) = send(&ctx, "GET", &format!("/api/sources/{}", id), &user_token, None).await;
+    let (status, _, body) = send(
+        &ctx,
+        "GET",
+        &format!("/api/sources/{}", id),
+        &user_token,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(!String::from_utf8_lossy(&body).contains("stored-secret"));
 
@@ -200,7 +289,14 @@ async fn metadata_service_addresses_are_refused() {
             "server_type": "generic"
         }
     });
-    let (status, _, _) = send(&ctx, "POST", "/api/sources", &user_token, Some(webdav.clone())).await;
+    let (status, _, _) = send(
+        &ctx,
+        "POST",
+        "/api/sources",
+        &user_token,
+        Some(webdav.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let (status, _, body) = send(
@@ -264,23 +360,37 @@ async fn sources_of_disabled_owners_are_not_synced() {
         }
     });
     let (status, _, body) = send(&ctx, "POST", "/api/sources", &token, Some(create)).await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
     let source_id = uuid::Uuid::parse_str(json_body(&body)["id"].as_str().unwrap()).unwrap();
     let owner_id = user.user_response.id;
 
     let db = &ctx.state().db;
-    let scheduled = |sources: Vec<readur::models::Source>| sources.iter().any(|s| s.id == source_id);
+    let scheduled =
+        |sources: Vec<readur::models::Source>| sources.iter().any(|s| s.id == source_id);
     assert!(scheduled(db.get_sources_for_sync().await.unwrap()));
 
-    db.update_user(owner_id, None, None, None, Some(false)).await.unwrap();
+    db.update_user(owner_id, None, None, None, Some(false))
+        .await
+        .unwrap();
     assert!(!scheduled(db.get_sources_for_sync().await.unwrap()));
 
     let source = db.get_source(owner_id, source_id).await.unwrap().unwrap();
     let service = readur::scheduling::source_sync::SourceSyncService::new(ctx.state().clone());
     let err = service.sync_source(&source, false).await.unwrap_err();
-    assert_eq!(err.to_string(), readur::scheduling::source_sync::OWNER_INACTIVE_MESSAGE);
+    assert_eq!(
+        err.to_string(),
+        readur::scheduling::source_sync::OWNER_INACTIVE_MESSAGE
+    );
     let source = db.get_source(owner_id, source_id).await.unwrap().unwrap();
-    assert_eq!(source.last_error.as_deref(), Some(readur::scheduling::source_sync::OWNER_INACTIVE_MESSAGE));
+    assert_eq!(
+        source.last_error.as_deref(),
+        Some(readur::scheduling::source_sync::OWNER_INACTIVE_MESSAGE)
+    );
 
     let _ = ctx.cleanup_and_close().await;
 }
@@ -294,20 +404,35 @@ async fn connection_test_accepts_the_configs_the_source_form_sends() {
     let dir = tempfile::tempdir().unwrap();
     let sync = json!({"watch_folders": ["/Documents"], "file_extensions": ["pdf"], "auto_sync": false, "sync_interval_minutes": 60});
     let with_sync = |mut config: Value| {
-        config.as_object_mut().unwrap().extend(sync.as_object().unwrap().clone());
+        config
+            .as_object_mut()
+            .unwrap()
+            .extend(sync.as_object().unwrap().clone());
         config
     };
     let cases = [
-        ("webdav", &user_token, with_sync(json!({
-            "server_url": "http://169.254.169.254/dav", "username": "", "password": "", "server_type": "generic"
-        }))),
-        ("s3", &user_token, with_sync(json!({
-            "bucket_name": "b", "region": "us-east-1", "access_key_id": "AK", "secret_access_key": "",
-            "endpoint_url": "http://[fe80::1]:9000", "force_path_style": null, "prefix": ""
-        }))),
-        ("local_folder", &admin_token, with_sync(json!({
-            "watch_folders": [dir.path().to_str().unwrap()], "recursive": true, "follow_symlinks": false
-        }))),
+        (
+            "webdav",
+            &user_token,
+            with_sync(json!({
+                "server_url": "http://169.254.169.254/dav", "username": "", "password": "", "server_type": "generic"
+            })),
+        ),
+        (
+            "s3",
+            &user_token,
+            with_sync(json!({
+                "bucket_name": "b", "region": "us-east-1", "access_key_id": "AK", "secret_access_key": "",
+                "endpoint_url": "http://[fe80::1]:9000", "force_path_style": null, "prefix": ""
+            })),
+        ),
+        (
+            "local_folder",
+            &admin_token,
+            with_sync(json!({
+                "watch_folders": [dir.path().to_str().unwrap()], "recursive": true, "follow_symlinks": false
+            })),
+        ),
     ];
     for (source_type, token, config) in cases {
         let (status, _, body) = send(
@@ -318,8 +443,17 @@ async fn connection_test_accepts_the_configs_the_source_form_sends() {
             Some(json!({"source_type": source_type, "config": config})),
         )
         .await;
-        assert_eq!(status, StatusCode::OK, "{}: {}", source_type, String::from_utf8_lossy(&body));
-        let message = json_body(&body)["message"].as_str().unwrap_or_default().to_string();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}: {}",
+            source_type,
+            String::from_utf8_lossy(&body)
+        );
+        let message = json_body(&body)["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         assert_ne!(message, format!("Invalid {} configuration", source_type));
     }
 
@@ -333,20 +467,32 @@ async fn sources_without_a_secret_stay_editable() {
     let ctx = TestContext::new().await;
     let (user_token, _) = tokens(&ctx).await;
     let config = json!({
-        "server_url": "https://192.168.1.30/dav", "username": "", "password": "",
+        "server_url": "https://192.168.1.30/dav", "username": "reader", "password": "",
         "watch_folders": ["/"], "file_extensions": ["pdf"], "auto_sync": false,
         "sync_interval_minutes": 60, "server_type": "generic"
     });
-    let create = json!({"name": "anonymous", "source_type": "webdav", "enabled": false, "config": config});
+    let create =
+        json!({"name": "no password", "source_type": "webdav", "enabled": false, "config": config});
     let (status, _, body) = send(&ctx, "POST", "/api/sources", &user_token, Some(create)).await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
     let id = json_body(&body)["id"].as_str().unwrap().to_string();
 
     let mut edited = config.clone();
     edited.as_object_mut().unwrap().remove("password");
     edited["watch_folders"] = json!(["/Scans"]);
-    let (status, _, body) =
-        send(&ctx, "PUT", &format!("/api/sources/{}", id), &user_token, Some(json!({"config": edited.clone()}))).await;
+    let (status, _, body) = send(
+        &ctx,
+        "PUT",
+        &format!("/api/sources/{}", id),
+        &user_token,
+        Some(json!({"config": edited.clone()})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     assert_eq!(json_body(&body)["config"]["has_password"], json!(false));
 
@@ -360,7 +506,10 @@ async fn sources_without_a_secret_stay_editable() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    assert_ne!(json_body(&body)["message"], json!("Invalid webdav configuration"));
+    assert_ne!(
+        json_body(&body)["message"],
+        json!("Invalid webdav configuration")
+    );
 
     let _ = ctx.cleanup_and_close().await;
 }
@@ -370,14 +519,28 @@ async fn settings_never_return_the_webdav_password() {
     let ctx = TestContext::new().await;
     let (user_token, _) = tokens(&ctx).await;
 
-    let (status, _, body) = send(&ctx, "PUT", "/api/settings", &user_token, Some(json!({"webdav_password": "dav-secret"}))).await;
+    let (status, _, body) = send(
+        &ctx,
+        "PUT",
+        "/api/settings",
+        &user_token,
+        Some(json!({"webdav_password": "dav-secret"})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     let settings = json_body(&body);
     assert_eq!(settings["has_webdav_password"], json!(true));
     assert!(settings.get("webdav_password").is_none());
 
     // Empty keeps the stored value.
-    let (status, _, body) = send(&ctx, "PUT", "/api/settings", &user_token, Some(json!({"webdav_password": ""}))).await;
+    let (status, _, body) = send(
+        &ctx,
+        "PUT",
+        "/api/settings",
+        &user_token,
+        Some(json!({"webdav_password": ""})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json_body(&body)["has_webdav_password"], json!(true));
 
@@ -391,7 +554,10 @@ async fn settings_never_return_the_webdav_password() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(json_body(&body)["error"], json!("Re-enter the password when changing the server or account"));
+    assert_eq!(
+        json_body(&body)["error"],
+        json!("Re-enter the password when changing the server or account")
+    );
 
     let (status, _, body) = send(&ctx, "GET", "/api/settings", &user_token, None).await;
     assert_eq!(status, StatusCode::OK);
@@ -418,15 +584,38 @@ async fn user_content_is_served_with_restrictive_headers_and_bounded_share_views
     document.original_filename = "page\".html".to_string();
     let document = ctx.state().db.create_document(document).await.unwrap();
 
-    let (status, headers, _) = send(&ctx, "GET", &format!("/api/documents/{}/view", document.id), &token, None).await;
+    let (status, headers, _) = send(
+        &ctx,
+        "GET",
+        &format!("/api/documents/{}/view", document.id),
+        &token,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["x-content-type-options"], "nosniff");
-    assert!(headers["content-disposition"].to_str().unwrap().starts_with("attachment"));
-    assert!(headers["content-security-policy"].to_str().unwrap().contains("sandbox"));
+    assert!(headers["content-disposition"]
+        .to_str()
+        .unwrap()
+        .starts_with("attachment"));
+    assert!(headers["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .contains("sandbox"));
 
-    let (status, headers, _) = send(&ctx, "GET", &format!("/api/documents/{}/download", document.id), &token, None).await;
+    let (status, headers, _) = send(
+        &ctx,
+        "GET",
+        &format!("/api/documents/{}/download", document.id),
+        &token,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(headers["content-disposition"].to_str().unwrap().starts_with("attachment"));
+    assert!(headers["content-disposition"]
+        .to_str()
+        .unwrap()
+        .starts_with("attachment"));
 
     let (status, _, body) = send(
         &ctx,
@@ -436,7 +625,12 @@ async fn user_content_is_served_with_restrictive_headers_and_bounded_share_views
         Some(json!({"document_id": document.id, "max_views": 2})),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
     let share_token = json_body(&body)["token"].as_str().unwrap().to_string();
 
     let view = |ctx: &TestContext, share_token: String| {
@@ -454,11 +648,22 @@ async fn user_content_is_served_with_restrictive_headers_and_bounded_share_views
     };
 
     let results = futures::future::join_all((0..6).map(|_| view(&ctx, share_token.clone()))).await;
-    let served: Vec<_> = results.iter().filter(|(s, _)| *s == StatusCode::OK).collect();
-    assert_eq!(served.len(), 2, "max_views must hold under concurrent requests: {:?}", results.iter().map(|r| r.0).collect::<Vec<_>>());
+    let served: Vec<_> = results
+        .iter()
+        .filter(|(s, _)| *s == StatusCode::OK)
+        .collect();
+    assert_eq!(
+        served.len(),
+        2,
+        "max_views must hold under concurrent requests: {:?}",
+        results.iter().map(|r| r.0).collect::<Vec<_>>()
+    );
     for (_, headers) in served {
         assert_eq!(headers["x-content-type-options"], "nosniff");
-        assert!(headers["content-disposition"].to_str().unwrap().starts_with("attachment"));
+        assert!(headers["content-disposition"]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment"));
     }
 
     let _ = ctx.cleanup_and_close().await;

@@ -612,7 +612,7 @@ describe('ErrorHelper', () => {
       expect(ErrorCodes.LABEL_INVALID_NAME).toBe('LABEL_INVALID_NAME');
       expect(ErrorCodes.LABEL_INVALID_COLOR).toBe('LABEL_INVALID_COLOR');
       expect(ErrorCodes.LABEL_IN_USE).toBe('LABEL_IN_USE');
-      expect(ErrorCodes.LABEL_MAX_LABELS_REACHED).toBe('LABEL_MAX_LABELS_REACHED');
+      expect(ErrorCodes.LABEL_MAX_LABELS_REACHED).toBe('LABEL_MAX_REACHED');
     });
   });
 

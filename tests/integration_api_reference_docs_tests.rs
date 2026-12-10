@@ -486,6 +486,7 @@ fn error_codes() -> Vec<(&'static str, Vec<(String, u16)>)> {
             "Shared Links",
             pairs(vec![
                 SharedLinkError::NotFound,
+                SharedLinkError::InvalidRequest { reason: s() },
                 SharedLinkError::Expired,
                 SharedLinkError::Revoked,
                 SharedLinkError::PasswordRequired,

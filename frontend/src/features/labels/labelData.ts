@@ -92,14 +92,14 @@ export const LABEL_ICONS: {
   { key: 'schedule', icon: Schedule, nameKey: 'labels.icons.schedule', fallback: 'Schedule' },
 ];
 
-const ICON_BY_KEY: Record<string, IconComponent> = Object.fromEntries(
-  LABEL_ICONS.map((i) => [i.key, i.icon]),
-);
+// A Map, not a plain object: a stored icon such as `constructor` or `__proto__` must not resolve
+// to a member of Object.prototype.
+const ICON_BY_KEY = new Map<string, IconComponent>(LABEL_ICONS.map((i) => [i.key, i.icon]));
 // Older labels stored `user` for the person icon.
-ICON_BY_KEY.user = Person;
+ICON_BY_KEY.set('user', Person);
 
 export function labelIcon(key: string | undefined): IconComponent | null {
-  return key ? (ICON_BY_KEY[key] ?? null) : null;
+  return key ? (ICON_BY_KEY.get(key) ?? null) : null;
 }
 
 /**

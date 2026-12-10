@@ -1264,6 +1264,7 @@
       "inUse": "Cannot delete label because it is currently assigned to documents. Please remove the label from all documents first.",
       "invalidName": "Label name contains invalid characters. Please use only letters, numbers, and basic punctuation.",
       "commaNotAllowed": "Label names cannot contain commas.",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
       "invalidColor": "Invalid color format. Please use a valid hex color like #0969da.",
       "maxLabelsReached": "Maximum number of labels reached. Please delete some labels before creating new ones."
     },
@@ -1343,7 +1344,8 @@
       "failed": "Failed to register",
       "disabled": "Self-registration is disabled on this server.",
       "passwordTooShort": "Password must be at least {{min}} characters long",
-      "rateLimited": "Too many registration attempts. Please try again later."
+      "rateLimited": "Too many registration attempts. Please try again later.",
+      "usernameInvalid": "Use 1–{{max}} characters: letters A–Z, digits, '_', '-', '.' and '@', not starting with '.' or containing '..'."
     },
     "passwordHint": "At least {{min}} characters",
     "pendingApproval": "Account created. An administrator must approve it before you can sign in."
@@ -2120,6 +2122,9 @@
       "expiresHint": "Leave empty for no expiry",
       "maxViews": "View limit (optional)",
       "maxViewsHint": "Leave empty for unlimited views",
+      "passwordBlank": "A password can't be only spaces. Leave it empty for open access.",
+      "expiresPast": "Pick an expiry time in the future.",
+      "maxViewsInvalid": "The view limit must be a whole number of at least 1.",
       "create": "Create link"
     },
     "details": {
@@ -2758,6 +2763,7 @@
         "duplicateName": "A connection with this name already exists.",
         "folderRequired": "Add at least one folder",
         "interval": "Enter whole minutes between {{min}} and {{max}}",
+        "nameTooLong": "Use at most {{max}} characters",
         "required": "Required",
         "summary": "Fix the highlighted fields before saving.",
         "url": "Enter a server address such as cloud.example.com or https://cloud.example.com"

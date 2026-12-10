@@ -98,6 +98,132 @@ fn settings_from_row(row: &sqlx::postgres::PgRow) -> crate::models::Settings {
     }
 }
 
+/// `Err` naming `what` when `value` is set and outside `range`.
+fn check<T: PartialOrd + std::fmt::Display + Copy>(
+    value: Option<T>,
+    range: std::ops::RangeInclusive<T>,
+    what: &str,
+) -> Result<()> {
+    match value {
+        Some(v) if !range.contains(&v) => Err(anyhow!(
+            "{} must be between {} and {}, got: {}",
+            what,
+            range.start(),
+            range.end(),
+            v
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The image enhancement and quality threshold ranges of the OCR settings UI.
+fn validate_enhancement_ranges(settings: &crate::models::UpdateSettings) -> Result<()> {
+    check(
+        settings.ocr_brightness_boost,
+        0.0..=100.0,
+        "OCR brightness boost",
+    )?;
+    check(
+        settings.ocr_contrast_multiplier,
+        0.1..=5.0,
+        "OCR contrast multiplier",
+    )?;
+    check(
+        settings.ocr_noise_reduction_level,
+        0..=3,
+        "OCR noise reduction level",
+    )?;
+    check(
+        settings.ocr_sharpening_strength,
+        0.0..=2.0,
+        "OCR sharpening strength",
+    )?;
+    let window = "OCR adaptive threshold window size";
+    check(settings.ocr_adaptive_threshold_window_size, 3..=101, window)?;
+    if settings
+        .ocr_adaptive_threshold_window_size
+        .is_some_and(|w| w % 2 == 0)
+    {
+        return Err(anyhow!("{} must be odd", window));
+    }
+    check(
+        settings.ocr_quality_threshold_brightness,
+        0.0..=255.0,
+        "OCR brightness threshold",
+    )?;
+    check(
+        settings.ocr_quality_threshold_contrast,
+        0.0..=1.0,
+        "OCR contrast threshold",
+    )?;
+    check(
+        settings.ocr_quality_threshold_noise,
+        0.0..=1.0,
+        "OCR noise threshold",
+    )?;
+    check(
+        settings.ocr_quality_threshold_sharpness,
+        0.0..=1.0,
+        "OCR sharpness threshold",
+    )
+}
+
+/// Every floating-point setting must be a finite number.
+fn validate_finite_floats(settings: &crate::models::UpdateSettings) -> Result<()> {
+    let floats = [
+        settings.fuzzy_search_threshold,
+        settings.ocr_min_confidence,
+        settings.ocr_brightness_boost,
+        settings.ocr_contrast_multiplier,
+        settings.ocr_sharpening_strength,
+        settings.ocr_upscale_factor,
+        settings.ocr_quality_threshold_brightness,
+        settings.ocr_quality_threshold_contrast,
+        settings.ocr_quality_threshold_noise,
+        settings.ocr_quality_threshold_sharpness,
+    ];
+    if floats.into_iter().flatten().all(f32::is_finite) {
+        Ok(())
+    } else {
+        Err(anyhow!("Numeric settings must be finite numbers"))
+    }
+}
+
+/// Longest OCR character whitelist or blacklist accepted.
+const MAX_CHARACTER_LIST_LEN: usize = 256;
+
+/// A character list reaches Tesseract as one config-file line, so it may hold
+/// no control characters (a line break would start another variable).
+fn validate_character_list(value: &Option<Option<String>>, what: &str) -> Result<()> {
+    let Some(Some(chars)) = value else {
+        return Ok(());
+    };
+    if chars.chars().count() > MAX_CHARACTER_LIST_LEN {
+        return Err(anyhow!(
+            "{} must be at most {} characters",
+            what,
+            MAX_CHARACTER_LIST_LEN
+        ));
+    }
+    if chars.chars().any(char::is_control) {
+        return Err(anyhow!("{} must not contain control characters", what));
+    }
+    Ok(())
+}
+
+/// Every language the update names must look like a Tesseract language code.
+fn validate_language_codes(settings: &crate::models::UpdateSettings) -> Result<()> {
+    let languages = settings.preferred_languages.iter().flatten();
+    let singles = [&settings.ocr_language, &settings.primary_language];
+    let all = languages.chain(singles.into_iter().flatten());
+    for code in all {
+        if !crate::ocr::tesseract_params::is_tesseract_language_code(code) {
+            return Err(anyhow!("Invalid OCR language code: {:?}", code));
+        }
+    }
+    Ok(())
+}
+
 impl Database {
     pub async fn get_user_settings(
         &self,
@@ -154,22 +280,6 @@ impl Database {
     /// Reject values the OCR pipeline, upload limit or scheduler cannot use.
     /// Every bound matches the field's range in the settings UI.
     fn validate_settings_constraints(settings: &crate::models::UpdateSettings) -> Result<()> {
-        fn check<T: PartialOrd + std::fmt::Display + Copy>(
-            value: Option<T>,
-            range: std::ops::RangeInclusive<T>,
-            what: &str,
-        ) -> Result<()> {
-            match value {
-                Some(v) if !range.contains(&v) => Err(anyhow!(
-                    "{} must be between {} and {}, got: {}",
-                    what,
-                    range.start(),
-                    range.end(),
-                    v
-                )),
-                _ => Ok(()),
-            }
-        }
         check(
             settings.ocr_timeout_seconds,
             10..=crate::ocr::user_settings::MAX_OCR_TIMEOUT_SECONDS,
@@ -219,7 +329,11 @@ impl Database {
             1..=10080,
             "WebDAV sync interval (minutes)",
         )?;
-        Ok(())
+        validate_enhancement_ranges(settings)?;
+        validate_finite_floats(settings)?;
+        validate_character_list(&settings.ocr_whitelist_chars, "OCR character whitelist")?;
+        validate_character_list(&settings.ocr_blacklist_chars, "OCR character blacklist")?;
+        validate_language_codes(settings)
     }
 
     pub async fn create_or_update_settings(
@@ -560,3 +674,7 @@ impl Database {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;

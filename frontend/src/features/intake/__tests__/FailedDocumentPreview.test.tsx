@@ -7,7 +7,12 @@ import { FailedDocumentPreview } from '../attention/FailedDocumentPreview';
 import { apiError, ocrService, ok, serveDefaults } from './intakeMocks';
 import { renderIntake, resetIntakeState } from './intakeTestUtils';
 
-const props = { id: 'f1', filename: 'test-document.pdf', mimeType: 'application/pdf', load: (id: string) => ocrService.viewFailedDocument(id) };
+const props = {
+  id: 'f1',
+  filename: 'test-document.pdf',
+  mimeType: 'application/pdf',
+  load: (id: string) => ocrService.viewFailedDocument(id),
+};
 const createObjectURL = vi.fn(() => 'blob:preview');
 const revokeObjectURL = vi.fn();
 
@@ -39,7 +44,18 @@ describe('Failed document preview (ported from FailedDocumentViewer)', () => {
 
   it('shows images inline with the file name as alt text', async () => {
     renderIntake(<FailedDocumentPreview {...props} mimeType="image/jpeg" filename="scan.jpg" />);
-    expect(await screen.findByRole('img', { name: 'scan.jpg' })).toHaveAttribute('src', 'blob:preview');
+    expect(await screen.findByRole('img', { name: 'scan.jpg' })).toHaveAttribute(
+      'src',
+      'blob:preview',
+    );
+  });
+
+  it('never renders an SVG as an image', async () => {
+    renderIntake(<FailedDocumentPreview {...props} mimeType="image/svg+xml" filename="x.svg" />);
+    expect(
+      await screen.findByText('No preview for this file type (image/svg+xml)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('shows text files in a frame', async () => {
@@ -65,19 +81,27 @@ describe('Failed document preview (ported from FailedDocumentViewer)', () => {
   });
 
   it('names file types it cannot preview', async () => {
-    renderIntake(<FailedDocumentPreview {...props} mimeType="application/zip" filename="bundle.zip" />);
-    expect(await screen.findByText('No preview for this file type (application/zip)')).toBeInTheDocument();
+    renderIntake(
+      <FailedDocumentPreview {...props} mimeType="application/zip" filename="bundle.zip" />,
+    );
+    expect(
+      await screen.findByText('No preview for this file type (application/zip)'),
+    ).toBeInTheDocument();
   });
 
   it('explains a missing file', async () => {
     ocrService.viewFailedDocument.mockImplementation(() => Promise.reject(apiError(404)));
     renderIntake(<FailedDocumentPreview {...props} />);
-    expect(await screen.findByText('The file was not found or has been deleted.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('The file was not found or has been deleted.'),
+    ).toBeInTheDocument();
   });
 
   it('explains any other load failure', async () => {
     ocrService.viewFailedDocument.mockImplementation(() => Promise.reject(apiError(500)));
     renderIntake(<FailedDocumentPreview {...props} />);
-    expect(await screen.findByText('The file could not be loaded for preview.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('The file could not be loaded for preview.'),
+    ).toBeInTheDocument();
   });
 });

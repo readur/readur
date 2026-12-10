@@ -171,6 +171,47 @@ async fn create_label_rejects_invalid_input() {
 }
 
 #[tokio::test]
+async fn create_label_rejects_unknown_icon() {
+    let ctx = TestContext::new().await;
+    let (_, token) = user_with_token(&ctx).await;
+
+    let result = ctx
+        .mcp_call_tool(
+            &token,
+            "create_label",
+            json!({ "name": "Iconic", "icon": "constructor" }),
+        )
+        .await;
+    assert_tool_error(&result);
+    assert!(text(&result).to_lowercase().contains("icon"), "{result}");
+}
+
+#[tokio::test]
+async fn create_label_stops_at_the_per_user_cap() {
+    let ctx = TestContext::new().await;
+    let (user, token) = user_with_token(&ctx).await;
+    sqlx::query(
+        "INSERT INTO labels (user_id, name, color)
+         SELECT $1, 'bulk ' || g, '#0969da'
+         FROM generate_series(1, $2::int - (SELECT COUNT(*)::int FROM labels WHERE user_id = $1)) g",
+    )
+    .bind(user.user_response.id)
+    .bind(readur::models::label::MAX_LABELS_PER_USER)
+    .execute(ctx.state.db.get_pool())
+    .await
+    .unwrap();
+
+    let result = ctx
+        .mcp_call_tool(&token, "create_label", json!({ "name": "One too many" }))
+        .await;
+    assert_tool_error(&result);
+    assert!(
+        text(&result).contains("Maximum number of labels"),
+        "{result}"
+    );
+}
+
+#[tokio::test]
 async fn update_label_renames_and_keeps_other_fields() {
     let ctx = TestContext::new().await;
     let (_, token) = user_with_token(&ctx).await;

@@ -1,8 +1,9 @@
+use crate::db::sanitize::ToDb;
+use crate::models::{CreateIgnoredFile, IgnoredFile, IgnoredFileResponse, IgnoredFilesQuery};
+use crate::utils::bounds::{clamp_page, MAX_LIST_PAGE};
+use anyhow::{Context, Result};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
-use crate::models::{IgnoredFile, IgnoredFileResponse, CreateIgnoredFile, IgnoredFilesQuery};
-use anyhow::{Result, Context};
-use crate::db::sanitize::ToDb;
 
 /// Ignored-files `reason` for a document its owner deleted.
 pub const REASON_DELETED_BY_USER: &str = "deleted by user";
@@ -11,6 +12,11 @@ pub const REASON_DELETED_BY_USER: &str = "deleted by user";
 pub const REASON_LOW_CONFIDENCE_CLEANUP: &str = "low OCR confidence clean-up";
 /// Ignored-files `reason` for a document removed by the failed-OCR clean-up.
 pub const REASON_FAILED_OCR_CLEANUP: &str = "failed OCR clean-up";
+
+/// The page of ignored files `query` asks for, clamped to what the list serves.
+pub fn ignored_files_page(query: &IgnoredFilesQuery) -> (i64, i64) {
+    clamp_page(query.limit, query.offset, 25, MAX_LIST_PAGE)
+}
 
 pub async fn create_ignored_file(
     pool: &PgPool,
@@ -65,11 +71,14 @@ pub async fn list_ignored_files(
     user_id: Uuid,
     query: &IgnoredFilesQuery,
 ) -> Result<Vec<IgnoredFileResponse>> {
-    let limit = query.limit.unwrap_or(25);
-    let offset = query.offset.unwrap_or(0);
+    let (limit, offset) = ignored_files_page(query);
 
     // Build query based on filters
-    let rows = match (&query.source_type, &query.source_identifier, &query.filename) {
+    let rows = match (
+        &query.source_type,
+        &query.source_identifier,
+        &query.filename,
+    ) {
         (Some(source_type), Some(source_identifier), Some(filename)) => {
             let pattern = format!("%{}%", filename);
             sqlx::query(
@@ -86,7 +95,7 @@ pub async fn list_ignored_files(
                   AND ig.source_identifier = $3 
                   AND (ig.filename ILIKE $4 OR ig.original_filename ILIKE $4)
                 ORDER BY ig.ignored_at DESC LIMIT $5 OFFSET $6
-                "#
+                "#,
             )
             .bind(user_id)
             .bind(source_type.for_db())
@@ -97,10 +106,9 @@ pub async fn list_ignored_files(
             .fetch_all(pool)
             .await
             .context("Failed to fetch ignored files")?
-        },
-        (Some(source_type), Some(source_identifier), None) => {
-            sqlx::query(
-                r#"
+        }
+        (Some(source_type), Some(source_identifier), None) => sqlx::query(
+            r#"
                 SELECT 
                     ig.id, ig.file_hash, ig.filename, ig.original_filename, ig.file_path,
                     ig.file_size, ig.mime_type, ig.source_type, ig.source_path, 
@@ -110,17 +118,16 @@ pub async fn list_ignored_files(
                 LEFT JOIN users u ON ig.ignored_by = u.id
                 WHERE ig.ignored_by = $1 AND ig.source_type = $2 AND ig.source_identifier = $3
                 ORDER BY ig.ignored_at DESC LIMIT $4 OFFSET $5
-                "#
-            )
-            .bind(user_id)
-            .bind(source_type.for_db())
-            .bind(source_identifier.for_db())
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(pool)
-            .await
-            .context("Failed to fetch ignored files")?
-        },
+                "#,
+        )
+        .bind(user_id)
+        .bind(source_type.for_db())
+        .bind(source_identifier.for_db())
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .context("Failed to fetch ignored files")?,
         (Some(source_type), None, Some(filename)) => {
             let pattern = format!("%{}%", filename);
             sqlx::query(
@@ -136,7 +143,7 @@ pub async fn list_ignored_files(
                   AND ig.source_type = $2 
                   AND (ig.filename ILIKE $3 OR ig.original_filename ILIKE $3)
                 ORDER BY ig.ignored_at DESC LIMIT $4 OFFSET $5
-                "#
+                "#,
             )
             .bind(user_id)
             .bind(source_type.for_db())
@@ -146,10 +153,9 @@ pub async fn list_ignored_files(
             .fetch_all(pool)
             .await
             .context("Failed to fetch ignored files")?
-        },
-        (Some(source_type), None, None) => {
-            sqlx::query(
-                r#"
+        }
+        (Some(source_type), None, None) => sqlx::query(
+            r#"
                 SELECT 
                     ig.id, ig.file_hash, ig.filename, ig.original_filename, ig.file_path,
                     ig.file_size, ig.mime_type, ig.source_type, ig.source_path, 
@@ -159,16 +165,15 @@ pub async fn list_ignored_files(
                 LEFT JOIN users u ON ig.ignored_by = u.id
                 WHERE ig.ignored_by = $1 AND ig.source_type = $2
                 ORDER BY ig.ignored_at DESC LIMIT $3 OFFSET $4
-                "#
-            )
-            .bind(user_id)
-            .bind(source_type.for_db())
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(pool)
-            .await
-            .context("Failed to fetch ignored files")?
-        },
+                "#,
+        )
+        .bind(user_id)
+        .bind(source_type.for_db())
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .context("Failed to fetch ignored files")?,
         (None, Some(source_identifier), Some(filename)) => {
             let pattern = format!("%{}%", filename);
             sqlx::query(
@@ -184,7 +189,7 @@ pub async fn list_ignored_files(
                   AND ig.source_identifier = $2 
                   AND (ig.filename ILIKE $3 OR ig.original_filename ILIKE $3)
                 ORDER BY ig.ignored_at DESC LIMIT $4 OFFSET $5
-                "#
+                "#,
             )
             .bind(user_id)
             .bind(source_identifier.for_db())
@@ -194,10 +199,9 @@ pub async fn list_ignored_files(
             .fetch_all(pool)
             .await
             .context("Failed to fetch ignored files")?
-        },
-        (None, Some(source_identifier), None) => {
-            sqlx::query(
-                r#"
+        }
+        (None, Some(source_identifier), None) => sqlx::query(
+            r#"
                 SELECT 
                     ig.id, ig.file_hash, ig.filename, ig.original_filename, ig.file_path,
                     ig.file_size, ig.mime_type, ig.source_type, ig.source_path, 
@@ -207,16 +211,15 @@ pub async fn list_ignored_files(
                 LEFT JOIN users u ON ig.ignored_by = u.id
                 WHERE ig.ignored_by = $1 AND ig.source_identifier = $2
                 ORDER BY ig.ignored_at DESC LIMIT $3 OFFSET $4
-                "#
-            )
-            .bind(user_id)
-            .bind(source_identifier.for_db())
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(pool)
-            .await
-            .context("Failed to fetch ignored files")?
-        },
+                "#,
+        )
+        .bind(user_id)
+        .bind(source_identifier.for_db())
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .context("Failed to fetch ignored files")?,
         (None, None, Some(filename)) => {
             let pattern = format!("%{}%", filename);
             sqlx::query(
@@ -230,7 +233,7 @@ pub async fn list_ignored_files(
                 LEFT JOIN users u ON ig.ignored_by = u.id
                 WHERE ig.ignored_by = $1 AND (ig.filename ILIKE $2 OR ig.original_filename ILIKE $2)
                 ORDER BY ig.ignored_at DESC LIMIT $3 OFFSET $4
-                "#
+                "#,
             )
             .bind(user_id)
             .bind(pattern.for_db())
@@ -239,10 +242,9 @@ pub async fn list_ignored_files(
             .fetch_all(pool)
             .await
             .context("Failed to fetch ignored files")?
-        },
-        (None, None, None) => {
-            sqlx::query(
-                r#"
+        }
+        (None, None, None) => sqlx::query(
+            r#"
                 SELECT 
                     ig.id, ig.file_hash, ig.filename, ig.original_filename, ig.file_path,
                     ig.file_size, ig.mime_type, ig.source_type, ig.source_path, 
@@ -252,15 +254,14 @@ pub async fn list_ignored_files(
                 LEFT JOIN users u ON ig.ignored_by = u.id
                 WHERE ig.ignored_by = $1
                 ORDER BY ig.ignored_at DESC LIMIT $2 OFFSET $3
-                "#
-            )
-            .bind(user_id)
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(pool)
-            .await
-            .context("Failed to fetch ignored files")?
-        }
+                "#,
+        )
+        .bind(user_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .context("Failed to fetch ignored files")?,
     };
 
     let mut ignored_files = Vec::new();
@@ -303,7 +304,7 @@ pub async fn get_ignored_file_by_id(
         FROM ignored_files ig
         LEFT JOIN users u ON ig.ignored_by = u.id
         WHERE ig.id = $1 AND ig.ignored_by = $2
-        "#
+        "#,
     )
     .bind(id)
     .bind(user_id)
@@ -336,11 +337,7 @@ pub async fn get_ignored_file_by_id(
 
 /// Takes a file off the user's ignored list. `false` when the user has no
 /// such entry.
-pub async fn delete_ignored_file(
-    pool: &PgPool,
-    id: Uuid,
-    user_id: Uuid,
-) -> Result<bool> {
+pub async fn delete_ignored_file(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<bool> {
     let removed = bulk_delete_ignored_files(pool, vec![id], user_id)
         .await
         .context("Failed to delete ignored file")?;

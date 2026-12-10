@@ -3,7 +3,8 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::db::{sanitize::ToDb, unique_violation::violates_unique_constraint, Database};
-use crate::models::label::{CreateLabel, Label, UpdateLabel};
+use crate::errors::label::LabelError;
+use crate::models::label::{CreateLabel, Label, UpdateLabel, MAX_LABELS_PER_USER};
 
 /// The labels every new account starts with: name, description, colour. They are ordinary labels
 /// the user owns, so they can be renamed, recoloured or deleted.
@@ -184,6 +185,29 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?;
         Ok(label)
+    }
+
+    /// Fails with [`LabelError::MaxLabelsReached`] once the user owns [`MAX_LABELS_PER_USER`]
+    /// labels, and with [`LabelError::Internal`] when the count cannot be read. Call before
+    /// [`Database::create_label`].
+    pub async fn ensure_label_capacity(
+        &self,
+        user_id: Uuid,
+    ) -> std::result::Result<(), LabelError> {
+        // Count-then-insert is not atomic: concurrent creates can overshoot the cap slightly,
+        // which is acceptable for an abuse limit.
+        let owned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM labels WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| {
+                tracing::error!("Failed to count labels: {}", e);
+                LabelError::Internal
+            })?;
+        if owned >= MAX_LABELS_PER_USER {
+            return Err(LabelError::max_labels_reached(MAX_LABELS_PER_USER as i32));
+        }
+        Ok(())
     }
 
     /// Inserts a label for the user. Call [`CreateLabel::validate`] first; a name the user

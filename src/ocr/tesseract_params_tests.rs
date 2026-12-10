@@ -182,6 +182,34 @@ async fn character_lists_are_written_to_a_tesseract_config_file() {
     );
 }
 
+#[test]
+fn a_character_list_with_a_control_character_is_left_out_of_the_config_file() {
+    let params = TesseractParams::from_settings(&Settings {
+        ocr_whitelist_chars: Some("abc\ndebug_file /tmp/x".into()),
+        ocr_blacklist_chars: Some("@#".into()),
+        ..settings()
+    });
+    let contents = params.tesseract_config_file().expect("the blacklist line");
+    assert_eq!(contents.lines().count(), 1, "{contents:?}");
+    assert!(!contents.contains("debug_file"), "{contents:?}");
+    assert!(
+        !contents.contains("tessedit_char_whitelist"),
+        "{contents:?}"
+    );
+}
+
+#[test]
+fn tesseract_language_codes_are_short_word_characters() {
+    for good in ["eng", "chi_sim", "aze_cyrl", "Fraktur", "osd"] {
+        assert!(is_tesseract_language_code(good), "{good}");
+    }
+    let too_long = "a".repeat(33);
+    for bad in ["", "e", "../x", "eng+deu", "eng ", "ëng", too_long.as_str()] {
+        assert!(!is_tesseract_language_code(bad), "{bad:?}");
+    }
+    assert!(is_tesseract_language_code(&"a".repeat(32)));
+}
+
 #[cfg(feature = "ocr")]
 mod engines {
     use super::*;

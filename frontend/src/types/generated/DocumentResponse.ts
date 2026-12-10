@@ -16,9 +16,10 @@ filename: string,
  */
 original_filename: string, 
 /**
- * File path where the document is stored
+ * File path where the document is stored on the server; sent to admins
+ * only and null for everyone else
  */
-file_path: string, 
+file_path: string | null, 
 /**
  * File size in bytes
  */

@@ -8,7 +8,10 @@ use sqlx::Row;
 use ts_rs::TS;
 use utoipa::ToSchema;
 
-use crate::{ocr::queue::EnqueueOutcome, AppState};
+use crate::{
+    ocr::queue::{EnqueueOutcome, RetryCounter},
+    AppState,
+};
 
 // Which failed documents a filtered OCR retry targets. Part of the
 // `POST /api/documents/ocr/retry/bulk` request and of retry recommendations.
@@ -296,17 +299,13 @@ impl OcrRetryService {
         for doc in documents {
             let priority = retry_priority(doc.file_size, priority_override);
 
-            // Reset OCR status
-            if let Err(e) = self.reset_document_ocr_status(doc.id).await {
-                warn!("Failed to reset OCR status for document {}: {}", doc.id, e);
-                continue;
-            }
-
-            // Queue for OCR
+            // Queue for OCR; the previous results are cleared in the same
+            // transaction, and only if a job is added. The retry count is
+            // kept: eligibility caps retries by it.
             match self
                 .state
                 .queue_service
-                .enqueue_document(doc.id, priority, doc.file_size)
+                .enqueue_document_resetting_ocr(doc.id, priority, doc.file_size, RetryCounter::Keep)
                 .await
             {
                 Ok(EnqueueOutcome::AlreadyQueued) => {
@@ -350,29 +349,6 @@ impl OcrRetryService {
             queued_count,
             matched_count,
         })
-    }
-
-    async fn reset_document_ocr_status(&self, document_id: Uuid) -> Result<()> {
-        sqlx::query(
-            r#"
-            UPDATE documents
-            SET ocr_status = 'pending',
-                ocr_text = NULL,
-                ocr_error = NULL,
-                ocr_failure_reason = NULL,
-                ocr_confidence = NULL,
-                ocr_word_count = NULL,
-                ocr_processing_time_ms = NULL,
-                ocr_completed_at = NULL,
-                updated_at = NOW()
-            WHERE id = $1
-            "#,
-        )
-        .bind(document_id)
-        .execute(self.state.db.get_pool())
-        .await?;
-
-        Ok(())
     }
 
     async fn is_admin(&self, user_id: Uuid) -> Result<bool> {

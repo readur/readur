@@ -77,14 +77,15 @@ impl Database {
         Ok(result)
     }
 
-    /// Finds duplicate documents by file hash for a user
+    /// Finds duplicate documents by file hash for a user. Returns one page of groups (`limit`
+    /// groups after skipping `offset`) and the total number of groups.
     pub async fn get_user_duplicates(
         &self,
         user_id: Uuid,
         user_role: UserRole,
         limit: i64,
         offset: i64,
-    ) -> Result<Vec<Vec<Document>>> {
+    ) -> Result<(Vec<Vec<Document>>, i64)> {
         let mut query = QueryBuilder::<Postgres>::new(
             r#"
             WITH duplicate_hashes AS (
@@ -140,14 +141,14 @@ impl Database {
             duplicate_groups.push(current_group);
         }
 
-        // Apply pagination to groups
-        let start = offset as usize;
-        let end = (offset + limit) as usize;
-        Ok(duplicate_groups
+        // Apply pagination to groups; a negative value reads as 0.
+        let total = duplicate_groups.len() as i64;
+        let page = duplicate_groups
             .into_iter()
-            .skip(start)
-            .take(end - start)
-            .collect())
+            .skip(usize::try_from(offset).unwrap_or(0))
+            .take(usize::try_from(limit).unwrap_or(0))
+            .collect();
+        Ok((page, total))
     }
 
     /// Gets MIME type facets (aggregated counts by MIME type)

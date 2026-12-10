@@ -791,3 +791,40 @@ async fn exchange_rejects_unknown_code() {
     let response = exchange(&t, "never-issued").await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn invalid_preferred_username_falls_back_to_the_email_claim() {
+    let t = setup().await;
+    let login = start_login(&t).await;
+
+    let local = unique("jorg_");
+    let email = format!("{}@example.com", local);
+    mock_token_endpoint(
+        &t,
+        id_token(
+            &t,
+            json!({
+                "sub": unique("sub-"),
+                "nonce": login.nonce,
+                "email": email,
+                "email_verified": true,
+                "preferred_username": unique("jörg_"),
+            }),
+        ),
+    )
+    .await;
+
+    let response = callback(
+        &t,
+        &format!("code=provider-code&state={}", login.state),
+        Some(&login.cookie_value),
+    )
+    .await;
+    assert!(response.status().is_redirection(), "{}", response.status());
+
+    let user = t.state.db.get_user_by_username(&email).await.unwrap();
+    assert!(
+        user.is_some(),
+        "account should be named after the email claim"
+    );
+}

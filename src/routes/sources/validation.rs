@@ -3,22 +3,22 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
+use serde::Deserialize;
 use std::sync::Arc;
-use uuid::Uuid;
 use tracing::{error, info, warn};
-use serde::{Deserialize};
-use utoipa::ToSchema;
 use ts_rs::TS;
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
     auth::AuthUser,
-    models::{merge_stored_secrets, SecretReuseRefused, SourceType, User},
     models::source::WebDAVTestConnection,
+    models::{merge_stored_secrets, SecretReuseRefused, SourceType, User},
     utils::outbound::categorize_connection_error,
     AppState,
 };
 
-use super::crud::{authorize_source_config, ConfigRejection};
+use super::crud::{authorize_source_config, source_type_permitted, ConfigRejection};
 
 #[derive(Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
@@ -87,6 +87,12 @@ pub async fn test_connection_with_config(
     State(state): State<Arc<AppState>>,
     Json(request): Json<TestConnectionRequest>,
 ) -> Result<Response, StatusCode> {
+    if !source_type_permitted(request.source_type, &auth_user.user, &state) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    // Only the list sizes: testing is allowed before the rest of the form is valid.
+    super::config_rules::check_config_list_caps(&request.config)
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
     let mut config = request.config;
     if let Some(source_id) = request.source_id {
         let source = state
@@ -109,7 +115,11 @@ pub async fn test_connection_with_config(
 }
 
 pub(super) fn secret_reuse_refused(refused: SecretReuseRefused) -> Response {
-    crate::errors::error_response(StatusCode::BAD_REQUEST, "SECRET_REUSE_REFUSED", refused.to_string())
+    crate::errors::error_response(
+        StatusCode::BAD_REQUEST,
+        "SECRET_REUSE_REFUSED",
+        refused.to_string(),
+    )
 }
 
 fn test_result(success: bool, message: impl Into<String>) -> Json<serde_json::Value> {
@@ -138,8 +148,8 @@ async fn run_connection_test(
 
     match source_type {
         SourceType::WebDAV => {
-            let config: crate::models::WebDAVSourceConfig = serde_json::from_value(config)
-                .map_err(|_| StatusCode::BAD_REQUEST)?;
+            let config: crate::models::WebDAVSourceConfig =
+                serde_json::from_value(config).map_err(|_| StatusCode::BAD_REQUEST)?;
 
             let test_config = WebDAVTestConnection {
                 server_url: config.server_url,
@@ -155,20 +165,26 @@ async fn run_connection_test(
             }
         }
         SourceType::LocalFolder => {
-            let config: crate::models::LocalFolderSourceConfig = serde_json::from_value(config)
-                .map_err(|_| StatusCode::BAD_REQUEST)?;
+            let config: crate::models::LocalFolderSourceConfig =
+                serde_json::from_value(config).map_err(|_| StatusCode::BAD_REQUEST)?;
 
             match crate::services::local_folder_service::LocalFolderService::open(config).await {
                 Ok(service) => match service.test_connection().await {
                     Ok(message) => Ok(test_result(true, message)),
-                    Err(e) => Ok(test_result(false, format!("Local folder test failed: {}", e))),
+                    Err(e) => Ok(test_result(
+                        false,
+                        format!("Local folder test failed: {}", e),
+                    )),
                 },
-                Err(e) => Ok(test_result(false, format!("Local folder configuration error: {}", e))),
+                Err(e) => Ok(test_result(
+                    false,
+                    format!("Local folder configuration error: {}", e),
+                )),
             }
         }
         SourceType::S3 => {
-            let config: crate::models::S3SourceConfig = serde_json::from_value(config)
-                .map_err(|_| StatusCode::BAD_REQUEST)?;
+            let config: crate::models::S3SourceConfig =
+                serde_json::from_value(config).map_err(|_| StatusCode::BAD_REQUEST)?;
 
             match crate::services::s3_service::S3Service::new(config).await {
                 Ok(service) => match service.test_connection().await {
@@ -204,8 +220,11 @@ pub async fn validate_source(
     Path(source_id): Path<Uuid>,
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    info!("Starting validation check for source {} by user {}", source_id, auth_user.user.username);
-    
+    info!(
+        "Starting validation check for source {} by user {}",
+        source_id, auth_user.user.username
+    );
+
     let source = state
         .db
         .get_source(auth_user.user.id, source_id)
@@ -217,8 +236,17 @@ pub async fn validate_source(
     let state_clone = state.clone();
     let source_clone = source.clone();
     tokio::spawn(async move {
-        if let Err(e) = crate::scheduling::source_scheduler::SourceScheduler::validate_source_health(&source_clone, &state_clone).await {
-            error!("Manual validation check failed for source {}: {}", source_clone.name, e);
+        if let Err(e) =
+            crate::scheduling::source_scheduler::SourceScheduler::validate_source_health(
+                &source_clone,
+                &state_clone,
+            )
+            .await
+        {
+            error!(
+                "Manual validation check failed for source {}: {}",
+                source_clone.name, e
+            );
         }
     });
 

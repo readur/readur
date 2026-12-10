@@ -179,7 +179,28 @@ impl DocumentFilters {
                 return Err("created_from must not be later than created_to".to_string());
             }
         }
-        Ok(())
+        self.check_list_sizes()
+    }
+
+    /// Every list filter holds at most `MAX_COMMA_SEPARATED_ITEMS` values. REST query strings
+    /// are already cut there when parsed; this holds callers that build filters directly (MCP).
+    fn check_list_sizes(&self) -> Result<(), String> {
+        fn count<T>(v: &Option<Vec<T>>) -> usize {
+            v.as_ref().map_or(0, Vec::len)
+        }
+        let lists = [
+            ("mime_types", count(&self.mime_types)),
+            ("label_ids", count(&self.label_ids)),
+            ("tags", count(&self.tags)),
+            ("source_ids", count(&self.source_ids)),
+            ("source_types", count(&self.source_types)),
+        ];
+        match lists.iter().find(|(_, n)| *n > MAX_COMMA_SEPARATED_ITEMS) {
+            Some((name, _)) => Err(format!(
+                "{name} accepts at most {MAX_COMMA_SEPARATED_ITEMS} values"
+            )),
+            None => Ok(()),
+        }
     }
 
     /// True when at least one filter is set.
@@ -492,6 +513,43 @@ mod sort_filter_tests {
             ..Default::default()
         };
         assert!(inverted.validate().is_err());
+    }
+
+    #[test]
+    fn validate_caps_every_filter_list_at_50_items() {
+        let strings = |n: usize| Some((0..n).map(|i| format!("v{i}")).collect::<Vec<_>>());
+        let ids = |n: usize| Some((0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>());
+        for n in [50, 51] {
+            let cases = [
+                DocumentFilters {
+                    mime_types: strings(n),
+                    ..Default::default()
+                },
+                DocumentFilters {
+                    tags: strings(n),
+                    ..Default::default()
+                },
+                DocumentFilters {
+                    source_types: strings(n),
+                    ..Default::default()
+                },
+                DocumentFilters {
+                    label_ids: ids(n),
+                    ..Default::default()
+                },
+                DocumentFilters {
+                    source_ids: ids(n),
+                    ..Default::default()
+                },
+            ];
+            for filters in cases {
+                assert_eq!(
+                    filters.validate().is_ok(),
+                    n == 50,
+                    "{n} items: {filters:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -193,7 +193,7 @@ Only failed password attempts count against the login limits; a correct password
 
 ## Pagination
 
-List endpoints that page take `limit` (the page size) and `offset` (the number of items to skip) as query parameters. Defaults and maximums differ per endpoint and are given with it. `GET /api/documents` reports its paging position in a `pagination` object (see [List Documents](#list-documents)); the search endpoints report the total number of matches in `total`; the other list endpoints return a plain JSON array, so a short page means you have reached the end.
+List endpoints that page take `limit` (the page size) and `offset` (the number of items to skip) as query parameters. Defaults differ per endpoint and are given with it. Out-of-range values are clamped rather than refused: `limit` is at most 100 for `GET /api/documents` and at most 200 for the other list endpoints, a `limit` below 1 reads as 1, and a negative `offset` reads as 0. `GET /api/documents` reports its paging position in a `pagination` object (see [List Documents](#list-documents)); the search endpoints report the total number of matches in `total`; the other list endpoints return a plain JSON array, so a short page means you have reached the end.
 
 ```http
 GET /api/documents?limit=50&offset=100
@@ -312,7 +312,7 @@ Content-Type: application/json
 }
 ```
 
-Returns `403 Forbidden` unless the server runs with `ALLOW_REGISTRATION=true` (and local login is allowed). Registered accounts get the `user` role and are created inactive: an administrator must activate them (see [Activate a User](#activate-a-user)) before they can log in. A taken username or email, or a password that does not meet the password rules, gets `400 Bad Request`.
+Returns `403 Forbidden` unless the server runs with `ALLOW_REGISTRATION=true` (and local login is allowed). Registered accounts get the `user` role and are created inactive: an administrator must activate them (see [Activate a User](#activate-a-user)) before they can log in. A taken username or email, or a password that does not meet the password rules, gets `400 Bad Request`. Usernames here, in [Create a User](#create-a-user) and when an administrator renames an account are 1 to 64 characters of ASCII letters, digits, `_`, `-`, `.` and `@`, and may not start with `.` or contain `..`; an email address needs one `@` and a dot in its domain.
 
 #### Change Own Password
 
@@ -369,7 +369,7 @@ Content-Type: application/json
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `name` | string | yes | 1 to 100 characters, to recognise the key by |
+| `name` | string | yes | 1 to 100 characters, to recognise the key by; control characters and invisible formatting characters (zero-width, bidi controls) are refused |
 | `expires_in_days` | integer or null | no | 1 to 365. Omit it or send `null` for a key that never expires |
 
 **Response:** `201 Created`
@@ -464,13 +464,15 @@ Administrators see and manage every user's documents; regular users only their o
 | `GET /api/documents/failed/{id}/view` | user | The file of a failed document, for display |
 | `POST /api/documents/bulk/delete` | user | Delete several documents (`{"document_ids": [...]}`) |
 | `DELETE /api/documents/cleanup/low/confidence` | user | Delete (or with `preview_only`, list) documents whose OCR confidence is at most `max_confidence` |
-| `DELETE /api/documents/cleanup/failed/ocr` | user | Delete documents whose OCR failed |
+| `DELETE /api/documents/cleanup/failed/ocr` | user | Delete documents whose OCR failed, or with `{"preview_only": true}` only list them |
 | `GET /api/documents/ocr/stats` | user | OCR counts for the user's documents |
 | `POST /api/documents/ocr/retry/bulk` | user | Run OCR again for a selection of documents |
 | `GET /api/documents/ocr/retry/recommendations` | user | Groups of failed documents worth retrying, by failure reason |
 | `GET /api/documents/ocr/retry/stats` | user | Retry counts by failure reason |
 
-The two cleanup endpoints act on the caller's own documents, administrators included; an administrator passes `?all_users=true` to act on every user's.
+The two cleanup endpoints act on the caller's own documents, administrators included; an administrator passes `?all_users=true` to act on every user's. The failed-OCR cleanup deletes when called without a body; with `{"preview_only": true}` it deletes nothing and answers with `preview: true`, `matched_count` (also `total_found`), every matched id in `document_ids`, the first 10 matches in `documents` and a `message`. Its body accepts only `preview_only`: an unknown field gets `422 Unprocessable Entity` and invalid JSON `400 Bad Request`, and neither deletes anything.
+
+`POST /api/documents/bulk/delete`, `POST /api/documents/ocr/retry/bulk` (in `specific` mode), `PUT /api/labels/documents/{document_id}`, `POST /api/labels/bulk/documents` and `DELETE /api/ignored/files/bulk/delete` accept at most 1000 IDs per list; a longer list gets `400 Bad Request`.
 
 #### Document List Parameters
 
@@ -478,8 +480,8 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | integer | `25` | Page size |
-| `offset` | integer | `0` | Number of documents to skip |
+| `limit` | integer | `25` | Page size, at most 100 (larger values are clamped) |
+| `offset` | integer | `0` | Number of documents to skip (negative reads as 0) |
 | `sort_by` | string | `created_at` | `created_at`, `updated_at`, `filename`, `file_size`, `ocr_status`, `mime_type` or `ocr_confidence` |
 | `sort_order` | string | `desc` | `asc` or `desc` |
 | `ocr_status` | string | | `pending`, `processing`, `completed` or `failed` |
@@ -508,7 +510,7 @@ Authorization: Bearer <token>
       "id": "550e8400-e29b-41d4-a716-446655440000",
       "filename": "invoice-2024-03.pdf",
       "original_filename": "invoice-2024-03.pdf",
-      "file_path": "/app/uploads/documents/550e8400-e29b-41d4-a716-446655440000.pdf",
+      "file_path": null,
       "file_size": 48213,
       "mime_type": "application/pdf",
       "tags": [],
@@ -533,7 +535,7 @@ Authorization: Bearer <token>
 }
 ```
 
-`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
+`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `file_path` is the document's storage path on the server; only administrators see it, everyone else (the owner included) gets `null`, here and wherever else a document is returned (`GET /api/documents/{id}`, `GET /api/documents/duplicates`, a source's `recent_documents`). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
 
 #### Upload a Document
 
@@ -567,7 +569,7 @@ For example, with `curl -F "file=@receipt.txt;type=text/plain"`:
 }
 ```
 
-Uploading a file whose content the user already has stores nothing and answers with the existing document, `status` `duplicate` and the message `Document already exists`. `warnings` lists follow-up steps that failed after the file was stored (queueing OCR, attaching labels). A file over `MAX_FILE_SIZE_MB` gets `413 Payload Too Large`, and an unknown OCR language `400 Bad Request`.
+Uploading a file whose content the user already has stores nothing and answers with the existing document, `status` `duplicate` and the message `Document already exists`. `warnings` lists follow-up steps that failed after the file was stored (queueing OCR, attaching labels). A file over `MAX_FILE_SIZE_MB` gets `413 Payload Too Large`, and an unknown OCR language `400 Bad Request`, as does a filename that is empty, longer than 255 bytes, or contains a path separator or a control character. The stored `mime_type` is detected from the file's content (the declared type is the fallback). Active content (HTML, SVG, XML, scripts) is stored as `application/octet-stream`, unless the declared type is one the browser may display inline, which is then kept.
 
 #### Get OCR Text
 
@@ -859,7 +861,7 @@ Content-Type: application/json
 }
 ```
 
-`name` and `color` (a `#rrggbb` value) are required; `description`, `background_color` and `icon` are optional.
+`name` and `color` (a `#rrggbb` value) are required; `description`, `background_color` (also `#rrggbb`) and `icon` are optional. `name` is at most 255 characters and may not contain a comma; `description` is at most 1000 characters (`LABEL_DESCRIPTION_TOO_LONG`); `icon` is one of `star`, `archive`, `person`, `work`, `briefcase`, `receipt`, `scale`, `medical`, `dollar`, `document`, `label`, `bug`, `build`, `folder`, `assignment`, `schedule` or `user`. An invalid field gets `400 Bad Request`. `PUT /api/labels/{id}` checks only the fields it sends, so a label stored before these rules can still be renamed.
 
 **Response:** `201 Created`
 ```json
@@ -878,7 +880,7 @@ Content-Type: application/json
 }
 ```
 
-A name the user already uses gets `409 Conflict`.
+A name the user already uses gets `409 Conflict` (`LABEL_DUPLICATE_NAME`), and so does a user who already owns 1000 labels (`LABEL_MAX_REACHED`).
 
 #### Set a Document's Labels
 
@@ -1000,8 +1002,8 @@ A shared link gives anyone who has its URL read access to one document, optional
 | `GET /api/shared/links` | user | The caller's links (administrators: every link) |
 | `GET /api/shared/links/document/{document_id}` | user | The links to one document (administrators: every user's) |
 | `DELETE /api/shared/links/{id}` | user | Revoke a link; its creator or an administrator may (`204 No Content`) |
-| `GET /api/public/shared/{token}` | public | The shared document's name, size and type, and whether a password is needed; does not count as a view |
-| `POST /api/public/shared/{token}/verify` | public | Check a link's password |
+| `GET /api/public/shared/{token}` | public | The shared document's name, size and type, and whether a password is needed; does not count as a view. For a protected link only `requires_password` is returned |
+| `POST /api/public/shared/{token}/verify` | public | Check a link's password; returns the document's name, size and type |
 | `POST /api/public/shared/{token}/download` | public | The file as an attachment; send `{"password": "..."}` for a protected link. Counts as a view |
 | `POST /api/public/shared/{token}/view` | public | The same, for display in the browser |
 
@@ -1023,7 +1025,7 @@ Content-Type: application/json
 }
 ```
 
-Only `document_id` is required.
+Only `document_id` is required. A blank `password`, a `max_views` below 1 or an `expires_at` that is not in the future gets `400 Bad Request` (`SHARED_LINK_INVALID_REQUEST`).
 
 **Response:** `201 Created`
 ```json
@@ -1060,6 +1062,8 @@ GET /api/public/shared/{token}
 }
 ```
 
+For a password-protected link the response is only `{"requires_password": true}`; the document's details come from verifying the password.
+
 #### Verify a Shared Link Password
 
 ```http
@@ -1074,10 +1078,15 @@ Content-Type: application/json
 }
 ```
 
-**Response:** `200 OK`
+**Response:** `200 OK`, the document's details
 ```json
 {
-  "valid": true
+  "filename": "invoice-2024-03.pdf",
+  "original_filename": "invoice-2024-03.pdf",
+  "file_size": 48213,
+  "mime_type": "application/pdf",
+  "requires_password": true,
+  "created_at": "2026-04-21T12:34:56Z"
 }
 ```
 
@@ -1088,6 +1097,7 @@ A wrong password gets `403 Forbidden` (`SHARED_LINK_INVALID_PASSWORD`).
 | Code | HTTP Status | Meaning |
 |------|-------------|---------|
 | `SHARED_LINK_NOT_FOUND` | 404 | The token matches no link |
+| `SHARED_LINK_INVALID_REQUEST` | 400 | A field of a new link is invalid: a blank password, a view limit below 1 or an expiry in the past |
 | `SHARED_LINK_DOCUMENT_NOT_FOUND` | 404 | The document does not exist or the caller cannot share it |
 | `SHARED_LINK_EXPIRED` | 410 | The link is past its expiry time |
 | `SHARED_LINK_REVOKED` | 410 | The link was revoked |
@@ -1226,7 +1236,7 @@ Content-Type: application/json
 }
 ```
 
-An invalid configuration gets `400 Bad Request`, and a name the user already uses `409 Conflict`.
+An invalid configuration gets `400 Bad Request`, and a name the user already uses `409 Conflict`. The name is trimmed and must be 1 to 255 characters. WebDAV sources need `server_url`, `username` and at least one watch folder (`server_type`, when sent, is `nextcloud`, `owncloud` or `generic`); S3 sources need `bucket_name`, `access_key_id`, `secret_access_key` and at least one watch folder. `watch_folders` holds at most 100 entries of at most 1024 characters each, and `file_extensions` at most 100 of at most 32 characters. With `auto_sync` on, `sync_interval_minutes` must be 15 to 1440. Configuration keys the source type does not define are dropped, not stored.
 
 ### Source Error and WebDAV Endpoints
 
@@ -1234,7 +1244,7 @@ Folders and files a source could not read are recorded as scan failures, which b
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
-| `GET /api/source/errors` | user | Scan failures of all source types (filters: `source_type`, `error_type`, `severity`, `include_resolved`, `include_excluded`, `ready_for_retry`; `limit`, `offset`) |
+| `GET /api/source/errors` | user | Scan failures of all source types (filters: `source_type`, `error_type`, `severity`, `include_resolved`, `include_excluded`, `ready_for_retry`; `limit` default and maximum 200, `offset`) |
 | `GET /api/source/errors/stats` | user | Failure counts by type and severity (`source_type`) |
 | `GET /api/source/errors/retry/candidates` | user | Failures due for a retry (`source_type`, `limit`) |
 | `GET /api/source/errors/{failure_id}` | user | One failure |
@@ -1243,7 +1253,7 @@ Folders and files a source could not read are recorded as scan failures, which b
 | `POST /api/source/errors/{failure_id}/resolve` | user | Mark a failure resolved |
 | `GET /api/source/errors/type/{source_type}` | user | Scan failures of one source type (same filters) |
 | `GET /api/source/errors/type/{source_type}/stats` | user | Failure counts for one source type |
-| `GET /api/webdav/scan/failures` | user | WebDAV folder scan failures |
+| `GET /api/webdav/scan/failures` | user | WebDAV folder scan failures (`limit` default 50, at most 200; `offset`) |
 | `GET /api/webdav/scan/failures/retry/candidates` | user | WebDAV folders due for a retry |
 | `GET /api/webdav/scan/failures/{id}` | user | One WebDAV scan failure |
 | `POST /api/webdav/scan/failures/{id}/retry` | user | Retry a WebDAV folder now |
@@ -1309,6 +1319,8 @@ The two wait times are `null` while nothing is waiting.
 | `GET /api/settings/config` | admin | The server's effective configuration, without secrets |
 
 The settings response never contains the stored WebDAV password; it reports `has_webdav_password` instead. The full list of fields is the OpenAPI schema `SettingsResponse` (and `UpdateSettings` for a change).
+
+`PUT /api/settings` checks only the fields it sends and answers `400 Bad Request` when one is out of range. Numeric fields must lie in the settings page's ranges (for example `ocr_timeout_seconds` 10 to 600, `ocr_dpi` 70 to 1200, `ocr_page_segmentation_mode` 0 to 13, `ocr_engine_mode` 0 to 3, `ocr_min_confidence` 0 to 100, `ocr_adaptive_threshold_window_size` an odd number from 3 to 101, `max_file_size_mb` 1 to 500), and every decimal field must be a finite number. Each OCR language (`ocr_language`, `primary_language`, and the 1 to 4 entries of `preferred_languages`) must be a Tesseract language code (2 to 32 ASCII letters, digits or `_`) that is installed on the server. `ocr_whitelist_chars` and `ocr_blacklist_chars` are at most 256 characters with no control characters.
 
 ### User Endpoints
 
@@ -1536,6 +1548,9 @@ async function search(token: string, query: string) {
 ## Limits
 
 - Request bodies, uploads included, may be at most `MAX_FILE_SIZE_MB` megabytes (50 by default); a larger request gets `413 Payload Too Large`.
+- Request bodies to `/api/auth/*`, the API key endpoints `/api/auth/keys` included, may be at most 64 KiB; a larger one gets `413 Payload Too Large`.
+- A list page holds at most 100 documents (`GET /api/documents`) or 200 items (other lists); see [Pagination](#pagination). A bulk request names at most 1000 IDs.
+- Each user may own 1000 labels.
 - A search page holds at most 1000 results (`limit`), and `GET /api/search` refuses queries matching more than 10000 documents (`413`, `SEARCH_TOO_MANY_RESULTS`).
 - Each user may hold 20 active API keys.
 - The API has no version prefix; changes are listed in the release notes.

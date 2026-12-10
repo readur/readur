@@ -44,6 +44,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/oidc/callback", get(oidc_callback))
         .route("/oidc/exchange", post(oidc_exchange))
         .nest("/keys", crate::routes::api_keys::router())
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
 }
 
 /// An error in the API's shared shape, with the status's generic code.
@@ -211,6 +212,13 @@ async fn login(
 ) -> Response {
     if !state.config.allow_local_auth.unwrap_or(true) {
         return json_error(StatusCode::FORBIDDEN, "Local login is disabled");
+    }
+    // Oversized input never reaches the rate limiter, which keys on the name.
+    if !crate::utils::security::login_input_within_bounds(
+        &login_data.username,
+        &login_data.password,
+    ) {
+        return json_error(StatusCode::UNAUTHORIZED, "Invalid username or password");
     }
 
     let attempt = match state
@@ -875,11 +883,11 @@ async fn create_new_oidc_user(
 
     // Prefer the provider's username when it is valid and not already taken;
     // never attach to an existing account by username.
-    let mut username = info
-        .preferred_username
-        .clone()
-        .or_else(|| info.email.clone())
-        .filter(|u| validate_account_username(u).is_ok())
+    let mut username = [&info.preferred_username, &info.email]
+        .into_iter()
+        .flatten()
+        .find(|u| validate_account_username(u).is_ok())
+        .cloned()
         .unwrap_or_else(|| fallback.clone());
     match state.db.get_user_by_username(&username).await {
         Ok(Some(_)) => username = fallback,

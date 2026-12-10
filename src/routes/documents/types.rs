@@ -89,6 +89,15 @@ pub struct DeleteLowConfidenceRequest {
     pub preview_only: Option<bool>,
 }
 
+/// Body of a destructive DELETE: a misspelt field must be rejected rather
+/// than ignored, or a mistyped preview flag would delete.
+#[derive(Deserialize, Serialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct FailedOcrCleanupRequest {
+    pub preview_only: Option<bool>,
+}
+
 #[derive(Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
 pub struct RetryOcrRequest {
@@ -168,7 +177,9 @@ pub struct BulkDeleteResponse {
 pub struct DocumentDebugInfo {
     pub document_id: uuid::Uuid,
     pub filename: String,
-    pub file_path: String,
+    /// The stored file's path on the server; sent to admins only and null for
+    /// everyone else.
+    pub file_path: Option<String>,
     pub file_size: i64,
     pub mime_type: String,
     pub created_at: chrono::DateTime<chrono::Utc>,

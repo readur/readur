@@ -1265,7 +1265,8 @@
       "invalidName": "Le nom de l'étiquette contient des caractères invalides. Veuillez utiliser uniquement des lettres, des chiffres et une ponctuation de base.",
       "invalidColor": "Format de couleur invalide. Veuillez utiliser une couleur hexadécimale valide comme #0969da.",
       "maxLabelsReached": "Nombre maximal d'étiquettes atteint. Veuillez supprimer certaines étiquettes avant d'en créer de nouvelles.",
-      "commaNotAllowed": "Les noms d'étiquettes ne peuvent pas contenir de virgules."
+      "commaNotAllowed": "Les noms d'étiquettes ne peuvent pas contenir de virgules.",
+      "descriptionTooLong": "Les descriptions ne peuvent pas dépasser 1000 caractères."
     },
     "colors": {
       "blue": "Bleu",
@@ -1343,7 +1344,8 @@
       "failed": "Échec de l'inscription",
       "disabled": "L'inscription libre est désactivée sur ce serveur.",
       "passwordTooShort": "Le mot de passe doit contenir au moins {{min}} caractères",
-      "rateLimited": "Trop de tentatives d'inscription. Réessayez plus tard."
+      "rateLimited": "Trop de tentatives d'inscription. Réessayez plus tard.",
+      "usernameInvalid": "Utilisez 1 à {{max}} caractères : lettres A–Z, chiffres, '_', '-', '.' et '@', sans commencer par '.' ni contenir '..'."
     },
     "passwordHint": "Au moins {{min}} caractères",
     "pendingApproval": "Compte créé. Un administrateur doit le valider avant que vous puissiez vous connecter."
@@ -2120,6 +2122,9 @@
       "expiresHint": "Laisser vide pour aucune expiration",
       "maxViews": "Limite de vues (facultatif)",
       "maxViewsHint": "Laisser vide pour des vues illimitées",
+      "passwordBlank": "Un mot de passe ne peut pas contenir uniquement des espaces. Laissez-le vide pour un accès libre.",
+      "expiresPast": "Choisissez une date d'expiration dans le futur.",
+      "maxViewsInvalid": "La limite de vues doit être un nombre entier d'au moins 1.",
       "create": "Créer le lien"
     },
     "details": {
@@ -2758,6 +2763,7 @@
         "duplicateName": "Une connexion portant ce nom existe déjà.",
         "folderRequired": "Ajoutez au moins un dossier",
         "interval": "Saisissez un nombre entier de minutes entre {{min}} et {{max}}",
+        "nameTooLong": "Utilisez au maximum {{max}} caractères",
         "required": "Obligatoire",
         "summary": "Corrigez les champs signalés avant d’enregistrer.",
         "url": "Saisissez une adresse de serveur, par exemple cloud.example.com ou https://cloud.example.com"

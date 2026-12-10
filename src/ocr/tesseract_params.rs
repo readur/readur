@@ -52,16 +52,18 @@ impl TesseractParams {
         }
     }
 
-    /// The `tessedit_char_*` variables to set, as `(name, value)`.
+    /// The `tessedit_char_*` variables to set, as `(name, value)`. A list
+    /// containing a control character is left out whole: in the config file
+    /// a line break would start another Tesseract variable.
     pub fn character_variables(&self) -> Vec<(&'static str, &str)> {
-        let mut vars = Vec::new();
-        if let Some(whitelist) = &self.whitelist {
-            vars.push(("tessedit_char_whitelist", whitelist.as_str()));
-        }
-        if let Some(blacklist) = &self.blacklist {
-            vars.push(("tessedit_char_blacklist", blacklist.as_str()));
-        }
-        vars
+        [
+            ("tessedit_char_whitelist", &self.whitelist),
+            ("tessedit_char_blacklist", &self.blacklist),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| Some((name, value.as_deref()?)))
+        .filter(|(_, value)| !value.chars().any(char::is_control))
+        .collect()
     }
 
     /// The contents of a Tesseract config file setting the character
@@ -141,6 +143,12 @@ pub fn language_combination(settings: &Settings) -> String {
     } else {
         settings.ocr_language.clone()
     }
+}
+
+/// Whether `code` has the shape of a Tesseract language name (a
+/// `.traineddata` file stem): 2-32 ASCII letters, digits or underscores.
+pub(crate) fn is_tesseract_language_code(code: &str) -> bool {
+    (2..=32).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// The size preprocessing scales a `width` x `height` image to: small images

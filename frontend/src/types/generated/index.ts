@@ -50,6 +50,7 @@ export type { ExcludeResourceRequest } from './ExcludeResourceRequest';
 export type { FacetItem } from './FacetItem';
 export type { FailedDocument } from './FailedDocument';
 export type { FailedDocumentsQuery } from './FailedDocumentsQuery';
+export type { FailedOcrCleanupRequest } from './FailedOcrCleanupRequest';
 export type { FailureReason } from './FailureReason';
 export type { FailureStage } from './FailureStage';
 export type { GeneralSystemMetrics } from './GeneralSystemMetrics';
