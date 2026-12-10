@@ -301,6 +301,34 @@ pub async fn get_document_statistics(
     })))
 }
 
+/// Integrity issue for an unreadable file. The read error names the server
+/// path, so only admins get its detail.
+fn read_failure_issue(is_admin: bool, e: &impl std::fmt::Display) -> String {
+    if is_admin {
+        format!("Cannot read file: {}", e)
+    } else {
+        "Cannot read file".to_string()
+    }
+}
+
+/// OCR status/text and confidence consistency issues for a document.
+fn ocr_consistency_issues(document: &crate::models::Document) -> Vec<String> {
+    let mut issues = Vec::new();
+    let completed = document.ocr_status.as_deref() == Some("completed");
+    if document.ocr_text.is_some() && !completed {
+        issues.push("OCR text exists but status is not 'completed'".to_string());
+    }
+    if document.ocr_text.is_none() && completed {
+        issues.push("OCR status is 'completed' but no OCR text available".to_string());
+    }
+    if let Some(confidence) = document.ocr_confidence {
+        if !(0.0..=100.0).contains(&confidence) {
+            issues.push(format!("Invalid OCR confidence value: {}", confidence));
+        }
+    }
+    issues
+}
+
 /// Validate document integrity
 pub async fn validate_document_integrity(
     State(state): State<Arc<AppState>>,
@@ -346,31 +374,17 @@ pub async fn validate_document_integrity(
                 "Integrity check cannot read document {}: {}",
                 document.id, e
             );
-            issues.push(if auth_user.user.role == UserRole::Admin {
-                format!("Cannot read file: {}", e)
-            } else {
-                "Cannot read file".to_string()
-            });
+            issues.push(read_failure_issue(
+                auth_user.user.role == UserRole::Admin,
+                &e,
+            ));
         }
     }
 
-    // Check OCR consistency
+    // Check OCR and confidence consistency
     checks.push("ocr_consistency".to_string());
-    if document.ocr_text.is_some() && document.ocr_status.as_deref() != Some("completed") {
-        issues.push("OCR text exists but status is not 'completed'".to_string());
-    }
-
-    if document.ocr_text.is_none() && document.ocr_status.as_deref() == Some("completed") {
-        issues.push("OCR status is 'completed' but no OCR text available".to_string());
-    }
-
-    // Check confidence consistency
     checks.push("confidence_consistency".to_string());
-    if let Some(confidence) = document.ocr_confidence {
-        if confidence < 0.0 || confidence > 100.0 {
-            issues.push(format!("Invalid OCR confidence value: {}", confidence));
-        }
-    }
+    issues.extend(ocr_consistency_issues(&document));
 
     let is_valid = issues.is_empty();
 
