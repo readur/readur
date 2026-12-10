@@ -96,6 +96,9 @@ async fn update_settings(
             ));
         }
     }
+    if !languages_installed(&update_data) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     if let Some(Some(url)) = &update_data.webdav_server_url {
         if !url.trim().is_empty() {
             let normalized = crate::services::webdav::WebDAVConfig::normalize_server_url(url);
@@ -112,6 +115,26 @@ async fn update_settings(
         .map_err(|_| StatusCode::BAD_REQUEST)?;
 
     Ok(Json(SettingsResponse::from(settings)).into_response())
+}
+
+/// Whether Tesseract has language data for every OCR language the update
+/// sends. Only fields present are checked, so a stored language that is no
+/// longer installed does not block saving unrelated settings.
+fn languages_installed(update: &UpdateSettings) -> bool {
+    let singles = [&update.primary_language, &update.ocr_language];
+    if update.preferred_languages.is_none() && singles.iter().all(|l| l.is_none()) {
+        return true;
+    }
+    let checker = crate::ocr::health::OcrHealthChecker::new();
+    let preferred_ok = update
+        .preferred_languages
+        .as_ref()
+        .is_none_or(|langs| checker.validate_preferred_languages(langs).is_ok());
+    preferred_ok
+        && singles
+            .into_iter()
+            .flatten()
+            .all(|lang| checker.validate_language(lang).is_ok())
 }
 
 /// When an update keeps the stored WebDAV password, the server URL and
