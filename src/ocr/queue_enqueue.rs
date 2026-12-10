@@ -70,6 +70,14 @@ const RETIRE_UNCLAIMABLE_SQL: &str = concat!(
     ", FALSE)"
 );
 
+/// Clears a document's OCR results ahead of a retry.
+const RESET_OCR_RESULTS_SQL: &str = "UPDATE documents \
+     SET ocr_status = 'pending', ocr_text = NULL, ocr_error = NULL, \
+         ocr_failure_reason = NULL, ocr_retry_count = NULL, ocr_confidence = NULL, \
+         ocr_word_count = NULL, ocr_processing_time_ms = NULL, \
+         ocr_completed_at = NULL, updated_at = NOW() \
+     WHERE id = $1";
+
 /// What an enqueue did.
 #[must_use = "an already queued document gets no new job; decide whether that matters"]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +128,29 @@ impl OcrQueueService {
                 document_id
             ),
         }
+        Ok(outcome)
+    }
+
+    /// Queues a document for a retry and, only if a job was added, clears
+    /// its previous OCR results and sets it back to 'pending' in the same
+    /// transaction. A document that is already queued is left untouched, and
+    /// a failed reset rolls the new job back, so a document is never queued
+    /// with stale results nor stripped of them without a job to redo them.
+    pub async fn enqueue_document_resetting_ocr(
+        &self,
+        document_id: Uuid,
+        priority: i32,
+        file_size: i64,
+    ) -> Result<EnqueueOutcome> {
+        let mut tx = self.pool.begin().await?;
+        let outcome = insert_job(&mut tx, document_id, priority, file_size).await?;
+        if matches!(outcome, EnqueueOutcome::Queued(_)) {
+            sqlx::query(RESET_OCR_RESULTS_SQL)
+                .bind(document_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         Ok(outcome)
     }
 

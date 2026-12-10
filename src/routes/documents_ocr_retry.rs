@@ -115,6 +115,9 @@ pub async fn bulk_retry_ocr(
         }
         SelectionMode::Specific => {
             if let Some(ids) = &request.document_ids {
+                if ids.len() as i64 > MAX_BULK_RETRY {
+                    return Err(StatusCode::BAD_REQUEST);
+                }
                 crate::debug_log!("BULK_OCR_RETRY",
                     "document_count" => ids.len(),
                     "message" => "Fetching specific documents"
@@ -180,22 +183,8 @@ pub async fn bulk_retry_ocr(
         };
 
         if !preview_only {
-            // Reset OCR fields
-            crate::debug_log!("BULK_OCR_RETRY",
-                "document_id" => doc.id,
-                "message" => "Resetting OCR status for document"
-            );
-
-            if let Err(e) = reset_document_ocr_status(&state, doc.id).await {
-                crate::debug_error!(
-                    "BULK_OCR_RETRY",
-                    format!("Failed to reset OCR status for document {}: {}", doc.id, e)
-                );
-                warn!("Failed to reset OCR status for document {}: {}", doc.id, e);
-                continue;
-            }
-
-            // Queue for OCR
+            // Queue for OCR; the document's previous results are cleared in
+            // the same transaction, and only if a job is actually added.
             crate::debug_log!("BULK_OCR_RETRY",
                 "document_id" => doc.id,
                 "priority" => priority,
@@ -205,7 +194,7 @@ pub async fn bulk_retry_ocr(
 
             match state
                 .queue_service
-                .enqueue_document(doc.id, priority, doc.file_size)
+                .enqueue_document_resetting_ocr(doc.id, priority, doc.file_size)
                 .await
             {
                 Ok(EnqueueOutcome::AlreadyQueued) => {
@@ -594,30 +583,6 @@ async fn get_specific_documents(
         Some(auth_user.user.id)
     };
 
-    // First let's debug what documents we're looking for and their current status
-    for doc_id in &document_ids {
-        if let Ok(Some(row)) =
-            sqlx::query("SELECT id, filename, ocr_status FROM documents WHERE id = $1")
-                .bind(doc_id)
-                .fetch_optional(state.db.get_pool())
-                .await
-        {
-            let status: Option<String> = row.get("ocr_status");
-            let filename: String = row.get("filename");
-            crate::debug_log!("BULK_OCR_RETRY",
-                "requested_document_id" => doc_id,
-                "filename" => &filename,
-                "current_ocr_status" => status.as_deref().unwrap_or("NULL"),
-                "message" => "Document found in database"
-            );
-        } else {
-            crate::debug_log!("BULK_OCR_RETRY",
-                "requested_document_id" => doc_id,
-                "message" => "Document NOT found in database"
-            );
-        }
-    }
-
     let documents = sqlx::query_as::<_, DocumentInfo>(
         r#"
         SELECT id, filename, file_size, mime_type, ocr_failure_reason
@@ -716,10 +681,8 @@ async fn get_filtered_documents(
     // Order and limit
     query.push(" ORDER BY created_at DESC");
 
-    if let Some(limit) = filter.limit {
-        query.push(" LIMIT ");
-        query.push_bind(limit);
-    }
+    query.push(" LIMIT ");
+    query.push_bind(bulk_retry_limit(filter.limit));
 
     let documents = query
         .build_query_as::<DocumentInfo>()
@@ -730,31 +693,13 @@ async fn get_filtered_documents(
     Ok(documents)
 }
 
-async fn reset_document_ocr_status(
-    state: &Arc<AppState>,
-    document_id: Uuid,
-) -> Result<(), anyhow::Error> {
-    sqlx::query(
-        r#"
-        UPDATE documents
-        SET ocr_status = 'pending',
-            ocr_text = NULL,
-            ocr_error = NULL,
-            ocr_failure_reason = NULL,
-            ocr_retry_count = NULL,
-            ocr_confidence = NULL,
-            ocr_word_count = NULL,
-            ocr_processing_time_ms = NULL,
-            ocr_completed_at = NULL,
-            updated_at = NOW()
-        WHERE id = $1
-        "#,
-    )
-    .bind(document_id)
-    .execute(state.db.get_pool())
-    .await?;
+/// Most documents one bulk retry request may select.
+const MAX_BULK_RETRY: i64 = 1000;
 
-    Ok(())
+/// The row limit for a filter-mode retry: the requested limit clamped to
+/// `1..=MAX_BULK_RETRY`, or `MAX_BULK_RETRY` when none was requested.
+fn bulk_retry_limit(requested: Option<i64>) -> i64 {
+    requested.unwrap_or(MAX_BULK_RETRY).clamp(1, MAX_BULK_RETRY)
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -764,4 +709,18 @@ pub struct DocumentInfo {
     pub file_size: i64,
     pub mime_type: String,
     pub ocr_failure_reason: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bulk_retry_limit_defaults_and_clamps() {
+        assert_eq!(bulk_retry_limit(None), 1000);
+        assert_eq!(bulk_retry_limit(Some(-5)), 1);
+        assert_eq!(bulk_retry_limit(Some(0)), 1);
+        assert_eq!(bulk_retry_limit(Some(250)), 250);
+        assert_eq!(bulk_retry_limit(Some(100_000)), 1000);
+    }
 }
