@@ -3,6 +3,7 @@ import type { SettingsResponse } from "./SettingsResponse";
 
 export type DocumentDebugInfo = { document_id: string, filename: string, 
 /**
- * The stored file's path on the server; sent to admins only.
+ * The stored file's path on the server; sent to admins only and null for
+ * everyone else.
  */
-file_path?: string, file_size: number, mime_type: string, created_at: string, ocr_status: string | null, ocr_confidence: number | null, ocr_word_count: number | null, processing_steps: Array<string>, file_exists: boolean, readable: boolean, permissions: string | null, user_settings: SettingsResponse | null, };
+file_path: string | null, file_size: number, mime_type: string, created_at: string, ocr_status: string | null, ocr_confidence: number | null, ocr_word_count: number | null, processing_steps: Array<string>, file_exists: boolean, readable: boolean, permissions: string | null, user_settings: SettingsResponse | null, };

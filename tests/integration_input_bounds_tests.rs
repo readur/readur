@@ -528,8 +528,9 @@ async fn debug_info_hides_file_path_from_non_admin() {
 
     let (status, body) = get(&ctx, &uri, &token).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        body.get("file_path").is_none(),
+    assert_eq!(
+        body.get("file_path"),
+        Some(&Value::Null),
         "owner sees no server path: {body}"
     );
     assert!(!body.to_string().contains("/srv/readur"), "{body}");

@@ -508,7 +508,7 @@ Authorization: Bearer <token>
       "id": "550e8400-e29b-41d4-a716-446655440000",
       "filename": "invoice-2024-03.pdf",
       "original_filename": "invoice-2024-03.pdf",
-      "file_path": "/app/uploads/documents/550e8400-e29b-41d4-a716-446655440000.pdf",
+      "file_path": null,
       "file_size": 48213,
       "mime_type": "application/pdf",
       "tags": [],
@@ -533,7 +533,7 @@ Authorization: Bearer <token>
 }
 ```
 
-`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
+`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `file_path` is the document's storage path on the server; only administrators see it, everyone else (the owner included) gets `null`, here and wherever else a document is returned (`GET /api/documents/{id}`, `GET /api/documents/duplicates`, a source's `recent_documents`). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
 
 #### Upload a Document
 

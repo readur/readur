@@ -74,7 +74,7 @@ pub async fn list_documents(
     let documents = documents
         .into_iter()
         .map(|item| {
-            let mut response = DocumentResponse::from(item.document);
+            let mut response = DocumentResponse::for_role(item.document, user.role);
             if let Some(labels) = labels.remove(&response.id) {
                 response.labels = labels;
             }
@@ -115,7 +115,7 @@ pub async fn get_document(
     let owner = state.db.get_user_by_id(document.user_id).await?;
     let username = owner.map(|owner| owner.username);
 
-    let mut response = DocumentResponse::from(document);
+    let mut response = DocumentResponse::for_role(document, user.role);
     response.labels = labels;
     response.username = username;
     if response.ocr_status.as_deref() == Some("processing") {

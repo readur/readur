@@ -432,6 +432,22 @@ pub async fn view_document(
     Ok(response)
 }
 
+/// Serialises duplicate groups; non-admins get `file_path: null` because the
+/// stored path is a server detail.
+fn duplicate_groups_json(
+    groups: Vec<Vec<crate::models::Document>>,
+    is_admin: bool,
+) -> serde_json::Value {
+    let mut value = serde_json::json!(groups);
+    if !is_admin {
+        let docs = value.as_array_mut().into_iter().flatten();
+        for doc in docs.filter_map(|group| group.as_array_mut()).flatten() {
+            doc["file_path"] = serde_json::Value::Null;
+        }
+    }
+    value
+}
+
 /// Get user's duplicate documents
 #[utoipa::path(
     get,
@@ -465,8 +481,9 @@ pub async fn get_user_duplicates(
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
+    let is_admin = auth_user.user.role == crate::models::UserRole::Admin;
     let response = serde_json::json!({
-        "duplicates": duplicates,
+        "duplicates": duplicate_groups_json(duplicates, is_admin),
         "pagination": {
             "total": total_count,
             "limit": limit,

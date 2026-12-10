@@ -13,8 +13,8 @@ use crate::{
     db::unique_violation::is_source_name_taken,
     errors::source::SourceError,
     models::{
-        merge_stored_secrets, CreateSource, Source, SourceResponse, SourceType, SourceWithStats,
-        UpdateSource, User, UserRole,
+        merge_stored_secrets, CreateSource, DocumentResponse, Source, SourceResponse, SourceType,
+        SourceWithStats, UpdateSource, User, UserRole,
     },
     services::local_folder_service::{authorize_local_folder_paths, LocalFolderPathError},
     services::s3_service::S3Service,
@@ -184,7 +184,10 @@ pub async fn get_source(
 
     let response = SourceWithStats {
         source: source_response,
-        recent_documents: recent_documents.into_iter().map(|d| d.into()).collect(),
+        recent_documents: recent_documents
+            .into_iter()
+            .map(|d| DocumentResponse::for_role(d, auth_user.user.role))
+            .collect(),
         sync_progress,
     };
 
