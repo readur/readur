@@ -456,7 +456,7 @@ pub async fn get_user_duplicates(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let (limit, offset) = clamp_page(query.limit, query.offset, 25, MAX_LIST_PAGE);
 
-    let duplicates = state
+    let (duplicates, total_count) = state
         .db
         .get_user_duplicates(auth_user.user.id, auth_user.user.role, limit, offset)
         .await
@@ -465,15 +465,13 @@ pub async fn get_user_duplicates(
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
-    let total_count = duplicates.len() as i64;
-
     let response = serde_json::json!({
         "duplicates": duplicates,
         "pagination": {
             "total": total_count,
             "limit": limit,
             "offset": offset,
-            "has_more": offset + limit < total_count
+            "has_more": offset.saturating_add(limit) < total_count
         },
         "statistics": {
             "total_duplicate_groups": total_count
