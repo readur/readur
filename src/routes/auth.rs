@@ -44,6 +44,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/oidc/callback", get(oidc_callback))
         .route("/oidc/exchange", post(oidc_exchange))
         .nest("/keys", crate::routes::api_keys::router())
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
 }
 
 /// An error in the API's shared shape, with the status's generic code.
@@ -211,6 +212,13 @@ async fn login(
 ) -> Response {
     if !state.config.allow_local_auth.unwrap_or(true) {
         return json_error(StatusCode::FORBIDDEN, "Local login is disabled");
+    }
+    // Oversized input never reaches the rate limiter, which keys on the name.
+    if !crate::utils::security::login_input_within_bounds(
+        &login_data.username,
+        &login_data.password,
+    ) {
+        return json_error(StatusCode::UNAUTHORIZED, "Invalid username or password");
     }
 
     let attempt = match state

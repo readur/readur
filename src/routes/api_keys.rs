@@ -69,12 +69,21 @@ pub async fn create_api_key(
     // Rate-limit creation per user before doing any work.
     if let Err(retry_after) = state.rate_limiters.api_key_creation.check(&user_id).await {
         warn!(user_id = %user_id, "Rate limited API key creation");
-        return Err(ApiKeyError::RateLimited { retry_after_secs: retry_after });
+        return Err(ApiKeyError::RateLimited {
+            retry_after_secs: retry_after,
+        });
     }
 
     let name = payload.name.trim();
     if name.is_empty() {
-        return Err(ApiKeyError::InvalidRequest { reason: "Name is required".into() });
+        return Err(ApiKeyError::InvalidRequest {
+            reason: "Name is required".into(),
+        });
+    }
+    if name.chars().any(char::is_control) {
+        return Err(ApiKeyError::InvalidRequest {
+            reason: "Name must not contain control characters".into(),
+        });
     }
     if name.chars().count() > MAX_NAME_LEN {
         return Err(ApiKeyError::InvalidRequest {
@@ -104,10 +113,14 @@ pub async fn create_api_key(
         .await
         .map_err(|e| {
             error!("Failed to count active API keys: {}", e);
-            ApiKeyError::InternalError { message: "Failed to create API key".into() }
+            ApiKeyError::InternalError {
+                message: "Failed to create API key".into(),
+            }
         })?;
     if active_count >= MAX_ACTIVE_KEYS_PER_USER {
-        return Err(ApiKeyError::MaxKeysReached { limit: MAX_ACTIVE_KEYS_PER_USER });
+        return Err(ApiKeyError::MaxKeysReached {
+            limit: MAX_ACTIVE_KEYS_PER_USER,
+        });
     }
 
     let plaintext = generate_plaintext_key();
@@ -122,7 +135,9 @@ pub async fn create_api_key(
             // Never log the plaintext. Hash is also sensitive enough that we
             // avoid logging it on the success path.
             error!("Failed to persist API key: {}", e);
-            ApiKeyError::InternalError { message: "Failed to create API key".into() }
+            ApiKeyError::InternalError {
+                message: "Failed to create API key".into(),
+            }
         })?;
 
     debug!(api_key_id = %api_key.id, user_id = %user_id, "Created API key");
@@ -152,7 +167,9 @@ pub async fn list_api_keys(
     }
     .map_err(|e| {
         error!("Failed to list API keys: {}", e);
-        ApiKeyError::InternalError { message: "Failed to list API keys".into() }
+        ApiKeyError::InternalError {
+            message: "Failed to list API keys".into(),
+        }
     })?;
 
     Ok(Json(keys.into_iter().map(ApiKeyResponse::from).collect()))
@@ -172,7 +189,9 @@ pub async fn revoke_api_key(
     }
     .map_err(|e| {
         error!("Failed to revoke API key: {}", e);
-        ApiKeyError::InternalError { message: "Failed to revoke API key".into() }
+        ApiKeyError::InternalError {
+            message: "Failed to revoke API key".into(),
+        }
     })?;
 
     if revoked {

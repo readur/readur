@@ -304,27 +304,43 @@ pub fn validate_account_username(username: &str) -> std::result::Result<(), &'st
     }
     if !username
         .chars()
-        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '@'))
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '@'))
     {
-        return Err("Username may only contain letters, digits, '_', '-', '.' and '@'");
+        return Err("Username may only contain ASCII letters, digits, '_', '-', '.' and '@'");
     }
     Ok(())
 }
 
-/// Minimal structural email validation (one '@', non-empty local and domain
-/// parts, no whitespace or control characters).
+/// Minimal structural email validation (one '@', a non-empty local part, a
+/// domain of at least two non-empty dot-separated labels, no whitespace or
+/// control characters).
 pub fn validate_email(email: &str) -> std::result::Result<(), &'static str> {
     if email.len() > 254 || email.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("Invalid email address");
     }
     match email.split_once('@') {
         Some((local, domain))
-            if !local.is_empty() && !domain.is_empty() && !domain.contains('@') =>
+            if !local.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && domain.split('.').all(|label| !label.is_empty()) =>
         {
             Ok(())
         }
         _ => Err("Invalid email address"),
     }
+}
+
+/// Longest username, in bytes, a login attempt may submit.
+pub const MAX_LOGIN_USERNAME_BYTES: usize = 255;
+/// Longest password, in bytes, a login attempt may submit.
+pub const MAX_LOGIN_PASSWORD_BYTES: usize = 1024;
+
+/// Whether login credentials are short enough to look up and rate-limit.
+/// Only lengths are checked, so accounts whose names predate the username
+/// character rules can still sign in.
+pub fn login_input_within_bounds(username: &str, password: &str) -> bool {
+    username.len() <= MAX_LOGIN_USERNAME_BYTES && password.len() <= MAX_LOGIN_PASSWORD_BYTES
 }
 
 /// Validate a password against the password policy.
@@ -438,6 +454,10 @@ mod tests {
         assert!(validate_account_username(".hidden").is_err());
         assert!(validate_account_username("a b").is_err());
         assert!(validate_account_username(&"a".repeat(65)).is_err());
+        assert!(validate_account_username("jon.fuller-1@x").is_ok());
+        // Cyrillic 'а' (U+0430) would let an account impersonate "admin".
+        assert!(validate_account_username("\u{430}dmin").is_err());
+        assert!(validate_account_username("jörg").is_err());
     }
 
     #[test]
@@ -454,6 +474,11 @@ mod tests {
         assert!(validate_email("nope").is_err());
         assert!(validate_email("a@b@c").is_err());
         assert!(validate_email("a @b.c").is_err());
+        assert!(validate_email("a@b.co").is_ok());
+        assert!(validate_email("a@b").is_err());
+        assert!(validate_email("a@.b").is_err());
+        assert!(validate_email("a@b.").is_err());
+        assert!(validate_email("a@b..co").is_err());
     }
 
     #[test]
