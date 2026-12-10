@@ -89,6 +89,12 @@ pub struct DeleteLowConfidenceRequest {
     pub preview_only: Option<bool>,
 }
 
+#[derive(Deserialize, Serialize, ToSchema, TS)]
+#[ts(export, optional_fields)]
+pub struct FailedOcrCleanupRequest {
+    pub preview_only: Option<bool>,
+}
+
 #[derive(Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
 pub struct RetryOcrRequest {
