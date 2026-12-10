@@ -89,7 +89,10 @@ pub struct DeleteLowConfidenceRequest {
     pub preview_only: Option<bool>,
 }
 
+/// Body of a destructive DELETE: a misspelt field must be rejected rather
+/// than ignored, or a mistyped preview flag would delete.
 #[derive(Deserialize, Serialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
 #[ts(export, optional_fields)]
 pub struct FailedOcrCleanupRequest {
     pub preview_only: Option<bool>,
