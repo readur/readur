@@ -1166,7 +1166,8 @@
       "invalidName": "El nombre de la etiqueta contiene caracteres inválidos. Por favor usa solo letras, números y puntuación básica.",
       "invalidColor": "Formato de color inválido. Por favor usa un color hexadecimal válido como #0969da.",
       "maxLabelsReached": "Se alcanzó el número máximo de etiquetas. Por favor elimina algunas etiquetas antes de crear nuevas.",
-      "commaNotAllowed": "Los nombres de las etiquetas no pueden contener comas."
+      "commaNotAllowed": "Los nombres de las etiquetas no pueden contener comas.",
+      "descriptionTooLong": "Las descripciones pueden tener como máximo 1000 caracteres."
     },
     "colors": {
       "blue": "Azul",
@@ -1554,7 +1555,8 @@
       "failed": "Falló el registro",
       "disabled": "El registro abierto está desactivado en este servidor.",
       "passwordTooShort": "La contraseña debe tener al menos {{min}} caracteres",
-      "rateLimited": "Demasiados intentos de registro. Inténtalo de nuevo más tarde."
+      "rateLimited": "Demasiados intentos de registro. Inténtalo de nuevo más tarde.",
+      "usernameInvalid": "Usa entre 1 y {{max}} caracteres: letras A–Z, dígitos, '_', '-', '.' y '@', sin empezar por '.' ni contener '..'."
     },
     "passwordHint": "Al menos {{min}} caracteres",
     "pendingApproval": "Cuenta creada. Un administrador debe aprobarla antes de que puedas iniciar sesión."
@@ -2120,6 +2122,9 @@
       "expiresHint": "Déjalo vacío para que no caduque",
       "maxViews": "Límite de vistas (opcional)",
       "maxViewsHint": "Déjalo vacío para vistas ilimitadas",
+      "passwordBlank": "Una contraseña no puede ser solo espacios. Déjala vacía para acceso libre.",
+      "expiresPast": "Elige una fecha de caducidad en el futuro.",
+      "maxViewsInvalid": "El límite de vistas debe ser un número entero de al menos 1.",
       "create": "Crear enlace"
     },
     "details": {
@@ -2758,6 +2763,7 @@
         "duplicateName": "Ya existe una conexión con este nombre.",
         "folderRequired": "Añade al menos una carpeta",
         "interval": "Introduce minutos enteros entre {{min}} y {{max}}",
+        "nameTooLong": "Usa como máximo {{max}} caracteres",
         "required": "Obligatorio",
         "summary": "Corrige los campos resaltados antes de guardar.",
         "url": "Introduce una dirección de servidor, como cloud.example.com o https://cloud.example.com"

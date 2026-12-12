@@ -1,5 +1,3 @@
-
-
 /// WebDAV server configuration
 #[derive(Debug, Clone)]
 pub struct WebDAVConfig {
@@ -79,19 +77,27 @@ impl WebDAVConfig {
     /// are decoded exactly once, here; everything after the service is built
     /// uses these decoded paths and encodes them when it builds a URL.
     pub fn normalized_watch_folders(&self) -> Vec<String> {
-        self.watch_folders.iter().map(|folder| super::paths::decode_watch_folder(folder)).collect()
+        self.watch_folders
+            .iter()
+            .map(|folder| super::paths::decode_watch_folder(folder))
+            .collect()
     }
 
     /// Normalizes a server URL by adding protocol if missing
     /// Prefers HTTPS over HTTP for security reasons
     pub fn normalize_server_url(url: &str) -> String {
         let trimmed = url.trim();
-        
-        // If protocol is already specified, return as-is
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-            return trimmed.to_string();
+
+        // A protocol given in any case is kept, written in lower case.
+        for scheme in ["http://", "https://"] {
+            if trimmed
+                .get(..scheme.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+            {
+                return format!("{}{}", scheme, &trimmed[scheme.len()..]);
+            }
         }
-        
+
         // If no protocol specified, default to HTTPS for security
         format!("https://{}", trimmed)
     }
@@ -123,25 +129,35 @@ impl WebDAVConfig {
         }
 
         if self.watch_folders.is_empty() {
-            return Err(anyhow::anyhow!("At least one watch folder must be specified"));
+            return Err(anyhow::anyhow!(
+                "At least one watch folder must be specified"
+            ));
         }
 
-        // Validate URL format - now accepts URLs without protocol
-        // Protocol detection and fallback will be handled during connection testing
-        let normalized_url = Self::normalize_server_url(&self.server_url);
-        
+        Self::validate_server_url(&self.server_url)
+    }
+
+    /// Checks the shape of a server URL. A URL without a protocol is accepted;
+    /// protocol detection and fallback happen during connection testing.
+    pub fn validate_server_url(server_url: &str) -> anyhow::Result<()> {
+        let normalized_url = Self::normalize_server_url(server_url);
+
         // Basic URL validation - check if it looks like a valid domain/IP
         let url_without_protocol = normalized_url
             .trim_start_matches("https://")
             .trim_start_matches("http://");
-            
+
         if url_without_protocol.is_empty() {
-            return Err(anyhow::anyhow!("Server URL must contain a valid domain or IP address"));
+            return Err(anyhow::anyhow!(
+                "Server URL must contain a valid domain or IP address"
+            ));
         }
 
         // Check for obviously invalid URLs
         if url_without_protocol.contains("://") {
-            return Err(anyhow::anyhow!("Invalid URL format: contains multiple protocols"));
+            return Err(anyhow::anyhow!(
+                "Invalid URL format: contains multiple protocols"
+            ));
         }
 
         // Reject relative URLs (paths that start with /)
@@ -155,8 +171,10 @@ impl WebDAVConfig {
     /// Returns the base URL for WebDAV operations
     pub fn webdav_url(&self) -> String {
         // Normalize the server URL by adding protocol if missing and removing trailing slashes
-        let normalized_url = Self::normalize_server_url(&self.server_url).trim_end_matches('/').to_string();
-        
+        let normalized_url = Self::normalize_server_url(&self.server_url)
+            .trim_end_matches('/')
+            .to_string();
+
         // Add WebDAV path based on server type
         match self.server_type.as_deref() {
             Some("nextcloud") => {
@@ -183,13 +201,15 @@ impl WebDAVConfig {
     /// Returns alternative WebDAV URLs to try if the primary one fails
     /// This is used for fallback mechanisms when encountering 405 errors
     pub fn webdav_fallback_urls(&self) -> Vec<String> {
-        let normalized_url = Self::normalize_server_url(&self.server_url).trim_end_matches('/').to_string();
+        let normalized_url = Self::normalize_server_url(&self.server_url)
+            .trim_end_matches('/')
+            .to_string();
         let mut fallback_urls = Vec::new();
-        
+
         match self.server_type.as_deref() {
             Some("nextcloud") => {
                 // Primary: /remote.php/dav/files/{username}
-                // Fallback 1: /remote.php/webdav (legacy ownCloud style)  
+                // Fallback 1: /remote.php/webdav (legacy ownCloud style)
                 // Fallback 2: /webdav (generic)
                 fallback_urls.push(format!("{}/remote.php/webdav", normalized_url));
                 fallback_urls.push(format!("{}/webdav", normalized_url));
@@ -198,7 +218,10 @@ impl WebDAVConfig {
                 // Primary: /remote.php/webdav
                 // Fallback 1: /remote.php/dav/files/{username} (newer Nextcloud style)
                 // Fallback 2: /webdav (generic)
-                fallback_urls.push(format!("{}/remote.php/dav/files/{}", normalized_url, self.username));
+                fallback_urls.push(format!(
+                    "{}/remote.php/dav/files/{}",
+                    normalized_url, self.username
+                ));
                 fallback_urls.push(format!("{}/webdav", normalized_url));
             }
             _ => {
@@ -207,11 +230,14 @@ impl WebDAVConfig {
                 // Fallback 2: /remote.php/dav/files/{username} (Nextcloud)
                 // Fallback 3: /dav (alternative)
                 fallback_urls.push(format!("{}/remote.php/webdav", normalized_url));
-                fallback_urls.push(format!("{}/remote.php/dav/files/{}", normalized_url, self.username));
+                fallback_urls.push(format!(
+                    "{}/remote.php/dav/files/{}",
+                    normalized_url, self.username
+                ));
                 fallback_urls.push(format!("{}/dav", normalized_url));
             }
         }
-        
+
         fallback_urls
     }
 
@@ -222,11 +248,37 @@ impl WebDAVConfig {
         }
 
         let extension = filename.split('.').last().unwrap_or("");
-        self.file_extensions.iter().any(|ext| ext.eq_ignore_ascii_case(extension))
+        self.file_extensions
+            .iter()
+            .any(|ext| ext.eq_ignore_ascii_case(extension))
     }
 
     /// Gets the timeout duration
     pub fn timeout(&self) -> std::time::Duration {
         std::time::Duration::from_secs(self.timeout_seconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WebDAVConfig;
+
+    #[test]
+    fn normalize_server_url_detects_the_scheme_in_any_case() {
+        assert_eq!(
+            WebDAVConfig::normalize_server_url("Https://dav.example.com"),
+            "https://dav.example.com"
+        );
+        assert_eq!(
+            WebDAVConfig::normalize_server_url(" HTTP://dav.example.com/x "),
+            "http://dav.example.com/x"
+        );
+        assert_eq!(
+            WebDAVConfig::normalize_server_url("dav.example.com"),
+            "https://dav.example.com"
+        );
+        assert!(WebDAVConfig::validate_server_url("Https://dav.example.com").is_ok());
+        assert!(WebDAVConfig::validate_server_url("HTTP://dav.example.com").is_ok());
+        assert!(WebDAVConfig::validate_server_url("HTTPS://").is_err());
     }
 }

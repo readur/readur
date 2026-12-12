@@ -1265,7 +1265,8 @@
       "invalidName": "Label-Name enthält ungültige Zeichen. Bitte verwenden Sie nur Buchstaben, Zahlen und einfache Satzzeichen.",
       "invalidColor": "Ungültiges Farbformat. Bitte verwenden Sie eine gültige Hex-Farbe wie #0969da.",
       "maxLabelsReached": "Maximale Anzahl von Labels erreicht. Bitte löschen Sie einige Labels, bevor Sie neue erstellen.",
-      "commaNotAllowed": "Label-Namen dürfen keine Kommas enthalten."
+      "commaNotAllowed": "Label-Namen dürfen keine Kommas enthalten.",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein."
     },
     "colors": {
       "blue": "Blau",
@@ -1343,7 +1344,8 @@
       "failed": "Registrierung fehlgeschlagen",
       "disabled": "Die Selbstregistrierung ist auf diesem Server deaktiviert.",
       "passwordTooShort": "Das Passwort muss mindestens {{min}} Zeichen lang sein",
-      "rateLimited": "Zu viele Registrierungsversuche. Bitte versuchen Sie es später erneut."
+      "rateLimited": "Zu viele Registrierungsversuche. Bitte versuchen Sie es später erneut.",
+      "usernameInvalid": "Verwenden Sie 1–{{max}} Zeichen: Buchstaben A–Z, Ziffern, '_', '-', '.' und '@', nicht mit '.' beginnend und ohne '..'."
     },
     "passwordHint": "Mindestens {{min}} Zeichen",
     "pendingApproval": "Konto erstellt. Ein Administrator muss es freigeben, bevor Sie sich anmelden können."
@@ -2120,6 +2122,9 @@
       "expiresHint": "Leer lassen für kein Ablaufdatum",
       "maxViews": "Aufruflimit (optional)",
       "maxViewsHint": "Leer lassen für unbegrenzte Aufrufe",
+      "passwordBlank": "Ein Passwort darf nicht nur aus Leerzeichen bestehen. Leer lassen für freien Zugriff.",
+      "expiresPast": "Wähle einen Ablaufzeitpunkt in der Zukunft.",
+      "maxViewsInvalid": "Das Aufruflimit muss eine ganze Zahl von mindestens 1 sein.",
       "create": "Link erstellen"
     },
     "details": {
@@ -2758,6 +2763,7 @@
         "duplicateName": "Eine Verbindung mit diesem Namen existiert bereits.",
         "folderRequired": "Fügen Sie mindestens einen Ordner hinzu",
         "interval": "Geben Sie ganze Minuten zwischen {{min}} und {{max}} ein",
+        "nameTooLong": "Verwenden Sie höchstens {{max}} Zeichen",
         "required": "Erforderlich",
         "summary": "Korrigieren Sie die markierten Felder vor dem Speichern.",
         "url": "Geben Sie eine Serveradresse ein, z. B. cloud.example.com oder https://cloud.example.com"

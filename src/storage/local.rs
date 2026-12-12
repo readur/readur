@@ -386,8 +386,11 @@ impl StorageBackend for LocalStorageBackend {
         filename: &str,
         data: &[u8],
     ) -> Result<String> {
-        // Validate and sanitize the filename
-        let sanitized_filename = validate_filename(filename)?;
+        // The name only supplies the extension. Synced files (WebDAV, source
+        // sync, watch folder) reach here without the upload route's filename
+        // check, so drop control characters rather than fail every sync.
+        let cleaned: String = filename.chars().filter(|c| !c.is_control()).collect();
+        let sanitized_filename = validate_filename(&cleaned)?;
 
         let extension = Path::new(&sanitized_filename)
             .extension()
@@ -596,5 +599,27 @@ impl StorageBackend for LocalStorageBackend {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn store_document_strips_control_characters_from_synced_names() {
+        // Synced files reach storage without the upload route's filename
+        // check; a tab or newline in the name must not fail every sync.
+        let dir = tempfile::tempdir().unwrap();
+        let backend = LocalStorageBackend::new(dir.path().to_string_lossy().to_string());
+        let document_id = Uuid::new_v4();
+        for name in ["a\tb.pdf", "a\nb.p\tdf"] {
+            let path = backend
+                .store_document(Uuid::new_v4(), document_id, name, b"%PDF-1.4\n")
+                .await
+                .unwrap();
+            assert!(!path.chars().any(char::is_control), "{path:?}");
+            assert!(path.ends_with(&format!("{document_id}.pdf")), "{path:?}");
+        }
     }
 }

@@ -175,6 +175,10 @@ impl ReadurMcp {
             return Ok(format::tool_error(e.user_message()));
         }
 
+        if let Err(e) = self.state.db.ensure_label_capacity(user.id).await {
+            return Ok(format::tool_error(e.user_message()));
+        }
+
         let label = match self.state.db.create_label(user.id, &new_label).await {
             Ok(label) => label,
             Err(e) => return write_error("create_label", Some(&new_label.name), e),

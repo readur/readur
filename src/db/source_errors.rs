@@ -9,6 +9,7 @@ use crate::models::{
     CreateSourceScanFailure, SourceScanFailure, SourceScanFailureStats,
     ErrorSourceType, ListFailuresQuery,
 };
+use crate::utils::bounds::{clamp_page, MAX_LIST_PAGE};
 
 impl Database {
     /// Record a new source scan failure or increment existing failure count
@@ -105,14 +106,7 @@ impl Database {
 
             sql.push_str(" ORDER BY error_severity DESC, last_failure_at DESC");
 
-            if let Some(_limit) = query.limit {
-                sql.push_str(&format!(" LIMIT ${}", bind_index));
-                bind_index += 1;
-            }
-
-            if let Some(_offset) = query.offset {
-                sql.push_str(&format!(" OFFSET ${}", bind_index));
-            }
+            sql.push_str(&format!(" LIMIT ${} OFFSET ${}", bind_index, bind_index + 1));
 
             // SQL interpolates only static fragments and `$N` indices; values are binds.
             let mut query_builder = sqlx::query_as::<_, SourceScanFailure>(sqlx::AssertSqlSafe(sql));
@@ -134,13 +128,14 @@ impl Database {
                 query_builder = query_builder.bind(severity.to_string());
             }
 
-            if let Some(limit) = query.limit {
-                query_builder = query_builder.bind(limit);
-            }
-
-            if let Some(offset) = query.offset {
-                query_builder = query_builder.bind(offset);
-            }
+            // Every page is bounded: an absent limit reads the largest page, not every row.
+            let (limit, offset) = clamp_page(
+                query.limit.map(i64::from),
+                query.offset.map(i64::from),
+                MAX_LIST_PAGE,
+                MAX_LIST_PAGE,
+            );
+            query_builder = query_builder.bind(limit).bind(offset);
 
             let rows = query_builder
                 .fetch_all(&self.pool)

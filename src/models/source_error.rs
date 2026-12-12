@@ -1,15 +1,19 @@
+use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::collections::HashMap;
 use std::fmt;
-use uuid::Uuid;
-use anyhow::Result;
-use utoipa::ToSchema;
 use ts_rs::TS;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::utils::bounds::check_text;
 
 /// Generic source types that can be monitored for errors
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema, TS,
+)]
 #[ts(export)]
 #[sqlx(type_name = "source_error_source_type", rename_all = "lowercase")]
 pub enum ErrorSourceType {
@@ -170,51 +174,51 @@ pub struct SourceScanFailure {
     pub source_type: ErrorSourceType,
     pub source_id: Option<Uuid>,
     pub resource_path: String,
-    
+
     // Failure classification
     pub error_type: SourceErrorType,
     pub error_severity: SourceErrorSeverity,
     pub failure_count: i32,
     pub consecutive_failures: i32,
-    
+
     // Timestamps
     pub first_failure_at: DateTime<Utc>,
     pub last_failure_at: DateTime<Utc>,
     pub last_retry_at: Option<DateTime<Utc>>,
     pub next_retry_at: Option<DateTime<Utc>>,
-    
+
     // Error details
     pub error_message: Option<String>,
     pub error_code: Option<String>,
     pub http_status_code: Option<i32>,
-    
+
     // Performance metrics
     pub response_time_ms: Option<i32>,
     pub response_size_bytes: Option<i64>,
-    
+
     // Resource characteristics
     pub resource_size_bytes: Option<i64>,
     pub resource_depth: Option<i32>,
     pub estimated_item_count: Option<i32>,
-    
+
     // Source-specific diagnostic data
     pub diagnostic_data: serde_json::Value,
-    
+
     // User actions
     pub user_excluded: bool,
     pub user_notes: Option<String>,
-    
+
     // Retry configuration
     pub retry_strategy: String,
     pub max_retries: i32,
     pub retry_delay_seconds: i32,
-    
+
     // Resolution tracking
     pub resolved: bool,
     pub resolved_at: Option<DateTime<Utc>>,
     pub resolution_method: Option<String>,
     pub resolution_notes: Option<String>,
-    
+
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -291,16 +295,20 @@ pub struct ErrorClassification {
 pub trait SourceErrorClassifier: Send + Sync {
     /// Classify an error into the generic error tracking system
     fn classify_error(&self, error: &anyhow::Error, context: &ErrorContext) -> ErrorClassification;
-    
+
     /// Get source-specific diagnostic information
-    fn extract_diagnostics(&self, error: &anyhow::Error, context: &ErrorContext) -> serde_json::Value;
-    
+    fn extract_diagnostics(
+        &self,
+        error: &anyhow::Error,
+        context: &ErrorContext,
+    ) -> serde_json::Value;
+
     /// Build user-friendly error message with source-specific guidance
     fn build_user_friendly_message(&self, failure: &SourceScanFailure) -> String;
-    
+
     /// Determine if an error should be automatically retried
     fn should_retry(&self, failure: &SourceScanFailure) -> bool;
-    
+
     /// Get the source type this classifier handles
     fn source_type(&self) -> ErrorSourceType;
 }
@@ -331,33 +339,37 @@ impl ErrorContext {
             additional_context: HashMap::new(),
         }
     }
-    
+
     pub fn with_source_id(mut self, source_id: Uuid) -> Self {
         self.source_id = Some(source_id);
         self
     }
-    
+
     pub fn with_operation(mut self, operation: String) -> Self {
         self.operation = operation;
         self
     }
-    
+
     pub fn with_response_time(mut self, duration: std::time::Duration) -> Self {
         self.response_time = Some(duration);
         self
     }
-    
+
     pub fn with_response_size(mut self, size: usize) -> Self {
         self.response_size = Some(size);
         self
     }
-    
-    pub fn with_server_info(mut self, server_type: Option<String>, server_version: Option<String>) -> Self {
+
+    pub fn with_server_info(
+        mut self,
+        server_type: Option<String>,
+        server_version: Option<String>,
+    ) -> Self {
         self.server_type = server_type;
         self.server_version = server_version;
         self
     }
-    
+
     pub fn with_context(mut self, key: String, value: serde_json::Value) -> Self {
         self.additional_context.insert(key, value);
         self
@@ -380,12 +392,26 @@ pub struct SourceScanFailureStats {
     pub by_error_type: HashMap<String, i64>,
 }
 
+/// Longest note or exclusion reason a user may attach to a scan failure, in characters.
+pub const MAX_FAILURE_NOTE_CHARS: usize = 2000;
+
+fn note_ok(note: Option<&str>) -> bool {
+    note.is_none_or(|n| check_text(n, MAX_FAILURE_NOTE_CHARS))
+}
+
 /// Request model for retrying a failed resource
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
 pub struct RetryFailureRequest {
     pub reset_consecutive_count: Option<bool>,
     pub notes: Option<String>,
+}
+
+impl RetryFailureRequest {
+    /// True when the notes are within `MAX_FAILURE_NOTE_CHARS` and pass `check_text`.
+    pub fn is_valid(&self) -> bool {
+        note_ok(self.notes.as_deref())
+    }
 }
 
 /// Request model for excluding a resource from scanning
@@ -395,6 +421,13 @@ pub struct ExcludeResourceRequest {
     pub reason: String,
     pub notes: Option<String>,
     pub permanent: Option<bool>,
+}
+
+impl ExcludeResourceRequest {
+    /// True when the reason and notes are within `MAX_FAILURE_NOTE_CHARS` and pass `check_text`.
+    pub fn is_valid(&self) -> bool {
+        note_ok(Some(&self.reason)) && note_ok(self.notes.as_deref())
+    }
 }
 
 /// Query parameters for listing failures

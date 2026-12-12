@@ -13,6 +13,7 @@ use crate::{
     models::{MonthCount, SearchFacetsResponse, SearchRequest, SearchResponse},
     services::search::{
         load_search_facets, load_search_timeline, run_basic_search, run_enhanced_search,
+        validate_search_request,
     },
     AppState,
 };
@@ -112,16 +113,14 @@ async fn enhanced_search_documents(
 async fn search_timeline(
     State(state): State<Arc<AppState>>,
     auth_user: AuthUser,
-    Query(search_request): Query<SearchRequest>,
+    Query(mut search_request): Query<SearchRequest>,
 ) -> Result<Json<Vec<MonthCount>>, StatusCode> {
-    // Same acceptance rules as enhanced search, so both calls agree.
-    let filters = search_request.filters();
-    if filters.validate().is_err() {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    if search_request.query.len() < 2 && !filters.is_active() {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    // The histogram ignores pagination and snippets, so they are not checked; everything
+    // else is validated exactly as enhanced search does, so both calls agree.
+    search_request.limit = None;
+    search_request.offset = None;
+    search_request.snippet_length = None;
+    validate_search_request(&search_request).map_err(|_| StatusCode::BAD_REQUEST)?;
 
     let months = load_search_timeline(&state, &auth_user.user, &search_request)
         .await

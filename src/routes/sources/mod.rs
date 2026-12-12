@@ -6,6 +6,7 @@ use axum::{
 use std::sync::Arc;
 
 pub mod arrivals;
+pub mod config_rules;
 pub mod crud;
 pub mod deep_scan;
 pub mod estimation;

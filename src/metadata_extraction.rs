@@ -125,7 +125,7 @@ async fn extract_pdf_metadata(file_data: &[u8]) -> Result<Map<String, Value>> {
     // Basic PDF detection and info
     if file_data.len() >= 5 && &file_data[0..4] == b"%PDF" {
         // Extract PDF version from header
-        if let Some(version_end) = file_data[0..20]
+        if let Some(version_end) = file_data[..file_data.len().min(20)]
             .iter()
             .position(|&b| b == b'\n' || b == b'\r')
         {

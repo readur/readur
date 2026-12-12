@@ -8,14 +8,15 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::sync::Arc;
-use uuid::Uuid;
-use utoipa::{OpenApi, ToSchema};
 use ts_rs::TS;
+use utoipa::{OpenApi, ToSchema};
+use uuid::Uuid;
 
 use crate::{
     auth::AuthUser,
     db::ignored_files,
-    models::{IgnoredFilesQuery, IgnoredFileResponse},
+    models::{IgnoredFileResponse, IgnoredFilesQuery},
+    utils::bounds::MAX_BULK_IDS,
     AppState,
 };
 
@@ -96,33 +97,28 @@ pub async fn list_ignored_files(
     auth_user: AuthUser,
     Query(query): Query<IgnoredFilesQuery>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let ignored_files = ignored_files::list_ignored_files(
-        state.db.get_pool(),
-        auth_user.user.id,
-        &query,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!("Failed to list ignored files: {}", e);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let ignored_files =
+        ignored_files::list_ignored_files(state.db.get_pool(), auth_user.user.id, &query)
+            .await
+            .map_err(|e| {
+                tracing::error!("Failed to list ignored files: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
 
-    let total_count = ignored_files::count_ignored_files(
-        state.db.get_pool(),
-        auth_user.user.id,
-        &query,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!("Failed to count ignored files: {}", e);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let total_count =
+        ignored_files::count_ignored_files(state.db.get_pool(), auth_user.user.id, &query)
+            .await
+            .map_err(|e| {
+                tracing::error!("Failed to count ignored files: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
 
+    let (limit, offset) = ignored_files::ignored_files_page(&query);
     Ok(Json(serde_json::json!({
         "ignored_files": ignored_files,
         "total": total_count,
-        "limit": query.limit.unwrap_or(25),
-        "offset": query.offset.unwrap_or(0)
+        "limit": limit,
+        "offset": offset
     })))
 }
 
@@ -148,17 +144,14 @@ pub async fn get_ignored_file(
     auth_user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<IgnoredFileResponse>, StatusCode> {
-    let ignored_file = ignored_files::get_ignored_file_by_id(
-        state.db.get_pool(),
-        id,
-        auth_user.user.id,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!("Failed to get ignored file: {}", e);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    let ignored_file =
+        ignored_files::get_ignored_file_by_id(state.db.get_pool(), id, auth_user.user.id)
+            .await
+            .map_err(|e| {
+                tracing::error!("Failed to get ignored file: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?
+            .ok_or(StatusCode::NOT_FOUND)?;
 
     Ok(Json(ignored_file))
 }
@@ -185,16 +178,12 @@ pub async fn delete_ignored_file(
     auth_user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let deleted = ignored_files::delete_ignored_file(
-        state.db.get_pool(),
-        id,
-        auth_user.user.id,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!("Failed to delete ignored file: {}", e);
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let deleted = ignored_files::delete_ignored_file(state.db.get_pool(), id, auth_user.user.id)
+        .await
+        .map_err(|e| {
+            tracing::error!("Failed to delete ignored file: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     if deleted {
         Ok(Json(serde_json::json!({
@@ -227,6 +216,9 @@ pub async fn bulk_delete_ignored_files(
     auth_user: AuthUser,
     Json(request): Json<BulkDeleteIgnoredFilesRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
+    if request.ignored_file_ids.len() > MAX_BULK_IDS {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     if request.ignored_file_ids.is_empty() {
         return Ok(Json(serde_json::json!({
             "success": false,
@@ -250,7 +242,10 @@ pub async fn bulk_delete_ignored_files(
     let message = if deleted_count as usize == requested_count {
         format!("Successfully deleted {} ignored files", deleted_count)
     } else {
-        format!("Deleted {} of {} requested ignored files", deleted_count, requested_count)
+        format!(
+            "Deleted {} of {} requested ignored files",
+            deleted_count, requested_count
+        )
     };
 
     Ok(Json(serde_json::json!({
@@ -286,7 +281,7 @@ pub async fn get_ignored_files_stats(
             MAX(ignored_at) as most_recent_ignored_at
         FROM ignored_files 
         WHERE ignored_by = $1
-        "#
+        "#,
     )
     .bind(auth_user.user.id)
     .fetch_one(state.db.get_pool())
@@ -306,7 +301,7 @@ pub async fn get_ignored_files_stats(
         WHERE ignored_by = $1
         GROUP BY source_type
         ORDER BY count DESC
-        "#
+        "#,
     )
     .bind(auth_user.user.id)
     .fetch_all(state.db.get_pool())
@@ -326,9 +321,13 @@ pub async fn get_ignored_files_stats(
         .collect();
 
     let stats = IgnoredFilesStats {
-        total_ignored_files: stats_result.get::<Option<i64>, _>("total_ignored_files").unwrap_or(0),
+        total_ignored_files: stats_result
+            .get::<Option<i64>, _>("total_ignored_files")
+            .unwrap_or(0),
         by_source_type,
-        total_size_bytes: stats_result.get::<Option<i64>, _>("total_size_bytes").unwrap_or(0),
+        total_size_bytes: stats_result
+            .get::<Option<i64>, _>("total_size_bytes")
+            .unwrap_or(0),
         most_recent_ignored_at: stats_result.get("most_recent_ignored_at"),
     };
 

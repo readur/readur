@@ -74,7 +74,7 @@ pub async fn list_documents(
     let documents = documents
         .into_iter()
         .map(|item| {
-            let mut response = DocumentResponse::from(item.document);
+            let mut response = DocumentResponse::for_role(item.document, user.role);
             if let Some(labels) = labels.remove(&response.id) {
                 response.labels = labels;
             }
@@ -90,7 +90,7 @@ pub async fn list_documents(
             total,
             limit,
             offset,
-            has_more: offset + limit < total,
+            has_more: offset.saturating_add(limit) < total,
         },
     })
 }
@@ -115,7 +115,7 @@ pub async fn get_document(
     let owner = state.db.get_user_by_id(document.user_id).await?;
     let username = owner.map(|owner| owner.username);
 
-    let mut response = DocumentResponse::from(document);
+    let mut response = DocumentResponse::for_role(document, user.role);
     response.labels = labels;
     response.username = username;
     if response.ocr_status.as_deref() == Some("processing") {
@@ -267,6 +267,7 @@ async fn ingest_upload(
         label_ids,
     } = request;
 
+    check_upload_filename(&filename)?;
     let owner_settings = upload_settings(state, user.id).await?;
     check_upload_size_against(
         &filename,
@@ -281,6 +282,7 @@ async fn ingest_upload(
 
     info!("Uploading document: {} ({} bytes)", filename, data.len());
 
+    let mime_type = stored_upload_mime(&data, &filename, &mime_type);
     let file_info = upload_file_info(user, &filename, &mime_type, &data).await;
 
     let ingestion_service =
@@ -425,6 +427,38 @@ async fn finish_new_upload(
         message: "Document uploaded successfully".to_string(),
         warnings,
     }
+}
+
+/// Rejects an upload filename that no storage backend should accept
+/// (control characters, path separators, reserved names, ...), so every
+/// backend gets the same check, not only local storage.
+fn check_upload_filename(filename: &str) -> Result<(), DocumentError> {
+    crate::utils::security::validate_filename(filename)
+        .map(|_| ())
+        .map_err(|e| DocumentError::BadRequest(format!("Invalid filename: {}", e)))
+}
+
+/// The MIME type to store for an upload: detected from its bytes (falling
+/// back to the declared type when the bytes are not recognised), and never
+/// an active content type. When detection says active content (e.g. a text
+/// file that starts with markup) but the client declared a safe-inline type,
+/// the declared type is kept: it is served with `nosniff` and never executes.
+/// Otherwise active content is stored as `application/octet-stream`.
+fn stored_upload_mime(data: &[u8], filename: &str, declared: &str) -> String {
+    use crate::utils::security::{is_active_content_mime, is_safe_inline_mime};
+    let detected =
+        crate::mime_detection::detect_mime_from_content(data, filename, Some(declared)).mime_type;
+    if !is_active_content_mime(&detected) {
+        return detected;
+    }
+    if is_safe_inline_mime(declared) {
+        return declared.to_string();
+    }
+    warn!(
+        "Upload {:?} has active content type {:?} (declared {:?}); storing as application/octet-stream",
+        filename, detected, declared
+    );
+    "application/octet-stream".to_string()
 }
 
 /// Describes an uploaded file for ingestion, including any metadata that

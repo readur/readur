@@ -1,10 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { sharedLinksService, type CreateSharedLinkRequest, type SharedLinkData } from '../../../services/api';
+import {
+  sharedLinksService,
+  type CreateSharedLinkRequest,
+  type SharedLinkData,
+} from '../../../services/api';
 import { Button, IconButton, TextField, useToast } from '../../../ui';
 import { ContentCopy, Visibility, VisibilityOff } from '../../../ui/icons';
 import { apiErrorMessage } from '../format';
 import styles from './Sharing.module.css';
+
+type Field = 'password' | 'expiresAt' | 'maxViews';
+type FieldErrors = Partial<Record<Field, string>>;
 
 export interface CreateSharedLinkFormProps {
   documentId: string;
@@ -21,6 +28,7 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
   const [maxViews, setMaxViews] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [created, setCreated] = useState<SharedLinkData | null>(null);
 
   const reset = () => {
@@ -28,11 +36,41 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
     setExpiresAt('');
     setMaxViews('');
     setError(null);
+    setFieldErrors({});
     setCreated(null);
+  };
+
+  /** The server rejects these too; catching them here gives a localized message per field. */
+  const validate = (): FieldErrors => {
+    const errors: FieldErrors = {};
+    if (password && !password.trim()) {
+      errors.password = t(
+        'document.share.passwordBlank',
+        "A password can't be only spaces. Leave it empty for open access.",
+      );
+    }
+    if (expiresAt && !(new Date(expiresAt).getTime() > Date.now())) {
+      errors.expiresAt = t('document.share.expiresPast', 'Pick an expiry time in the future.');
+    }
+    if (maxViews.trim() && !(/^\d+$/.test(maxViews.trim()) && parseInt(maxViews, 10) >= 1)) {
+      errors.maxViews = t(
+        'document.share.maxViewsInvalid',
+        'The view limit must be a whole number of at least 1.',
+      );
+    }
+    return errors;
+  };
+
+  const edit = (field: Field, set: (value: string) => void) => (value: string) => {
+    set(value);
+    setFieldErrors((errors) => ({ ...errors, [field]: undefined }));
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     setPending(true);
     setError(null);
     const request: CreateSharedLinkRequest = { document_id: documentId };
@@ -45,7 +83,10 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
       setCreated(res.data);
       onCreated(res.data);
     } catch (err) {
-      setError(apiErrorMessage(err) ?? t('document.share.createFailed', "Couldn't create the link. Try again."));
+      setError(
+        apiErrorMessage(err) ??
+          t('document.share.createFailed', "Couldn't create the link. Try again."),
+      );
     } finally {
       setPending(false);
     }
@@ -57,14 +98,19 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
       await navigator.clipboard.writeText(created.url);
       toast.show({ title: t('document.share.copied', 'Link copied'), tone: 'success' });
     } catch {
-      toast.show({ title: t('document.share.copyFailed', "Couldn't copy the link"), tone: 'danger' });
+      toast.show({
+        title: t('document.share.copyFailed', "Couldn't copy the link"),
+        tone: 'danger',
+      });
     }
   };
 
   if (created) {
     return (
       <div className={styles.created}>
-        <p className={styles.hint}>{t('document.share.ready', 'Anyone with this link can open the document.')}</p>
+        <p className={styles.hint}>
+          {t('document.share.ready', 'Anyone with this link can open the document.')}
+        </p>
         <div className={styles.urlRow}>
           <TextField
             aria-label={t('document.share.url', 'Share link')}
@@ -80,7 +126,9 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
           />
         </div>
         {created.has_password ? (
-          <p className={styles.hint}>{t('document.share.passwordNote', 'People will need the password to open it.')}</p>
+          <p className={styles.hint}>
+            {t('document.share.passwordNote', 'People will need the password to open it.')}
+          </p>
         ) : null}
         <Button size="sm" variant="ghost" onPress={reset}>
           {t('document.share.another', 'Create another link')}
@@ -90,7 +138,11 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} aria-label={t('document.share.newLink', 'New share link')}>
+    <form
+      className={styles.form}
+      onSubmit={submit}
+      aria-label={t('document.share.newLink', 'New share link')}
+    >
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -102,13 +154,21 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
           description={t('document.share.passwordHint', 'Leave empty for open access')}
           type={showPassword ? 'text' : 'password'}
           value={password}
-          onChange={setPassword}
+          onChange={edit('password', setPassword)}
           isDisabled={pending}
+          isInvalid={Boolean(fieldErrors.password)}
+          errorMessage={fieldErrors.password}
           className={styles.grow}
         />
         <IconButton
-          label={showPassword ? t('document.share.hidePassword', 'Hide password') : t('document.share.showPassword', 'Show password')}
-          icon={showPassword ? <VisibilityOff fontSize="inherit" /> : <Visibility fontSize="inherit" />}
+          label={
+            showPassword
+              ? t('document.share.hidePassword', 'Hide password')
+              : t('document.share.showPassword', 'Show password')
+          }
+          icon={
+            showPassword ? <VisibilityOff fontSize="inherit" /> : <Visibility fontSize="inherit" />
+          }
           onPress={() => setShowPassword((v) => !v)}
         />
       </div>
@@ -117,8 +177,10 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
         description={t('document.share.expiresHint', 'Leave empty for no expiry')}
         type="datetime-local"
         value={expiresAt}
-        onChange={setExpiresAt}
+        onChange={edit('expiresAt', setExpiresAt)}
         isDisabled={pending}
+        isInvalid={Boolean(fieldErrors.expiresAt)}
+        errorMessage={fieldErrors.expiresAt}
       />
       <TextField
         label={t('document.share.maxViews', 'View limit (optional)')}
@@ -126,8 +188,10 @@ export function CreateSharedLinkForm({ documentId, onCreated }: CreateSharedLink
         type="number"
         inputMode="numeric"
         value={maxViews}
-        onChange={setMaxViews}
+        onChange={edit('maxViews', setMaxViews)}
         isDisabled={pending}
+        isInvalid={Boolean(fieldErrors.maxViews)}
+        errorMessage={fieldErrors.maxViews}
       />
       <div className={styles.formActions}>
         <Button type="submit" variant="primary" isPending={pending}>

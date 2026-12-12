@@ -85,13 +85,49 @@ fn default_bulk_mode() -> String {
     "replace".to_string()
 }
 
-/// Rejects names that are blank or contain commas (commas break the comma-separated label
-/// filters in search).
+/// Longest label name, in characters.
+pub const MAX_LABEL_NAME_CHARS: usize = 255;
+/// Longest label description, in characters.
+pub const MAX_LABEL_DESCRIPTION_CHARS: usize = 1000;
+/// Most labels one user can own.
+pub const MAX_LABELS_PER_USER: i64 = 1000;
+
+/// Icon keys a label may carry. Mirrors the `key`s in `LABEL_ICONS`
+/// (`frontend/src/features/labels/labelData.ts`) plus `user`, which older labels stored for the
+/// person icon; keep the two in step.
+pub const LABEL_ICON_KEYS: [&str; 17] = [
+    "star",
+    "archive",
+    "person",
+    "work",
+    "briefcase",
+    "receipt",
+    "scale",
+    "medical",
+    "dollar",
+    "document",
+    "label",
+    "bug",
+    "build",
+    "folder",
+    "assignment",
+    "schedule",
+    "user",
+];
+
+/// Rejects names that are blank, too long, or contain commas (commas break the comma-separated
+/// label filters in search).
 pub fn validate_label_name(name: &str) -> Result<(), LabelError> {
     if name.trim().is_empty() {
         return Err(LabelError::invalid_name(
             name.to_string(),
             "Name cannot be empty".to_string(),
+        ));
+    }
+    if name.chars().count() > MAX_LABEL_NAME_CHARS {
+        return Err(LabelError::invalid_name(
+            name.chars().take(32).collect::<String>(),
+            format!("Name cannot be longer than {MAX_LABEL_NAME_CHARS} characters"),
         ));
     }
     // URL-encoded values (%2c) are decoded by serde before reaching here
@@ -106,35 +142,74 @@ pub fn validate_label_name(name: &str) -> Result<(), LabelError> {
 
 /// Colours are `#rrggbb`.
 pub fn validate_label_color(color: &str) -> Result<(), LabelError> {
-    if !color.starts_with('#') || color.len() != 7 {
+    let digits = color.strip_prefix('#').unwrap_or("");
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(LabelError::invalid_color(color));
     }
     Ok(())
 }
 
+/// Icons are one of [`LABEL_ICON_KEYS`].
+pub fn validate_label_icon(icon: &str) -> Result<(), LabelError> {
+    if !LABEL_ICON_KEYS.contains(&icon) {
+        return Err(LabelError::invalid_icon(
+            icon.chars().take(32).collect::<String>(),
+            LABEL_ICON_KEYS.join(", "),
+        ));
+    }
+    Ok(())
+}
+
+/// Descriptions are free text up to [`MAX_LABEL_DESCRIPTION_CHARS`] characters.
+pub fn validate_label_description(description: &str) -> Result<(), LabelError> {
+    let length = description.chars().count();
+    if length > MAX_LABEL_DESCRIPTION_CHARS {
+        return Err(LabelError::description_too_long(
+            length,
+            MAX_LABEL_DESCRIPTION_CHARS,
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the fields a request carries. Fields it leaves out are not checked, so a label whose
+/// stored value predates a rule can still be edited.
+fn validate_fields(
+    name: Option<&str>,
+    description: Option<&str>,
+    color: Option<&str>,
+    background_color: Option<&str>,
+    icon: Option<&str>,
+) -> Result<(), LabelError> {
+    name.map(validate_label_name).transpose()?;
+    description.map(validate_label_description).transpose()?;
+    color.map(validate_label_color).transpose()?;
+    background_color.map(validate_label_color).transpose()?;
+    icon.map(validate_label_icon).transpose()?;
+    Ok(())
+}
+
 impl CreateLabel {
     pub fn validate(&self) -> Result<(), LabelError> {
-        validate_label_name(&self.name)?;
-        validate_label_color(&self.color)?;
-        if let Some(bg_color) = &self.background_color {
-            validate_label_color(bg_color)?;
-        }
-        Ok(())
+        validate_fields(
+            Some(&self.name),
+            self.description.as_deref(),
+            Some(&self.color),
+            self.background_color.as_deref(),
+            self.icon.as_deref(),
+        )
     }
 }
 
 impl UpdateLabel {
     pub fn validate(&self) -> Result<(), LabelError> {
-        if let Some(name) = &self.name {
-            validate_label_name(name)?;
-        }
-        if let Some(color) = &self.color {
-            validate_label_color(color)?;
-        }
-        if let Some(bg_color) = &self.background_color {
-            validate_label_color(bg_color)?;
-        }
-        Ok(())
+        validate_fields(
+            self.name.as_deref(),
+            self.description.as_deref(),
+            self.color.as_deref(),
+            self.background_color.as_deref(),
+            self.icon.as_deref(),
+        )
     }
 }
 
@@ -171,5 +246,80 @@ mod tests {
             icon: None,
         };
         assert!(update.validate().is_err());
+    }
+
+    fn update_with(icon: Option<&str>, description: Option<&str>) -> UpdateLabel {
+        UpdateLabel {
+            name: None,
+            description: description.map(str::to_string),
+            color: None,
+            background_color: None,
+            icon: icon.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn colors_must_be_real_hex() {
+        for bad in ["#zzzzzz", "#;}</x>", "#12345", "#1234567", "#12345é", ""] {
+            assert!(create("n", bad).validate().is_err(), "{bad}");
+        }
+        assert!(create("n", "#A1b2C3").validate().is_ok());
+        assert!(create("n", "#abc").validate().is_err());
+    }
+
+    #[test]
+    fn icons_must_be_known_keys() {
+        for bad in ["constructor", "__proto__", "toString", "", &"x".repeat(101)] {
+            assert!(validate_label_icon(bad).is_err(), "{bad}");
+        }
+        assert!(validate_label_icon("user").is_ok());
+        assert!(validate_label_icon("star").is_ok());
+        let mut label = create("n", "#0969da");
+        label.icon = Some("constructor".to_string());
+        assert!(label.validate().is_err());
+        assert!(update_with(Some("__proto__"), None).validate().is_err());
+        assert!(update_with(None, None).validate().is_ok());
+    }
+
+    #[test]
+    fn name_and_description_lengths_are_capped_in_characters() {
+        assert!(create(&"é".repeat(255), "#0969da").validate().is_ok());
+        assert!(create(&"é".repeat(256), "#0969da").validate().is_err());
+        let mut label = create("n", "#0969da");
+        label.description = Some("é".repeat(1000));
+        assert!(label.validate().is_ok());
+        label.description = Some("é".repeat(1001));
+        assert!(label.validate().is_err());
+        assert!(update_with(None, Some(&"d".repeat(1001)))
+            .validate()
+            .is_err());
+    }
+
+    #[test]
+    fn icon_keys_match_the_frontend_icon_list() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/frontend/src/features/labels/labelData.ts"
+        );
+        let source = std::fs::read_to_string(path).expect("labelData.ts is readable");
+        let start = source
+            .find("export const LABEL_ICONS")
+            .expect("LABEL_ICONS");
+        let list = &source[start..];
+        let list = &list[..list.find("\n];").expect("end of LABEL_ICONS")];
+
+        let mut frontend: Vec<&str> = list
+            .split("key: '")
+            .skip(1)
+            .filter_map(|rest| rest.split('\'').next())
+            .collect();
+        frontend.sort_unstable();
+        let mut server: Vec<&str> = LABEL_ICON_KEYS
+            .iter()
+            .copied()
+            .filter(|k| *k != "user")
+            .collect();
+        server.sort_unstable();
+        assert_eq!(server, frontend, "LABEL_ICON_KEYS and LABEL_ICONS disagree");
     }
 }

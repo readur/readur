@@ -13,8 +13,8 @@ use uuid::Uuid;
 use crate::{
     auth::AuthUser,
     models::{
-        SourceScanFailureResponse, SourceScanFailureStats, ErrorSourceType,
-        ListFailuresQuery, RetryFailureRequest, ExcludeResourceRequest,
+        ErrorSourceType, ExcludeResourceRequest, ListFailuresQuery, RetryFailureRequest,
+        SourceScanFailureResponse, SourceScanFailureStats,
     },
     services::source_error_tracker::SourceErrorTracker,
     AppState,
@@ -61,7 +61,10 @@ async fn list_source_failures(
     auth_user: AuthUser,
     Query(query): Query<ListFailuresQuery>,
 ) -> Result<Json<Vec<SourceScanFailureResponse>>, StatusCode> {
-    info!("Listing source scan failures for user: {}", auth_user.user.username);
+    info!(
+        "Listing source scan failures for user: {}",
+        auth_user.user.username
+    );
 
     // Create a basic error tracker (without classifiers for read-only operations)
     let error_tracker = SourceErrorTracker::new(state.db.clone());
@@ -99,10 +102,14 @@ async fn get_failure_stats(
     auth_user: AuthUser,
     Query(params): Query<serde_json::Value>,
 ) -> Result<Json<SourceScanFailureStats>, StatusCode> {
-    info!("Getting source scan failure stats for user: {}", auth_user.user.username);
+    info!(
+        "Getting source scan failure stats for user: {}",
+        auth_user.user.username
+    );
 
     // Parse source_type from query parameters
-    let source_type = params.get("source_type")
+    let source_type = params
+        .get("source_type")
         .and_then(|v| v.as_str())
         .and_then(|s| match s.to_lowercase().as_str() {
             "webdav" => Some(ErrorSourceType::WebDAV),
@@ -113,7 +120,10 @@ async fn get_failure_stats(
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.get_stats(auth_user.user.id, source_type).await {
+    match error_tracker
+        .get_stats(auth_user.user.id, source_type)
+        .await
+    {
         Ok(stats) => {
             info!("Retrieved source scan failure stats");
             Ok(Json(stats))
@@ -147,9 +157,13 @@ async fn get_retry_candidates(
     auth_user: AuthUser,
     Query(params): Query<serde_json::Value>,
 ) -> Result<Json<Vec<SourceScanFailureResponse>>, StatusCode> {
-    info!("Getting retry candidates for user: {}", auth_user.user.username);
+    info!(
+        "Getting retry candidates for user: {}",
+        auth_user.user.username
+    );
 
-    let source_type = params.get("source_type")
+    let source_type = params
+        .get("source_type")
         .and_then(|v| v.as_str())
         .and_then(|s| match s.to_lowercase().as_str() {
             "webdav" => Some(ErrorSourceType::WebDAV),
@@ -158,22 +172,29 @@ async fn get_retry_candidates(
             _ => None,
         });
 
-    let limit = params.get("limit")
+    let limit = params
+        .get("limit")
         .and_then(|v| v.as_i64())
         .map(|l| l as i32);
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.get_retry_candidates(auth_user.user.id, source_type, limit).await {
+    match error_tracker
+        .get_retry_candidates(auth_user.user.id, source_type, limit)
+        .await
+    {
         Ok(candidates) => {
             // Convert to response format
             let mut responses = Vec::new();
             for failure in candidates {
-                if let Ok(Some(response)) = error_tracker.get_failure_details(auth_user.user.id, failure.id).await {
+                if let Ok(Some(response)) = error_tracker
+                    .get_failure_details(auth_user.user.id, failure.id)
+                    .await
+                {
                     responses.push(response);
                 }
             }
-            
+
             info!("Found {} retry candidates", responses.len());
             Ok(Json(responses))
         }
@@ -206,11 +227,17 @@ async fn get_source_failure(
     auth_user: AuthUser,
     Path(failure_id): Path<Uuid>,
 ) -> Result<Json<SourceScanFailureResponse>, StatusCode> {
-    info!("Getting source scan failure {} for user: {}", failure_id, auth_user.user.username);
+    info!(
+        "Getting source scan failure {} for user: {}",
+        failure_id, auth_user.user.username
+    );
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.get_failure_details(auth_user.user.id, failure_id).await {
+    match error_tracker
+        .get_failure_details(auth_user.user.id, failure_id)
+        .await
+    {
         Ok(Some(failure)) => {
             info!("Found source scan failure: {}", failure.resource_path);
             Ok(Json(failure))
@@ -250,11 +277,20 @@ async fn retry_source_failure(
     Path(failure_id): Path<Uuid>,
     Json(request): Json<RetryFailureRequest>,
 ) -> Result<Json<Value>, StatusCode> {
-    info!("Retrying source scan failure {} for user: {}", failure_id, auth_user.user.username);
+    info!(
+        "Retrying source scan failure {} for user: {}",
+        failure_id, auth_user.user.username
+    );
+    if !request.is_valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.retry_failure(auth_user.user.id, failure_id, request).await {
+    match error_tracker
+        .retry_failure(auth_user.user.id, failure_id, request)
+        .await
+    {
         Ok(true) => {
             info!("Successfully scheduled retry for failure {}", failure_id);
             Ok(Json(serde_json::json!({
@@ -263,7 +299,10 @@ async fn retry_source_failure(
             })))
         }
         Ok(false) => {
-            warn!("Failed to schedule retry - failure {} not found", failure_id);
+            warn!(
+                "Failed to schedule retry - failure {} not found",
+                failure_id
+            );
             Err(StatusCode::NOT_FOUND)
         }
         Err(e) => {
@@ -297,11 +336,20 @@ async fn exclude_source_failure(
     Path(failure_id): Path<Uuid>,
     Json(request): Json<ExcludeResourceRequest>,
 ) -> Result<Json<Value>, StatusCode> {
-    info!("Excluding source scan failure {} for user: {}", failure_id, auth_user.user.username);
+    info!(
+        "Excluding source scan failure {} for user: {}",
+        failure_id, auth_user.user.username
+    );
+    if !request.is_valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.exclude_resource(auth_user.user.id, failure_id, request).await {
+    match error_tracker
+        .exclude_resource(auth_user.user.id, failure_id, request)
+        .await
+    {
         Ok(true) => {
             info!("Successfully excluded resource for failure {}", failure_id);
             Ok(Json(serde_json::json!({
@@ -310,7 +358,10 @@ async fn exclude_source_failure(
             })))
         }
         Ok(false) => {
-            warn!("Failed to exclude resource - failure {} not found", failure_id);
+            warn!(
+                "Failed to exclude resource - failure {} not found",
+                failure_id
+            );
             Err(StatusCode::NOT_FOUND)
         }
         Err(e) => {
@@ -342,21 +393,31 @@ async fn resolve_source_failure(
     auth_user: AuthUser,
     Path(failure_id): Path<Uuid>,
 ) -> Result<Json<Value>, StatusCode> {
-    info!("Resolving source scan failure {} for user: {}", failure_id, auth_user.user.username);
+    info!(
+        "Resolving source scan failure {} for user: {}",
+        failure_id, auth_user.user.username
+    );
 
     // Get the failure details first
     let error_tracker = SourceErrorTracker::new(state.db.clone());
-    
-    match error_tracker.get_failure_details(auth_user.user.id, failure_id).await {
+
+    match error_tracker
+        .get_failure_details(auth_user.user.id, failure_id)
+        .await
+    {
         Ok(Some(failure)) => {
             // Resolve the failure by updating it directly
-            match state.db.resolve_source_scan_failure(
-                auth_user.user.id,
-                failure.source_type,
-                None, // source_id not available in response
-                &failure.resource_path,
-                "manual_resolution",
-            ).await {
+            match state
+                .db
+                .resolve_source_scan_failure(
+                    auth_user.user.id,
+                    failure.source_type,
+                    None, // source_id not available in response
+                    &failure.resource_path,
+                    "manual_resolution",
+                )
+                .await
+            {
                 Ok(true) => {
                     info!("Successfully resolved failure {}", failure_id);
                     Ok(Json(serde_json::json!({
@@ -375,7 +436,10 @@ async fn resolve_source_failure(
             }
         }
         Ok(None) => {
-            warn!("Source scan failure {} not found for resolution", failure_id);
+            warn!(
+                "Source scan failure {} not found for resolution",
+                failure_id
+            );
             Err(StatusCode::NOT_FOUND)
         }
         Err(e) => {
@@ -415,7 +479,10 @@ async fn list_source_type_failures(
     Path(source_type_str): Path<String>,
     Query(mut query): Query<ListFailuresQuery>,
 ) -> Result<Json<Vec<SourceScanFailureResponse>>, StatusCode> {
-    info!("Listing {} scan failures for user: {}", source_type_str, auth_user.user.username);
+    info!(
+        "Listing {} scan failures for user: {}",
+        source_type_str, auth_user.user.username
+    );
 
     // Parse source type
     let source_type = match source_type_str.to_lowercase().as_str() {
@@ -464,7 +531,10 @@ async fn get_source_type_stats(
     auth_user: AuthUser,
     Path(source_type_str): Path<String>,
 ) -> Result<Json<SourceScanFailureStats>, StatusCode> {
-    info!("Getting {} scan failure stats for user: {}", source_type_str, auth_user.user.username);
+    info!(
+        "Getting {} scan failure stats for user: {}",
+        source_type_str, auth_user.user.username
+    );
 
     // Parse source type
     let source_type = match source_type_str.to_lowercase().as_str() {
@@ -476,13 +546,19 @@ async fn get_source_type_stats(
 
     let error_tracker = SourceErrorTracker::new(state.db.clone());
 
-    match error_tracker.get_stats(auth_user.user.id, Some(source_type)).await {
+    match error_tracker
+        .get_stats(auth_user.user.id, Some(source_type))
+        .await
+    {
         Ok(stats) => {
             info!("Retrieved {} scan failure stats", source_type_str);
             Ok(Json(stats))
         }
         Err(e) => {
-            error!("Failed to get {} scan failure stats: {}", source_type_str, e);
+            error!(
+                "Failed to get {} scan failure stats: {}",
+                source_type_str, e
+            );
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }

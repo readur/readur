@@ -2,7 +2,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
     response::Json,
-    routing::{get, post, put, delete},
+    routing::{delete, get, post, put},
     Router,
 };
 use serde::Deserialize;
@@ -17,6 +17,7 @@ use crate::{
         CommentThread, CommentWithAuthor, CreateCommentRequest, UpdateCommentRequest,
     },
     models::UserRole,
+    utils::bounds::clamp_page,
     AppState,
 };
 
@@ -27,10 +28,22 @@ pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/documents/{document_id}/comments", get(list_comments))
         .route("/documents/{document_id}/comments", post(create_comment))
-        .route("/documents/{document_id}/comments/{comment_id}/replies", get(list_replies))
-        .route("/documents/{document_id}/comments/{comment_id}", put(update_comment))
-        .route("/documents/{document_id}/comments/{comment_id}", delete(delete_comment))
-        .route("/documents/{document_id}/comments/count", get(get_comment_count))
+        .route(
+            "/documents/{document_id}/comments/{comment_id}/replies",
+            get(list_replies),
+        )
+        .route(
+            "/documents/{document_id}/comments/{comment_id}",
+            put(update_comment),
+        )
+        .route(
+            "/documents/{document_id}/comments/{comment_id}",
+            delete(delete_comment),
+        )
+        .route(
+            "/documents/{document_id}/comments/count",
+            get(get_comment_count),
+        )
 }
 
 #[derive(Debug, Deserialize)]
@@ -43,6 +56,18 @@ pub struct PaginationQuery {
 
 fn default_limit() -> i64 {
     50
+}
+
+impl PaginationQuery {
+    /// The page to read: the limit clamped to `1..=MAX_PAGINATION_LIMIT`, a negative offset as 0.
+    fn page(&self) -> (i64, i64) {
+        clamp_page(
+            Some(self.limit),
+            Some(self.offset),
+            default_limit(),
+            MAX_PAGINATION_LIMIT,
+        )
+    }
 }
 
 /// Verify the authenticated user can access the document
@@ -58,7 +83,9 @@ async fn verify_document_access(
         .await
         .map_err(|e| {
             error!("Failed to verify document access: {}", e);
-            CommentError::InternalError { message: "Failed to verify document access".into() }
+            CommentError::InternalError {
+                message: "Failed to verify document access".into(),
+            }
         })?
         .ok_or(CommentError::DocumentNotFound)?;
     Ok(())
@@ -72,24 +99,22 @@ pub async fn list_comments(
 ) -> Result<Json<Vec<CommentThread>>, CommentError> {
     verify_document_access(&state, document_id, auth_user.user.id, auth_user.user.role).await?;
 
-    let limit = pagination.limit.min(MAX_PAGINATION_LIMIT).max(1);
+    let (limit, offset) = pagination.page();
     let comments = state
         .db
-        .get_comments_by_document(document_id, limit, pagination.offset)
+        .get_comments_by_document(document_id, limit, offset)
         .await
         .map_err(|e| {
             error!("Failed to fetch comments: {}", e);
-            CommentError::InternalError { message: "Failed to fetch comments".into() }
+            CommentError::InternalError {
+                message: "Failed to fetch comments".into(),
+            }
         })?;
 
     // Build threads with reply counts and first few replies
     let mut threads = Vec::with_capacity(comments.len());
     for comment in comments {
-        let reply_count = state
-            .db
-            .get_reply_count(comment.id)
-            .await
-            .unwrap_or(0);
+        let reply_count = state.db.get_reply_count(comment.id).await.unwrap_or(0);
 
         let replies = if reply_count > 0 {
             state
@@ -126,7 +151,9 @@ pub async fn list_replies(
         .await
         .map_err(|e| {
             error!("Failed to fetch parent comment: {}", e);
-            CommentError::InternalError { message: "Failed to fetch comment".into() }
+            CommentError::InternalError {
+                message: "Failed to fetch comment".into(),
+            }
         })?
         .ok_or(CommentError::NotFound)?;
 
@@ -134,14 +161,16 @@ pub async fn list_replies(
         return Err(CommentError::NotFound);
     }
 
-    let limit = pagination.limit.min(MAX_PAGINATION_LIMIT).max(1);
+    let (limit, offset) = pagination.page();
     let replies = state
         .db
-        .get_replies(comment_id, limit, pagination.offset)
+        .get_replies(comment_id, limit, offset)
         .await
         .map_err(|e| {
             error!("Failed to fetch replies: {}", e);
-            CommentError::InternalError { message: "Failed to fetch replies".into() }
+            CommentError::InternalError {
+                message: "Failed to fetch replies".into(),
+            }
         })?;
 
     Ok(Json(replies))
@@ -154,9 +183,19 @@ pub async fn create_comment(
     Json(payload): Json<CreateCommentRequest>,
 ) -> Result<(StatusCode, Json<CommentWithAuthor>), CommentError> {
     // Rate limit comment creation per user
-    if let Err(retry_after) = state.rate_limiters.comment_creation.check(&auth_user.user.id).await {
-        warn!("Rate limited comment creation for user {}", auth_user.user.id);
-        return Err(CommentError::RateLimited { retry_after_secs: retry_after });
+    if let Err(retry_after) = state
+        .rate_limiters
+        .comment_creation
+        .check(&auth_user.user.id)
+        .await
+    {
+        warn!(
+            "Rate limited comment creation for user {}",
+            auth_user.user.id
+        );
+        return Err(CommentError::RateLimited {
+            retry_after_secs: retry_after,
+        });
     }
 
     verify_document_access(&state, document_id, auth_user.user.id, auth_user.user.role).await?;
@@ -180,7 +219,9 @@ pub async fn create_comment(
             .await
             .map_err(|e| {
                 error!("Failed to fetch parent comment: {}", e);
-                CommentError::InternalError { message: "Failed to verify parent comment".into() }
+                CommentError::InternalError {
+                    message: "Failed to verify parent comment".into(),
+                }
             })?
             .ok_or(CommentError::ParentNotFound)?;
 
@@ -199,7 +240,9 @@ pub async fn create_comment(
         .await
         .map_err(|e| {
             error!("Failed to create comment: {}", e);
-            CommentError::InternalError { message: "Failed to create comment".into() }
+            CommentError::InternalError {
+                message: "Failed to create comment".into(),
+            }
         })?;
 
     // Return with author info
@@ -216,7 +259,10 @@ pub async fn create_comment(
         user_role: format!("{:?}", auth_user.user.role).to_lowercase(),
     };
 
-    debug!("Comment created on document {} by user {}", document_id, auth_user.user.id);
+    debug!(
+        "Comment created on document {} by user {}",
+        document_id, auth_user.user.id
+    );
     Ok((StatusCode::CREATED, Json(comment_with_author)))
 }
 
@@ -234,7 +280,9 @@ pub async fn update_comment(
         .await
         .map_err(|e| {
             error!("Failed to fetch comment: {}", e);
-            CommentError::InternalError { message: "Failed to fetch comment".into() }
+            CommentError::InternalError {
+                message: "Failed to fetch comment".into(),
+            }
         })?
         .ok_or(CommentError::NotFound)?;
 
@@ -267,7 +315,9 @@ pub async fn update_comment(
         .await
         .map_err(|e| {
             error!("Failed to update comment: {}", e);
-            CommentError::InternalError { message: "Failed to update comment".into() }
+            CommentError::InternalError {
+                message: "Failed to update comment".into(),
+            }
         })?;
 
     let comment_with_author = CommentWithAuthor {
@@ -299,7 +349,9 @@ pub async fn delete_comment(
         .await
         .map_err(|e| {
             error!("Failed to fetch comment: {}", e);
-            CommentError::InternalError { message: "Failed to fetch comment".into() }
+            CommentError::InternalError {
+                message: "Failed to fetch comment".into(),
+            }
         })?
         .ok_or(CommentError::NotFound)?;
 
@@ -315,16 +367,17 @@ pub async fn delete_comment(
         });
     }
 
-    state
-        .db
-        .delete_comment(comment_id)
-        .await
-        .map_err(|e| {
-            error!("Failed to delete comment: {}", e);
-            CommentError::InternalError { message: "Failed to delete comment".into() }
-        })?;
+    state.db.delete_comment(comment_id).await.map_err(|e| {
+        error!("Failed to delete comment: {}", e);
+        CommentError::InternalError {
+            message: "Failed to delete comment".into(),
+        }
+    })?;
 
-    debug!("Comment {} deleted by user {}", comment_id, auth_user.user.id);
+    debug!(
+        "Comment {} deleted by user {}",
+        comment_id, auth_user.user.id
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -335,14 +388,12 @@ pub async fn get_comment_count(
 ) -> Result<Json<serde_json::Value>, CommentError> {
     verify_document_access(&state, document_id, auth_user.user.id, auth_user.user.role).await?;
 
-    let count = state
-        .db
-        .get_comment_count(document_id)
-        .await
-        .map_err(|e| {
-            error!("Failed to get comment count: {}", e);
-            CommentError::InternalError { message: "Failed to get comment count".into() }
-        })?;
+    let count = state.db.get_comment_count(document_id).await.map_err(|e| {
+        error!("Failed to get comment count: {}", e);
+        CommentError::InternalError {
+            message: "Failed to get comment count".into(),
+        }
+    })?;
 
     Ok(Json(serde_json::json!({ "count": count })))
 }

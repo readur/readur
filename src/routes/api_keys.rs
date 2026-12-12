@@ -41,6 +41,29 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/{id}", delete(revoke_api_key))
 }
 
+/// Invisible Unicode format characters (general category Cf): zero-width
+/// characters, bidi embeddings, overrides and isolates, the BOM, and the like.
+/// They make a key name display differently from what is stored.
+fn is_invisible_format_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
+}
+
 /// Generate a fresh plaintext key of the form `readur_pat_<43 chars of base64url>`.
 /// 32 bytes of OS randomness = 256 bits of entropy.
 fn generate_plaintext_key() -> String {
@@ -69,12 +92,24 @@ pub async fn create_api_key(
     // Rate-limit creation per user before doing any work.
     if let Err(retry_after) = state.rate_limiters.api_key_creation.check(&user_id).await {
         warn!(user_id = %user_id, "Rate limited API key creation");
-        return Err(ApiKeyError::RateLimited { retry_after_secs: retry_after });
+        return Err(ApiKeyError::RateLimited {
+            retry_after_secs: retry_after,
+        });
     }
 
     let name = payload.name.trim();
     if name.is_empty() {
-        return Err(ApiKeyError::InvalidRequest { reason: "Name is required".into() });
+        return Err(ApiKeyError::InvalidRequest {
+            reason: "Name is required".into(),
+        });
+    }
+    if name
+        .chars()
+        .any(|c| c.is_control() || is_invisible_format_char(c))
+    {
+        return Err(ApiKeyError::InvalidRequest {
+            reason: "Name must not contain control characters".into(),
+        });
     }
     if name.chars().count() > MAX_NAME_LEN {
         return Err(ApiKeyError::InvalidRequest {
@@ -104,10 +139,14 @@ pub async fn create_api_key(
         .await
         .map_err(|e| {
             error!("Failed to count active API keys: {}", e);
-            ApiKeyError::InternalError { message: "Failed to create API key".into() }
+            ApiKeyError::InternalError {
+                message: "Failed to create API key".into(),
+            }
         })?;
     if active_count >= MAX_ACTIVE_KEYS_PER_USER {
-        return Err(ApiKeyError::MaxKeysReached { limit: MAX_ACTIVE_KEYS_PER_USER });
+        return Err(ApiKeyError::MaxKeysReached {
+            limit: MAX_ACTIVE_KEYS_PER_USER,
+        });
     }
 
     let plaintext = generate_plaintext_key();
@@ -122,7 +161,9 @@ pub async fn create_api_key(
             // Never log the plaintext. Hash is also sensitive enough that we
             // avoid logging it on the success path.
             error!("Failed to persist API key: {}", e);
-            ApiKeyError::InternalError { message: "Failed to create API key".into() }
+            ApiKeyError::InternalError {
+                message: "Failed to create API key".into(),
+            }
         })?;
 
     debug!(api_key_id = %api_key.id, user_id = %user_id, "Created API key");
@@ -152,7 +193,9 @@ pub async fn list_api_keys(
     }
     .map_err(|e| {
         error!("Failed to list API keys: {}", e);
-        ApiKeyError::InternalError { message: "Failed to list API keys".into() }
+        ApiKeyError::InternalError {
+            message: "Failed to list API keys".into(),
+        }
     })?;
 
     Ok(Json(keys.into_iter().map(ApiKeyResponse::from).collect()))
@@ -172,7 +215,9 @@ pub async fn revoke_api_key(
     }
     .map_err(|e| {
         error!("Failed to revoke API key: {}", e);
-        ApiKeyError::InternalError { message: "Failed to revoke API key".into() }
+        ApiKeyError::InternalError {
+            message: "Failed to revoke API key".into(),
+        }
     })?;
 
     if revoked {
@@ -180,5 +225,20 @@ pub async fn revoke_api_key(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiKeyError::NotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_invisible_format_char;
+
+    #[test]
+    fn invisible_format_chars_are_detected() {
+        for c in ['\u{202E}', '\u{200B}', '\u{2066}', '\u{FEFF}'] {
+            assert!(is_invisible_format_char(c), "{c:?}");
+        }
+        for c in ['a', ' ', '-', '\u{e9}', '\u{4e2d}'] {
+            assert!(!is_invisible_format_char(c), "{c:?}");
+        }
     }
 }

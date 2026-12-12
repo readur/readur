@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '../../../ui';
-import { previewSandbox } from '../../../services/contentSafety';
+import { isSafeInlineMime, previewSandbox } from '../../../services/contentSafety';
 import { statusOf } from '../shared/errors';
 import { Notice } from '../shared/parts';
 import styles from './Attention.module.css';
@@ -15,7 +15,12 @@ export interface FailedDocumentPreviewProps {
 }
 
 /** The stored file of a failed document: images and PDFs inline, text in a frame, others named. */
-export function FailedDocumentPreview({ id, filename, mimeType, load }: FailedDocumentPreviewProps) {
+export function FailedDocumentPreview({
+  id,
+  filename,
+  mimeType,
+  load,
+}: FailedDocumentPreviewProps) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<'missing' | 'failed' | null>(null);
@@ -45,7 +50,8 @@ export function FailedDocumentPreview({ id, filename, mimeType, load }: FailedDo
     };
   }, [id, mimeType, load]);
 
-  if (loading) return <Skeleton height={200} label={t('intake.preview.loading', 'Loading preview')} />;
+  if (loading)
+    return <Skeleton height={200} label={t('intake.preview.loading', 'Loading preview')} />;
   if (error) {
     return (
       <Notice
@@ -56,17 +62,33 @@ export function FailedDocumentPreview({ id, filename, mimeType, load }: FailedDo
             : t('intake.preview.failed', 'The file could not be loaded for preview.')
         }
       >
-        {t('intake.preview.moved', 'The original file may have been deleted or moved from storage.')}
+        {t(
+          'intake.preview.moved',
+          'The original file may have been deleted or moved from storage.',
+        )}
       </Notice>
     );
   }
   if (!url) return null;
-  if (mimeType?.startsWith('image/')) return <img className={styles.previewImage} src={url} alt={filename} />;
+  // Only allowlisted image types: an SVG blob on our origin could run script.
+  if (mimeType?.startsWith('image/') && isSafeInlineMime(mimeType))
+    return <img className={styles.previewImage} src={url} alt={filename} />;
   if (mimeType === 'application/pdf' || mimeType?.startsWith('text/')) {
-    return <iframe className={styles.previewFrame} src={url} title={filename} sandbox={previewSandbox(mimeType)} />;
+    return (
+      <iframe
+        className={styles.previewFrame}
+        src={url}
+        title={filename}
+        sandbox={previewSandbox(mimeType)}
+      />
+    );
   }
   return (
-    <Notice title={t('intake.preview.unsupported', 'No preview for this file type ({{type}})', { type: mimeType || t('intake.preview.unknownType', 'unknown') })}>
+    <Notice
+      title={t('intake.preview.unsupported', 'No preview for this file type ({{type}})', {
+        type: mimeType || t('intake.preview.unknownType', 'unknown'),
+      })}
+    >
       {t('intake.preview.download', 'Download the file to open it on your computer.')}
     </Notice>
   );

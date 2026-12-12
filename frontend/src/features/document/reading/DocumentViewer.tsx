@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { documentService } from '../../../services/api';
-import { previewSandbox } from '../../../services/contentSafety';
+import { isSafeInlineMime, previewSandbox } from '../../../services/contentSafety';
 import { Skeleton } from '../../../ui';
 import { typeCodeOf } from '../../../lib/fileType';
 import { fileKind } from '../format';
@@ -26,10 +26,19 @@ export interface DocumentViewerProps {
  */
 export const PDF_VIEW_PARAMS = '#navpanes=0&pagemode=none&view=FitH';
 
-type ViewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; url: string; text?: string };
+type ViewState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; url: string; text?: string };
 
 /** Inline preview of the original file: PDF in a frame, images, and plain text. */
-export function DocumentViewer({ documentId, filename, mimeType, load, openImageInNewTab = false }: DocumentViewerProps) {
+export function DocumentViewer({
+  documentId,
+  filename,
+  mimeType,
+  load,
+  openImageInNewTab = false,
+}: DocumentViewerProps) {
   const { t } = useTranslation();
   const [view, setView] = useState<ViewState>({ status: 'loading' });
   const kind = fileKind(mimeType);
@@ -76,14 +85,18 @@ export function DocumentViewer({ documentId, filename, mimeType, load, openImage
     const image = <img className={styles.image} src={view.url} alt={filename} />;
     return (
       <div className={`${styles.frame} ${styles.imageFrame}`}>
-        {openImageInNewTab ? (
+        {openImageInNewTab && isSafeInlineMime(mimeType) ? (
           // The file is already here as a blob; a new tab can show it without signing in again.
+          // Only allowlisted types: a same-origin blob opened top-level must not be active content.
           <a
             className={styles.imageLink}
             href={view.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={t('document.viewer.openImage', { name: filename, defaultValue: 'Open {{name}} in a new tab' })}
+            aria-label={t('document.viewer.openImage', {
+              name: filename,
+              defaultValue: 'Open {{name}} in a new tab',
+            })}
           >
             {image}
           </a>
@@ -96,7 +109,12 @@ export function DocumentViewer({ documentId, filename, mimeType, load, openImage
   if (kind === 'pdf') {
     return (
       <div className={styles.frame}>
-        <iframe className={styles.pdf} src={`${view.url}${PDF_VIEW_PARAMS}`} title={filename} sandbox={previewSandbox(mimeType)} />
+        <iframe
+          className={styles.pdf}
+          src={`${view.url}${PDF_VIEW_PARAMS}`}
+          title={filename}
+          sandbox={previewSandbox(mimeType)}
+        />
       </div>
     );
   }
@@ -111,11 +129,14 @@ export function DocumentViewer({ documentId, filename, mimeType, load, openImage
   }
   return (
     <div className={styles.message}>
-      <p className={styles.messageTitle}>{t('document.viewer.unsupported', 'No preview for this file type')}</p>
+      <p className={styles.messageTitle}>
+        {t('document.viewer.unsupported', 'No preview for this file type')}
+      </p>
       <p>
         {t('document.viewer.unsupportedHint', {
           type: typeCodeOf(mimeType, filename),
-          defaultValue: '{{type}} files can’t be shown in the browser. Download the file to open it.',
+          defaultValue:
+            '{{type}} files can’t be shown in the browser. Download the file to open it.',
         })}
       </p>
     </div>

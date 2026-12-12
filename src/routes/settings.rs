@@ -96,6 +96,9 @@ async fn update_settings(
             ));
         }
     }
+    if !languages_installed(&update_data).await {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     if let Some(Some(url)) = &update_data.webdav_server_url {
         if !url.trim().is_empty() {
             let normalized = crate::services::webdav::WebDAVConfig::normalize_server_url(url);
@@ -112,6 +115,55 @@ async fn update_settings(
         .map_err(|_| StatusCode::BAD_REQUEST)?;
 
     Ok(Json(SettingsResponse::from(settings)).into_response())
+}
+
+/// Whether Tesseract has language data for every OCR language the update
+/// sends. Only fields present are checked, so a stored language that is no
+/// longer installed does not block saving unrelated settings. Preferred
+/// languages must also be 1-4 entries, as OCR uses at most four.
+async fn languages_installed(update: &UpdateSettings) -> bool {
+    if update
+        .preferred_languages
+        .as_ref()
+        .is_some_and(|langs| !(1..=4).contains(&langs.len()))
+    {
+        return false;
+    }
+    let requested: Vec<String> = update
+        .preferred_languages
+        .iter()
+        .flatten()
+        .chain(update.primary_language.iter())
+        .chain(update.ocr_language.iter())
+        .cloned()
+        .collect();
+    if requested.is_empty() {
+        return true;
+    }
+    match installed_ocr_languages().await {
+        Some(installed) => requested.iter().all(|lang| installed.contains(lang)),
+        None => false,
+    }
+}
+
+/// The languages Tesseract has data for, listed once off the async runtime;
+/// `None` (logged) when they cannot be listed.
+async fn installed_ocr_languages() -> Option<Vec<String>> {
+    let listed = tokio::task::spawn_blocking(|| {
+        crate::ocr::health::OcrHealthChecker::new().get_available_languages()
+    })
+    .await;
+    match listed {
+        Ok(Ok(languages)) => Some(languages),
+        Ok(Err(e)) => {
+            tracing::error!("Failed to list installed OCR languages: {}", e);
+            None
+        }
+        Err(e) => {
+            tracing::error!("OCR language listing task failed: {}", e);
+            None
+        }
+    }
 }
 
 /// When an update keeps the stored WebDAV password, the server URL and

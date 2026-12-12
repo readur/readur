@@ -787,15 +787,16 @@ async fn test_delete_failed_ocr_documents_endpoint() {
     let preview_response = client.delete_failed_ocr_documents(true)
         .await.expect("Failed to preview failed OCR documents");
     
-    // The server returns {"deleted_count": 0, "message": "..."} for failed OCR endpoint
-    assert!(preview_response["deleted_count"].as_i64().unwrap() >= 0);
+    // A preview reports what it found and deletes nothing
+    assert_eq!(preview_response["preview"], true);
+    assert!(preview_response["total_found"].as_i64().unwrap() >= 0);
     assert!(preview_response["message"].as_str().is_some());
     
     println!("📋 Preview request successful: {} failed documents found", 
-             preview_response["deleted_count"]);
+             preview_response["total_found"]);
     
     // If there are failed documents, test deletion
-    if preview_response["deleted_count"].as_i64().unwrap() > 0 {
+    if preview_response["total_found"].as_i64().unwrap() > 0 {
         // Test actual deletion
         let delete_response = client.delete_failed_ocr_documents(false)
             .await.expect("Failed to delete failed OCR documents");
@@ -835,7 +836,7 @@ async fn test_confidence_vs_failed_document_distinction() {
         .await.expect("Failed to preview failed documents");
     
     let initial_low_count = initial_low_confidence["total_found"].as_i64().unwrap();
-    let initial_failed_count = initial_failed["deleted_count"].as_i64().unwrap();
+    let initial_failed_count = initial_failed["total_found"].as_i64().unwrap();
     
     println!("📊 Initial counts - Low confidence: {}, Failed: {}", 
              initial_low_count, initial_failed_count);
@@ -925,7 +926,7 @@ async fn test_role_based_access_for_delete_endpoints() {
     let user_response = client.delete_failed_ocr_documents(true)
         .await.expect("Failed to preview as user");
     
-    let user_count = user_response["deleted_count"].as_i64().unwrap();
+    let user_count = user_response["total_found"].as_i64().unwrap();
     
     // Test as admin
     client.create_and_login_user("delete_admin_user", "delete_admin_password", UserRole::Admin)
@@ -934,7 +935,7 @@ async fn test_role_based_access_for_delete_endpoints() {
     let admin_response = client.delete_failed_ocr_documents(true)
         .await.expect("Failed to preview as admin");
     
-    let admin_count = admin_response["deleted_count"].as_i64().unwrap();
+    let admin_count = admin_response["total_found"].as_i64().unwrap();
     
     // Admin should see at least as many documents as regular user
     assert!(admin_count >= user_count, 

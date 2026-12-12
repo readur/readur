@@ -46,8 +46,9 @@ pub async fn estimate_crawl(
 
     match source.source_type {
         crate::models::SourceType::WebDAV => {
-            let config: crate::models::WebDAVSourceConfig = serde_json::from_value(source.config)
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let config: crate::models::WebDAVSourceConfig =
+                serde_json::from_value(source.config)
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
             estimate_webdav_crawl_internal(&config).await
         }
@@ -78,9 +79,14 @@ pub async fn estimate_crawl_with_config(
     State(_state): State<Arc<AppState>>,
     Json(config_data): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    // Parse the WebDAV config from the request
-    let config: crate::models::WebDAVSourceConfig = serde_json::from_value(config_data)
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    // The same rules as a stored WebDAV source, which also bound the lists.
+    let config_data = super::config_rules::validate_source_semantics(
+        &crate::models::SourceType::WebDAV,
+        &config_data,
+    )
+    .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let config: crate::models::WebDAVSourceConfig =
+        serde_json::from_value(config_data).map_err(|_| StatusCode::BAD_REQUEST)?;
 
     estimate_webdav_crawl_internal(&config).await
 }
@@ -89,7 +95,8 @@ pub async fn estimate_crawl_with_config(
 async fn estimate_webdav_crawl_internal(
     config: &crate::models::WebDAVSourceConfig,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let server_url = crate::services::webdav::WebDAVConfig::normalize_server_url(&config.server_url);
+    let server_url =
+        crate::services::webdav::WebDAVConfig::normalize_server_url(&config.server_url);
     if let Err(e) = validate_outbound_url(&server_url).await {
         return Ok(Json(empty_estimate(&e.to_string())));
     }
@@ -107,16 +114,19 @@ async fn estimate_webdav_crawl_internal(
 
     // Create WebDAV service and estimate crawl
     match crate::services::webdav::WebDAVService::new(webdav_config) {
-        Ok(webdav_service) => {
-            match webdav_service.estimate_crawl().await {
-                Ok(estimate) => Ok(Json(serde_json::to_value(estimate).unwrap())),
-                Err(e) => {
-                    warn!("WebDAV crawl estimation failed: {}", e);
-                    Ok(Json(empty_estimate(categorize_connection_error(&e.to_string()))))
-                }
+        Ok(webdav_service) => match webdav_service.estimate_crawl().await {
+            Ok(estimate) => Ok(Json(serde_json::to_value(estimate).unwrap())),
+            Err(e) => {
+                warn!("WebDAV crawl estimation failed: {}", e);
+                Ok(Json(empty_estimate(categorize_connection_error(
+                    &e.to_string(),
+                ))))
             }
-        }
-        Err(e) => Ok(Json(empty_estimate(&format!("Invalid WebDAV configuration: {}", e)))),
+        },
+        Err(e) => Ok(Json(empty_estimate(&format!(
+            "Invalid WebDAV configuration: {}",
+            e
+        )))),
     }
 }
 

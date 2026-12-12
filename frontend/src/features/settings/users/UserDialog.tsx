@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, TextField } from '../../../ui';
 import { Notice } from '../shared/Notice';
+import { validateUsername } from '../../auth/usernamePolicy';
 import formStyles from '../form/form.module.css';
 import type { UserForm, UserRow } from './useUsers';
 
@@ -34,10 +35,18 @@ export function UserDialog({ isOpen, user, onClose, onSubmit }: UserDialogProps)
 
   const validate = (): boolean => {
     const next: Partial<Record<keyof UserForm, string>> = {};
-    if (!form.username.trim()) next.username = t('settings.users.usernameRequired', 'Enter a username.');
-    if (!form.email.trim()) next.email = t('settings.users.emailRequired', 'Enter an email address.');
+    const username = form.username.trim();
+    if (!username) next.username = t('settings.users.usernameRequired', 'Enter a username.');
+    // An unchanged name is not re-checked, so accounts named before the rule stay editable.
+    else if (username !== user?.username) {
+      const problem = validateUsername(username, t);
+      if (problem) next.username = problem;
+    }
+    if (!form.email.trim())
+      next.email = t('settings.users.emailRequired', 'Enter an email address.');
     else if (!EMAIL.test(form.email.trim())) next.email = t('settings.messages.invalidEmail');
-    if (creating && !form.password) next.password = t('settings.users.passwordRequired', 'Enter a password.');
+    if (creating && !form.password)
+      next.password = t('settings.users.passwordRequired', 'Enter a password.');
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -51,7 +60,9 @@ export function UserDialog({ isOpen, user, onClose, onSubmit }: UserDialogProps)
       await onSubmit({ ...form, username: form.username.trim(), email: form.email.trim() }, user);
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : t('settings.messages.settingsUpdateFailed'));
+      setSubmitError(
+        err instanceof Error ? err.message : t('settings.messages.settingsUpdateFailed'),
+      );
     } finally {
       setSaving(false);
     }
@@ -63,7 +74,11 @@ export function UserDialog({ isOpen, user, onClose, onSubmit }: UserDialogProps)
     <Dialog
       isOpen={isOpen}
       onOpenChange={(open) => !open && !saving && onClose()}
-      title={creating ? t('settings.userManagement.dialogs.createUser') : t('settings.userManagement.dialogs.editUser')}
+      title={
+        creating
+          ? t('settings.userManagement.dialogs.createUser')
+          : t('settings.userManagement.dialogs.editUser')
+      }
       actions={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={saving}>
@@ -97,7 +112,11 @@ export function UserDialog({ isOpen, user, onClose, onSubmit }: UserDialogProps)
           validationBehavior="aria"
         />
         <TextField
-          label={creating ? t('settings.userManagement.dialogs.password') : t('settings.userManagement.dialogs.newPassword')}
+          label={
+            creating
+              ? t('settings.userManagement.dialogs.password')
+              : t('settings.userManagement.dialogs.newPassword')
+          }
           type="password"
           value={form.password}
           onChange={set('password')}

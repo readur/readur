@@ -34,7 +34,12 @@ function Harness() {
       <button type="button" onClick={() => setOpen(true)}>
         Open share
       </button>
-      <SharedLinksDialog documentId="doc-1" filename="invoice.pdf" isOpen={open} onOpenChange={setOpen} />
+      <SharedLinksDialog
+        documentId="doc-1"
+        filename="invoice.pdf"
+        isOpen={open}
+        onOpenChange={setOpen}
+      />
     </>
   );
 }
@@ -64,7 +69,9 @@ describe('share links dialog', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Create link' }));
     expect(m.sharedLinksService.create).toHaveBeenCalledWith({ document_id: 'doc-1' });
-    expect(await within(dialog).findByRole('textbox', { name: 'Share link' })).toHaveValue(created.url);
+    expect(await within(dialog).findByRole('textbox', { name: 'Share link' })).toHaveValue(
+      created.url,
+    );
     await user.click(within(dialog).getAllByRole('button', { name: 'Copy link' })[0]);
     expect(writeText).toHaveBeenCalledWith(created.url);
     expect(await within(dialog).findByRole('list', { name: 'Existing links' })).toBeInTheDocument();
@@ -88,7 +95,45 @@ describe('share links dialog', () => {
       expires_at: new Date('2030-01-02T03:04').toISOString(),
       max_views: 5,
     });
-    expect(await within(dialog).findByText('People will need the password to open it.')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText('People will need the password to open it.'),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'a spaces-only password',
+      'Password (optional)',
+      '   ',
+      "A password can't be only spaces. Leave it empty for open access.",
+    ],
+    [
+      'a past expiry',
+      'Expires (optional)',
+      '2020-01-02T03:04',
+      'Pick an expiry time in the future.',
+    ],
+    [
+      'a view limit of 0',
+      'View limit (optional)',
+      '0',
+      'The view limit must be a whole number of at least 1.',
+    ],
+    [
+      'a negative view limit',
+      'View limit (optional)',
+      '-1',
+      'The view limit must be a whole number of at least 1.',
+    ],
+  ])('does not send %s', async (_case, label, value, message) => {
+    const user = userEvent.setup();
+    m.sharedLinksService.create.mockClear();
+    const dialog = await renderDialog();
+    await user.type(within(dialog).getByLabelText(label), value);
+    await user.click(within(dialog).getByRole('button', { name: 'Create link' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(label)).toHaveAttribute('aria-invalid', 'true');
+    expect(m.sharedLinksService.create).not.toHaveBeenCalled();
   });
 
   it('shows the server error when creating fails', async () => {
@@ -96,7 +141,9 @@ describe('share links dialog', () => {
     m.sharedLinksService.create.mockRejectedValue(httpError(400, 'Expiry must be in the future'));
     const dialog = await renderDialog();
     await user.click(within(dialog).getByRole('button', { name: 'Create link' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Expiry must be in the future');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Expiry must be in the future',
+    );
   });
 
   it('lists existing links with status, views and expiry', async () => {
@@ -108,7 +155,9 @@ describe('share links dialog', () => {
       ],
     });
     const dialog = await renderDialog();
-    const items = within(await within(dialog).findByRole('list', { name: 'Existing links' })).getAllByRole('listitem');
+    const items = within(
+      await within(dialog).findByRole('list', { name: 'Existing links' }),
+    ).getAllByRole('listitem');
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent('abcdef…wxyz');
     expect(items[0]).toHaveTextContent('Active');
@@ -128,7 +177,9 @@ describe('share links dialog', () => {
     m.sharedLinksService.listByDocument.mockResolvedValue({ data: [link()] });
     m.sharedLinksService.revoke.mockResolvedValue({});
     const dialog = await renderDialog();
-    const item = within(await within(dialog).findByRole('list', { name: 'Existing links' })).getByRole('listitem');
+    const item = within(
+      await within(dialog).findByRole('list', { name: 'Existing links' }),
+    ).getByRole('listitem');
     await user.click(within(item).getByRole('button', { name: 'Revoke link' }));
     const confirm = within(item).getByRole('group', { name: 'Revoke this link?' });
     await user.click(within(confirm).getByRole('button', { name: 'Keep' }));
@@ -146,7 +197,9 @@ describe('share links dialog', () => {
     m.sharedLinksService.listByDocument.mockResolvedValue({ data: [link()] });
     m.sharedLinksService.revoke.mockRejectedValue(httpError(500));
     const dialog = await renderDialog();
-    const item = within(await within(dialog).findByRole('list', { name: 'Existing links' })).getByRole('listitem');
+    const item = within(
+      await within(dialog).findByRole('list', { name: 'Existing links' }),
+    ).getByRole('listitem');
     await user.click(within(item).getByRole('button', { name: 'Revoke link' }));
     await user.click(within(item).getByRole('button', { name: 'Revoke' }));
     expect(await screen.findByText("Couldn't revoke the link")).toBeInTheDocument();
@@ -157,7 +210,9 @@ describe('share links dialog', () => {
     const user = userEvent.setup();
     m.sharedLinksService.listByDocument.mockRejectedValueOnce(new Error('down'));
     const dialog = await renderDialog();
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't load share links.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      "Couldn't load share links.",
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByText('No share links yet.')).toBeInTheDocument();
   });

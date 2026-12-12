@@ -368,6 +368,32 @@ mod tests {
     }
 
     #[test]
+    fn filter_lists_over_50_items_are_a_tool_validation_error() {
+        use crate::services::search::validate_search_request;
+        let many = |n: usize| (0..n).map(|i| format!("v{i}")).collect::<Vec<_>>();
+        let ids = |n: usize| (0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>();
+        let params = [
+            serde_json::json!({ "query": "invoice", "mime_types": many(51) }),
+            serde_json::json!({ "query": "invoice", "tags": many(51) }),
+            serde_json::json!({ "query": "invoice", "label_ids": ids(51) }),
+        ];
+        for p in params {
+            let basic: SearchDocumentsParams = serde_json::from_value(p.clone()).unwrap();
+            let error = validate_search_request(&SearchRequest::from(basic)).unwrap_err();
+            assert!(error.status_code().is_client_error(), "{p}");
+            let enhanced: EnhancedSearchParams = serde_json::from_value(p.clone()).unwrap();
+            assert!(
+                validate_search_request(&SearchRequest::from(enhanced)).is_err(),
+                "{p}"
+            );
+        }
+        let at_cap: SearchDocumentsParams =
+            serde_json::from_value(serde_json::json!({ "query": "invoice", "tags": many(50) }))
+                .unwrap();
+        assert!(validate_search_request(&SearchRequest::from(at_cap)).is_ok());
+    }
+
+    #[test]
     fn snippet_length_schema_states_the_service_limit() {
         let schema = serde_json::to_string(&schemars::schema_for!(EnhancedSearchParams)).unwrap();
         assert!(

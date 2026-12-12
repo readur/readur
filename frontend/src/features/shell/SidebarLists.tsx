@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { LabelResponse, SourceResponse } from '../../services/api';
 import { SourceTile } from '../../ui';
 import { cx } from '../../ui/shared/FieldParts';
+import { swatchStyle } from '../labels/labelData';
 import { topCollections } from './useCollections';
 import styles from './Sidebar.module.css';
 
@@ -38,7 +39,11 @@ interface ItemProps {
 function SidebarItem({ to, isCurrent, mark, name, trailing }: ItemProps) {
   return (
     <li>
-      <Link to={to} className={cx(styles.item, isCurrent && styles.itemCurrent)} aria-current={isCurrent ? 'page' : undefined}>
+      <Link
+        to={to}
+        className={cx(styles.item, isCurrent && styles.itemCurrent)}
+        aria-current={isCurrent ? 'page' : undefined}
+      >
         {mark}
         <span className={styles.itemName} title={name}>
           {name}
@@ -60,7 +65,9 @@ export function CollectionsList({ labels }: { labels: LabelResponse[] | null }) 
 
   return (
     <SidebarList title={t('shell.collections.title', 'Collections')}>
-      {labels && shown.length === 0 ? <li className={styles.empty}>{t('shell.collections.empty', 'No collections yet')}</li> : null}
+      {labels && shown.length === 0 ? (
+        <li className={styles.empty}>{t('shell.collections.empty', 'No collections yet')}</li>
+      ) : null}
       {shown.map((label) => (
         <SidebarItem
           key={label.id}
@@ -70,7 +77,7 @@ export function CollectionsList({ labels }: { labels: LabelResponse[] | null }) 
           mark={
             <span
               className={styles.labelDot}
-              style={{ '--label-color': label.color } as CSSProperties}
+              style={swatchStyle(label.color) as CSSProperties}
               aria-hidden="true"
             />
           }
@@ -102,17 +109,31 @@ export function sourceHealth(
   return null;
 }
 
-const HEALTH_FALLBACK: Record<Health, string> = { syncing: 'Syncing', error: 'Error', check: 'Check', off: 'Off' };
+const HEALTH_FALLBACK: Record<Health, string> = {
+  syncing: 'Syncing',
+  error: 'Error',
+  check: 'Check',
+  off: 'Off',
+};
 
-export const sourcePath = (id: string) => `/sources?section=connections&source=${encodeURIComponent(id)}`;
+export const sourcePath = (id: string) =>
+  `/sources?section=connections&source=${encodeURIComponent(id)}`;
 
 /** Uploads, the watch folder and every configured source, each in its own colour. */
-export function SourcesList({ sources, aside }: { sources: SourceResponse[] | null; aside?: ReactNode }) {
+export function SourcesList({
+  sources,
+  aside,
+}: {
+  sources: SourceResponse[] | null;
+  aside?: ReactNode;
+}) {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
-  const params = pathname === '/intake' || pathname === '/sources' ? new URLSearchParams(search) : null;
+  const params =
+    pathname === '/intake' || pathname === '/sources' ? new URLSearchParams(search) : null;
   const section = params?.get('section') ?? (pathname === '/sources' ? 'connections' : null);
-  const currentSource = pathname === '/sources' && section === 'connections' ? params?.get('source') : null;
+  const currentSource =
+    pathname === '/sources' && section === 'connections' ? params?.get('source') : null;
   const sorted = (sources ?? [])
     .filter((s) => typeof s?.id === 'string' && typeof s.name === 'string')
     .sort((a, b) => a.name.localeCompare(b.name));

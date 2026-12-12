@@ -22,13 +22,18 @@ describe('DocumentViewer', () => {
     m.documentService.view.mockResolvedValue({ data: new Blob(['%PDF']) });
     render(<DocumentViewer documentId="d1" filename="a.pdf" mimeType="application/pdf" />);
     expect(screen.getByRole('status', { name: 'Loading preview' })).toBeInTheDocument();
-    expect(await screen.findByTitle('a.pdf')).toHaveAttribute('src', 'blob:fake#navpanes=0&pagemode=none&view=FitH');
+    expect(await screen.findByTitle('a.pdf')).toHaveAttribute(
+      'src',
+      'blob:fake#navpanes=0&pagemode=none&view=FitH',
+    );
     expect(m.documentService.view).toHaveBeenCalledWith('d1');
   });
 
   it('with openImageInNewTab, an image links to itself in a new tab; a PDF does not', async () => {
     m.documentService.view.mockResolvedValue({ data: new Blob(['png']) });
-    const { unmount } = render(<DocumentViewer documentId="d1" filename="scan.png" mimeType="image/png" openImageInNewTab />);
+    const { unmount } = render(
+      <DocumentViewer documentId="d1" filename="scan.png" mimeType="image/png" openImageInNewTab />,
+    );
     const link = await screen.findByRole('link', { name: 'Open scan.png in a new tab' });
     expect(link).toHaveAttribute('href', 'blob:fake');
     expect(link).toHaveAttribute('target', '_blank');
@@ -36,9 +41,31 @@ describe('DocumentViewer', () => {
     expect(link).toContainElement(screen.getByRole('img', { name: 'scan.png' }));
     unmount();
     m.documentService.view.mockResolvedValue({ data: new Blob(['%PDF']) });
-    render(<DocumentViewer documentId="d1" filename="a.pdf" mimeType="application/pdf" openImageInNewTab />);
+    render(
+      <DocumentViewer
+        documentId="d1"
+        filename="a.pdf"
+        mimeType="application/pdf"
+        openImageInNewTab
+      />,
+    );
     await screen.findByTitle('a.pdf');
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('never links or renders an SVG as an image, even with openImageInNewTab', async () => {
+    m.documentService.view.mockResolvedValue({ data: new Blob(['<svg/>']) });
+    render(
+      <DocumentViewer
+        documentId="d1"
+        filename="x.svg"
+        mimeType="image/svg+xml"
+        openImageInNewTab
+      />,
+    );
+    expect(await screen.findByText('No preview for this file type')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('shows an image with the filename as its name', async () => {
@@ -72,14 +99,18 @@ describe('DocumentViewer', () => {
 describe('DocumentThumbnail', () => {
   it('shows the server thumbnail when there is one', async () => {
     m.documentService.getThumbnail.mockResolvedValue({ data: new Blob(['png']) });
-    const { container } = render(<DocumentThumbnail documentId="d1" mimeType="application/pdf" size="small" />);
+    const { container } = render(
+      <DocumentThumbnail documentId="d1" mimeType="application/pdf" size="small" />,
+    );
     await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', 'blob:fake'));
     expect(m.documentService.getThumbnail).toHaveBeenCalledWith('d1');
   });
 
   it('falls back to a hairline stub with the mono type code', async () => {
     m.documentService.getThumbnail.mockRejectedValue(new Error('none'));
-    const { container } = render(<DocumentThumbnail documentId="d1" mimeType="application/pdf" emptyText="No preview yet" />);
+    const { container } = render(
+      <DocumentThumbnail documentId="d1" mimeType="application/pdf" emptyText="No preview yet" />,
+    );
     expect(await screen.findByText('No preview yet')).toBeInTheDocument();
     expect(screen.getByText('PDF')).toHaveAttribute('aria-hidden', 'true');
     expect(container.querySelector('[data-state="none"]')).toBeInTheDocument();
@@ -87,7 +118,9 @@ describe('DocumentThumbnail', () => {
 
   it('does not show "no preview" while the thumbnail is still loading', () => {
     m.documentService.getThumbnail.mockReturnValue(new Promise(() => undefined));
-    const { container } = render(<DocumentThumbnail documentId="d1" mimeType="application/pdf" emptyText="No preview yet" />);
+    const { container } = render(
+      <DocumentThumbnail documentId="d1" mimeType="application/pdf" emptyText="No preview yet" />,
+    );
     expect(screen.getByText('PDF')).toBeInTheDocument();
     expect(screen.queryByText('No preview yet')).not.toBeInTheDocument();
     expect(container.querySelector('[data-state="loading"]')).toBeInTheDocument();
@@ -109,7 +142,9 @@ describe('DocumentThumbnail', () => {
 
   it('renders nothing without a thumbnail when the fallback is off', async () => {
     m.documentService.getThumbnail.mockRejectedValue(new Error('none'));
-    const { container } = render(<DocumentThumbnail documentId="d1" mimeType="image/png" fallbackIcon={false} />);
+    const { container } = render(
+      <DocumentThumbnail documentId="d1" mimeType="image/png" fallbackIcon={false} />,
+    );
     await waitFor(() => expect(m.documentService.getThumbnail).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });

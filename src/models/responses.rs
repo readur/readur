@@ -38,8 +38,9 @@ pub struct DocumentResponse {
     pub filename: String,
     /// Original filename when uploaded
     pub original_filename: String,
-    /// File path where the document is stored
-    pub file_path: String,
+    /// File path where the document is stored on the server; sent to admins
+    /// only and null for everyone else
+    pub file_path: Option<String>,
     /// File size in bytes
     pub file_size: i64,
     /// MIME type of the file
@@ -379,13 +380,25 @@ pub struct IgnoredFilesQuery {
     pub filename: Option<String>,
 }
 
+impl DocumentResponse {
+    /// Converts a document for `role`: only admins see the server-side
+    /// storage path.
+    pub fn for_role(doc: Document, role: crate::models::UserRole) -> Self {
+        let mut response = Self::from(doc);
+        if role != crate::models::UserRole::Admin {
+            response.file_path = None;
+        }
+        response
+    }
+}
+
 impl From<Document> for DocumentResponse {
     fn from(doc: Document) -> Self {
         Self {
             id: doc.id,
             filename: doc.filename,
             original_filename: doc.original_filename,
-            file_path: doc.file_path,
+            file_path: Some(doc.file_path),
             file_size: doc.file_size,
             mime_type: doc.mime_type,
             tags: doc.tags,

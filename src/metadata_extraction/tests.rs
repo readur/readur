@@ -435,4 +435,18 @@ mod page_count_tests {
             .expect("read english_test.pdf");
         assert_eq!(page_count(&data).await, Some(1));
     }
+
+    #[tokio::test]
+    async fn pdf_header_shorter_than_twenty_bytes_does_not_panic() {
+        use crate::metadata_extraction::extract_pdf_metadata;
+
+        let metadata = extract_pdf_metadata(b"%PDF-1.4\n").await.unwrap();
+        assert_eq!(metadata["pdf_version"], "1.4");
+
+        let header = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n";
+        for len in 0..=25 {
+            let end = len.min(header.len());
+            extract_pdf_metadata(&header[..end]).await.unwrap();
+        }
+    }
 }

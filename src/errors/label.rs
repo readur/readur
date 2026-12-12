@@ -51,6 +51,10 @@ pub enum LabelError {
 
     #[error("Label '{name}' is reserved and cannot be created")]
     ReservedName { name: String },
+
+    /// A database failure; the cause is logged, never sent to the client.
+    #[error("Internal error while saving the label")]
+    Internal,
 }
 
 impl AppError for LabelError {
@@ -69,6 +73,7 @@ impl AppError for LabelError {
             LabelError::DeleteRestricted { .. } => StatusCode::CONFLICT,
             LabelError::InvalidAssignment { .. } => StatusCode::BAD_REQUEST,
             LabelError::ReservedName { .. } => StatusCode::CONFLICT,
+            LabelError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
@@ -102,6 +107,7 @@ impl AppError for LabelError {
             LabelError::ReservedName { .. } => {
                 "Label name is reserved and cannot be used".to_string()
             }
+            LabelError::Internal => "Could not save the label. Please try again later.".to_string(),
         }
     }
 
@@ -121,6 +127,7 @@ impl AppError for LabelError {
             LabelError::DeleteRestricted { .. } => "LABEL_DELETE_RESTRICTED",
             LabelError::InvalidAssignment { .. } => "LABEL_INVALID_ASSIGNMENT",
             LabelError::ReservedName { .. } => "LABEL_RESERVED_NAME",
+            LabelError::Internal => "LABEL_INTERNAL_ERROR",
         }
     }
 

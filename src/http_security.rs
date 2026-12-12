@@ -28,18 +28,20 @@ const USER_CONTENT_CSP: &str =
 
 /// Response headers for serving a user-uploaded file.
 ///
-/// Active content types (HTML, SVG, XML, scripts, unknown) are always sent
-/// as attachments. Everything except PDF additionally gets a sandboxing CSP
-/// (Chromium's built-in PDF viewer refuses to run in sandboxed documents;
-/// PDFs are covered by `nosniff` plus the fixed content type).
+/// Only allowlisted types (`is_safe_inline_mime`: PDF, common raster images,
+/// plain text) may be sent inline; everything else, including HTML, SVG, XML,
+/// scripts and unknown types, is always an attachment. Everything except PDF
+/// additionally gets a sandboxing CSP (Chromium's built-in PDF viewer refuses
+/// to run in sandboxed documents; PDFs are covered by `nosniff` plus the
+/// fixed content type).
 pub fn user_content_headers(
     mime_type: &str,
     original_filename: &str,
     prefer_inline: bool,
 ) -> Vec<(HeaderName, HeaderValue)> {
     let filename = crate::utils::security::content_disposition_filename(original_filename);
-    let active = crate::utils::security::is_active_content_mime(mime_type);
-    let disposition = if prefer_inline && !active { "inline" } else { "attachment" };
+    let inline = prefer_inline && crate::utils::security::is_safe_inline_mime(mime_type);
+    let disposition = if inline { "inline" } else { "attachment" };
 
     let content_type = HeaderValue::from_str(mime_type)
         .ok()
@@ -53,12 +55,18 @@ pub fn user_content_headers(
             HeaderValue::from_str(&format!("{}; filename=\"{}\"", disposition, filename))
                 .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
         ),
-        (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        (
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ),
     ];
 
     let is_pdf = is_pdf_media_type(mime_type);
     if !is_pdf {
-        headers.push((header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(USER_CONTENT_CSP)));
+        headers.push((
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(USER_CONTENT_CSP),
+        ));
     }
     headers
 }
@@ -172,5 +180,22 @@ mod tests {
         assert!(has_csp("application/pdf+xml"));
         assert!(has_csp("text/html"));
         assert!(has_csp(""));
+    }
+
+    fn disposition(mime: &str) -> String {
+        user_content_headers(mime, "file", true)
+            .into_iter()
+            .find(|(name, _)| name == header::CONTENT_DISPOSITION)
+            .map(|(_, value)| value.to_str().unwrap().to_string())
+            .unwrap()
+    }
+
+    #[test]
+    fn only_allowlisted_types_are_served_inline() {
+        assert!(disposition("application/pdf").starts_with("inline"));
+        assert!(disposition("image/png").starts_with("inline"));
+        assert!(disposition("application/rss+xml").starts_with("attachment"));
+        assert!(disposition("image/svg+xml").starts_with("attachment"));
+        assert!(disposition("application/x-javascript").starts_with("attachment"));
     }
 }

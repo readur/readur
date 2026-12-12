@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use ts_rs::TS;
 use utoipa::ToSchema;
 use uuid::Uuid;
-use ts_rs::TS;
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema, TS)]
 #[ts(export)]
@@ -76,14 +76,53 @@ pub struct SharedLinkPasswordRequest {
     pub password: String,
 }
 
-/// Metadata response for public shared link access
+/// Metadata response for public shared link access.
+///
+/// For a password-protected link the document fields are omitted until the
+/// password is verified; the verify endpoint returns them all.
 #[derive(Debug, Serialize, ToSchema, TS)]
 #[ts(export)]
 pub struct SharedDocumentMetadata {
-    pub filename: String,
-    pub original_filename: String,
-    pub file_size: i64,
-    pub mime_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub filename: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub original_filename: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_size: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mime_type: Option<String>,
     pub requires_password: bool,
-    pub created_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+impl SharedDocumentMetadata {
+    /// Every field, for an unprotected link or after the password is verified.
+    pub fn full(document: &crate::models::Document, requires_password: bool) -> Self {
+        Self {
+            filename: Some(document.filename.clone()),
+            original_filename: Some(document.original_filename.clone()),
+            file_size: Some(document.file_size),
+            mime_type: Some(document.mime_type.clone()),
+            requires_password,
+            created_at: Some(document.created_at),
+        }
+    }
+
+    /// Only the fact that a password is needed, for a protected link.
+    pub fn locked() -> Self {
+        Self {
+            filename: None,
+            original_filename: None,
+            file_size: None,
+            mime_type: None,
+            requires_password: true,
+            created_at: None,
+        }
+    }
 }

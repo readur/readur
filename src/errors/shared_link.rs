@@ -1,12 +1,15 @@
 use axum::http::StatusCode;
 use thiserror::Error;
 
-use super::{AppError, ErrorCategory, ErrorSeverity, impl_into_response};
+use super::{impl_into_response, AppError, ErrorCategory, ErrorSeverity};
 
 #[derive(Error, Debug)]
 pub enum SharedLinkError {
     #[error("Shared link not found")]
     NotFound,
+
+    #[error("Invalid request: {reason}")]
+    InvalidRequest { reason: String },
 
     #[error("Shared link has expired")]
     Expired,
@@ -40,7 +43,10 @@ impl AppError for SharedLinkError {
     fn status_code(&self) -> StatusCode {
         match self {
             SharedLinkError::NotFound | SharedLinkError::DocumentNotFound => StatusCode::NOT_FOUND,
-            SharedLinkError::Expired | SharedLinkError::Revoked | SharedLinkError::MaxViewsReached => StatusCode::GONE,
+            SharedLinkError::InvalidRequest { .. } => StatusCode::BAD_REQUEST,
+            SharedLinkError::Expired
+            | SharedLinkError::Revoked
+            | SharedLinkError::MaxViewsReached => StatusCode::GONE,
             SharedLinkError::PasswordRequired => StatusCode::UNAUTHORIZED,
             SharedLinkError::InvalidPassword => StatusCode::FORBIDDEN,
             SharedLinkError::PermissionDenied { .. } => StatusCode::FORBIDDEN,
@@ -52,14 +58,26 @@ impl AppError for SharedLinkError {
     fn user_message(&self) -> String {
         match self {
             SharedLinkError::NotFound => "This shared link does not exist".to_string(),
+            SharedLinkError::InvalidRequest { reason } => reason.clone(),
             SharedLinkError::Expired => "This shared link has expired".to_string(),
             SharedLinkError::Revoked => "This shared link has been revoked".to_string(),
-            SharedLinkError::PasswordRequired => "A password is required to access this document".to_string(),
+            SharedLinkError::PasswordRequired => {
+                "A password is required to access this document".to_string()
+            }
             SharedLinkError::InvalidPassword => "The password you entered is incorrect".to_string(),
-            SharedLinkError::MaxViewsReached => "This shared link has reached its maximum number of views".to_string(),
-            SharedLinkError::PermissionDenied { reason } => format!("Permission denied: {}", reason),
-            SharedLinkError::RateLimited { retry_after_secs } => format!("Too many requests. Please try again in {} seconds.", retry_after_secs),
-            SharedLinkError::DocumentNotFound => "The shared document is no longer available".to_string(),
+            SharedLinkError::MaxViewsReached => {
+                "This shared link has reached its maximum number of views".to_string()
+            }
+            SharedLinkError::PermissionDenied { reason } => {
+                format!("Permission denied: {}", reason)
+            }
+            SharedLinkError::RateLimited { retry_after_secs } => format!(
+                "Too many requests. Please try again in {} seconds.",
+                retry_after_secs
+            ),
+            SharedLinkError::DocumentNotFound => {
+                "The shared document is no longer available".to_string()
+            }
             SharedLinkError::InternalError { .. } => "An internal error occurred".to_string(),
         }
     }
@@ -67,6 +85,7 @@ impl AppError for SharedLinkError {
     fn error_code(&self) -> &'static str {
         match self {
             SharedLinkError::NotFound => "SHARED_LINK_NOT_FOUND",
+            SharedLinkError::InvalidRequest { .. } => "SHARED_LINK_INVALID_REQUEST",
             SharedLinkError::Expired => "SHARED_LINK_EXPIRED",
             SharedLinkError::Revoked => "SHARED_LINK_REVOKED",
             SharedLinkError::PasswordRequired => "SHARED_LINK_PASSWORD_REQUIRED",
@@ -93,18 +112,31 @@ impl AppError for SharedLinkError {
     fn error_severity(&self) -> ErrorSeverity {
         match self {
             SharedLinkError::InternalError { .. } => ErrorSeverity::Critical,
-            SharedLinkError::PermissionDenied { .. } | SharedLinkError::RateLimited { .. } => ErrorSeverity::Important,
+            SharedLinkError::PermissionDenied { .. } | SharedLinkError::RateLimited { .. } => {
+                ErrorSeverity::Important
+            }
             _ => ErrorSeverity::Expected,
         }
     }
 
     fn suggested_action(&self) -> Option<String> {
         match self {
-            SharedLinkError::Expired => Some("Request a new shared link from the document owner".to_string()),
-            SharedLinkError::PasswordRequired => Some("Enter the password provided by the document owner".to_string()),
-            SharedLinkError::InvalidPassword => Some("Check the password and try again".to_string()),
-            SharedLinkError::MaxViewsReached => Some("Request a new shared link from the document owner".to_string()),
-            SharedLinkError::RateLimited { retry_after_secs } => Some(format!("Wait {} seconds before trying again", retry_after_secs)),
+            SharedLinkError::Expired => {
+                Some("Request a new shared link from the document owner".to_string())
+            }
+            SharedLinkError::PasswordRequired => {
+                Some("Enter the password provided by the document owner".to_string())
+            }
+            SharedLinkError::InvalidPassword => {
+                Some("Check the password and try again".to_string())
+            }
+            SharedLinkError::MaxViewsReached => {
+                Some("Request a new shared link from the document owner".to_string())
+            }
+            SharedLinkError::RateLimited { retry_after_secs } => Some(format!(
+                "Wait {} seconds before trying again",
+                retry_after_secs
+            )),
             _ => None,
         }
     }

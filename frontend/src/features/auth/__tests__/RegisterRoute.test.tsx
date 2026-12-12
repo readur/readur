@@ -6,11 +6,20 @@ import { renderAuth, type RenderAuthOptions } from './authTestUtils';
 
 vi.mock('../../../services/api', async () => {
   const errors = await import('../../../services/errors');
-  return { ErrorHelper: errors.ErrorHelper, ErrorCodes: errors.ErrorCodes, api: { defaults: { headers: { common: {} } } } };
+  return {
+    ErrorHelper: errors.ErrorHelper,
+    ErrorCodes: errors.ErrorCodes,
+    api: { defaults: { headers: { common: {} } } },
+  };
 });
 
 const renderRegister = (opts: Partial<RenderAuthOptions> = {}) =>
-  renderAuth({ path: '/register', element: <RegisterRoute />, flags: { allowRegistration: true }, ...opts });
+  renderAuth({
+    path: '/register',
+    element: <RegisterRoute />,
+    flags: { allowRegistration: true },
+    ...opts,
+  });
 
 const where = () => screen.getByRole('status', { name: 'location' });
 
@@ -20,7 +29,10 @@ const fill = async (user: ReturnType<typeof userEvent.setup>, password = 'long-e
   await user.type(screen.getByLabelText(/^Password/), password);
 };
 
-const httpError = (status: number, data: unknown = {}) => ({ isAxiosError: true, response: { status, data } });
+const httpError = (status: number, data: unknown = {}) => ({
+  isAxiosError: true,
+  response: { status, data },
+});
 
 describe('RegisterRoute', () => {
   it('sends visitors to /login when registration is closed', async () => {
@@ -30,8 +42,13 @@ describe('RegisterRoute', () => {
 
   it('renders one h1 and a link back to sign in', () => {
     renderRegister();
-    expect(screen.getByRole('heading', { level: 1, name: 'Create your Readur account' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Already have an account? Sign in' })).toHaveAttribute('href', '/login');
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Create your Readur account' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Already have an account? Sign in' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
   });
 
   it('keeps the submit button off until every field is filled', async () => {
@@ -49,6 +66,18 @@ describe('RegisterRoute', () => {
     await fill(user, 'short');
     await user.click(screen.getByRole('button', { name: 'Sign up' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('at least 8 characters');
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('rejects a username the server would refuse without calling the server', async () => {
+    const register = vi.fn();
+    const user = userEvent.setup();
+    renderRegister({ auth: { register } });
+    await user.type(screen.getByRole('textbox', { name: /Username/ }), 'jörg');
+    await user.type(screen.getByRole('textbox', { name: /Email/ }), 'jorg@example.com');
+    await user.type(screen.getByLabelText(/^Password/), 'long-enough');
+    await user.click(screen.getByRole('button', { name: 'Sign up' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('letters A–Z');
     expect(register).not.toHaveBeenCalled();
   });
 
@@ -88,7 +117,9 @@ describe('RegisterRoute', () => {
   });
 
   it('shows why the server refused other registrations', async () => {
-    const register = vi.fn().mockRejectedValue(httpError(400, { error: 'Username already exists' }));
+    const register = vi
+      .fn()
+      .mockRejectedValue(httpError(400, { error: 'Username already exists' }));
     const user = userEvent.setup();
     renderRegister({ auth: { register } });
     await fill(user);

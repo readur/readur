@@ -1,17 +1,18 @@
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::{get, post, delete},
+    routing::{delete, get, post},
     Json, Router,
 };
 use serde::Deserialize;
 use std::sync::Arc;
-use utoipa::ToSchema;
 use ts_rs::TS;
+use utoipa::ToSchema;
 
 use crate::{
     auth::AuthUser,
     models::{Notification, NotificationSummary},
+    utils::bounds::{clamp_page, MAX_LIST_PAGE},
     AppState,
 };
 
@@ -53,15 +54,14 @@ async fn get_notifications(
     auth_user: AuthUser,
     Query(pagination): Query<PaginationQuery>,
 ) -> Result<Json<Vec<Notification>>, StatusCode> {
-    let limit = pagination.limit.unwrap_or(25);
-    let offset = pagination.offset.unwrap_or(0);
-    
+    let (limit, offset) = clamp_page(pagination.limit, pagination.offset, 25, MAX_LIST_PAGE);
+
     let notifications = state
         .db
         .get_user_notifications(auth_user.user.id, limit, offset)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    
+
     Ok(Json(notifications))
 }
 
@@ -87,7 +87,7 @@ async fn get_notification_summary(
         .get_notification_summary(auth_user.user.id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    
+
     Ok(Json(summary))
 }
 
@@ -118,7 +118,7 @@ async fn mark_notification_read(
         .mark_notification_read(auth_user.user.id, notification_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    
+
     Ok(StatusCode::OK)
 }
 
@@ -144,7 +144,7 @@ async fn mark_all_notifications_read(
         .mark_all_notifications_read(auth_user.user.id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    
+
     Ok(StatusCode::OK)
 }
 
@@ -175,6 +175,6 @@ async fn delete_notification(
         .delete_notification(auth_user.user.id, notification_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    
+
     Ok(StatusCode::OK)
 }
