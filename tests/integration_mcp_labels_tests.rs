@@ -193,7 +193,7 @@ async fn create_label_stops_at_the_per_user_cap() {
     sqlx::query(
         "INSERT INTO labels (user_id, name, color)
          SELECT $1, 'bulk ' || g, '#0969da'
-         FROM generate_series(1, $2::int - (SELECT COUNT(*)::int FROM labels WHERE user_id = $1)) g",
+         FROM generate_series(1, $2::bigint - (SELECT COUNT(*) FROM labels WHERE user_id = $1)) g",
     )
     .bind(user.user_response.id)
     .bind(readur::models::label::MAX_LABELS_PER_USER)

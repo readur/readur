@@ -108,7 +108,7 @@ async fn label_limit_returns_max_reached() {
     let s = Setup::new().await;
     sqlx::query(
         "INSERT INTO labels (user_id, name, color)
-         SELECT $1, 'bulk ' || g, '#0969da' FROM generate_series(1, $2::int - (SELECT COUNT(*)::int FROM labels WHERE user_id = $1)) g",
+         SELECT $1, 'bulk ' || g, '#0969da' FROM generate_series(1, $2::bigint - (SELECT COUNT(*) FROM labels WHERE user_id = $1)) g",
     )
     .bind(s.user_id)
     .bind(MAX_LABELS_PER_USER)
