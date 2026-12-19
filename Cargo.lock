@@ -4395,7 +4395,7 @@ dependencies = [
 
 [[package]]
 name = "readur"
-version = "3.1.6"
+version = "3.1.7"
 dependencies = [
  "anyhow",
  "async-trait",
