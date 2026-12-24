@@ -21,6 +21,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import type { SetDocumentMetadataRequest } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
 import type { LabelData } from '../../labels';
+import { notifyMetadataChanged } from '../../metadata/metadataData';
 import { CommentsPanel, useComments } from '../comments/CommentsPanel';
 import { DocumentDetails } from '../details/DocumentDetails';
 import { useDocumentMetadata } from '../hooks/useDocumentMetadata';
@@ -318,7 +319,10 @@ function DocumentBody({
   const saveLabels = async (next: LabelData[]) => {
     list?.onChanged?.(doc.id, { labels: next });
     const result = await labels.save(next);
-    if (result.ok) return;
+    if (result.ok) {
+      metadataState.reload();
+      return;
+    }
     if (result.restored) list?.onChanged?.(doc.id, { labels: result.restored });
     toast.show({
       title: t('document.toast.labelsFailed', "Couldn't save the labels"),
@@ -329,6 +333,7 @@ function DocumentBody({
   const saveMetadata = async (request: SetDocumentMetadataRequest): Promise<boolean> => {
     try {
       await metadataState.save(request);
+      notifyMetadataChanged();
       toast.show({
         title: t('metadata.document.saved', 'Metadata saved'),
         tone: 'success',

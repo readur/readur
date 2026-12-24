@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { currentUrl, lastListParams, renderLibrary } from './libraryTestUtils';
 import { DOCS, apiClient, documentService, listResponse, searchService, setupLibraryMocks } from './serviceMocks';
+import { LABELS_CHANGED_EVENT } from '../../labels';
+import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 
 vi.mock('../../../services/api', async () => (await import('./serviceMocks')).apiModule());
 vi.mock('../../../services/api/labels', async () => (await import('./serviceMocks')).labelsModule());
@@ -206,6 +208,20 @@ describe('Library', () => {
       expect(documentService.getFacets).toHaveBeenCalled();
       expect(apiClient.get).toHaveBeenCalledWith('/sources');
     });
+
+    test('refreshes metadata filter choices after metadata saves and label changes', async () => {
+      renderLibrary();
+      await loaded();
+      const calls = documentService.getFacets.mock.calls.length;
+      act(() => {
+        window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT));
+      });
+      await waitFor(() => expect(documentService.getFacets).toHaveBeenCalledTimes(calls + 1));
+      act(() => {
+        window.dispatchEvent(new CustomEvent(LABELS_CHANGED_EVENT));
+      });
+      await waitFor(() => expect(documentService.getFacets).toHaveBeenCalledTimes(calls + 2));
+    });
   });
 
   describe('URL state', () => {
@@ -348,6 +364,32 @@ describe('Library', () => {
       expect(screen.getByRole('radio', { name: /No/ })).toBeInTheDocument();
       await user.click(screen.getByRole('radio', { name: /Yes/ }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?meta_field=f2&meta_value=true'));
+    });
+
+    test('filters by a select option named any', async () => {
+      const user = userEvent.setup();
+      documentService.getFacets.mockResolvedValue({
+        data: {
+          mime_types: [],
+          tags: [],
+          metadata_fields: [
+            {
+              field_id: 'f3',
+              field_name: 'Estado',
+              field_type: 'select',
+              label_id: null,
+              label_name: null,
+              values: [{ value: 'any', count: 1 }],
+            },
+          ],
+        },
+      });
+      renderLibrary();
+      await loaded();
+      await user.click(screen.getByRole('button', { name: 'Metadata' }));
+      await user.click(await screen.findByRole('radio', { name: 'Estado' }));
+      await user.click(await screen.findByRole('radio', { name: /any.*1 document/i }));
+      await waitFor(() => expect(currentUrl()).toBe('/documents?meta_field=f3&meta_value=any'));
     });
 
     test('shows the empty metadata panel when there are no fields', async () => {

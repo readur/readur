@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MetadataFieldFacet } from '../../types/generated';
 import { LABELS_CHANGED_EVENT, type LabelData } from '../labels';
+import { METADATA_CHANGED_EVENT } from '../metadata/metadataData';
 import {
   fetchFacets,
   fetchLabels,
@@ -57,18 +58,33 @@ export function useFacets() {
     };
   }, []);
 
-  // Labels made elsewhere (another page's "Save as collection", Settings) show up here too.
+  // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
   useEffect(() => {
     let live = true;
-    const refresh = () => {
+    const refreshLabels = () => {
       fetchLabels()
         .then((l) => live && setLabels(l))
         .catch(() => undefined);
     };
-    window.addEventListener(LABELS_CHANGED_EVENT, refresh);
+    const refreshFacets = () => {
+      fetchFacets()
+        .then((facets) => {
+          if (!live) return;
+          setMimeTypes(facets.mimeTypes);
+          setMetadataFields(facets.metadataFields);
+        })
+        .catch(() => undefined);
+    };
+    const refreshLabelsAndFacets = () => {
+      refreshLabels();
+      refreshFacets();
+    };
+    window.addEventListener(LABELS_CHANGED_EVENT, refreshLabelsAndFacets);
+    window.addEventListener(METADATA_CHANGED_EVENT, refreshFacets);
     return () => {
       live = false;
-      window.removeEventListener(LABELS_CHANGED_EVENT, refresh);
+      window.removeEventListener(LABELS_CHANGED_EVENT, refreshLabelsAndFacets);
+      window.removeEventListener(METADATA_CHANGED_EVENT, refreshFacets);
     };
   }, []);
 

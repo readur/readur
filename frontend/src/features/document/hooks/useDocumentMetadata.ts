@@ -11,6 +11,8 @@ export interface UseDocumentMetadataResult {
   metadata: DocumentMetadataResponse | null;
   state: DocumentMetadataLoadState;
   retry: () => void;
+  /** Reloads the applicable fields and values, for example after labels change. */
+  reload: () => void;
   /** Saves the values atomically and replaces the local copy with the server's answer. */
   save: (request: SetDocumentMetadataRequest) => Promise<DocumentMetadataResponse>;
 }
@@ -64,7 +66,7 @@ export function useDocumentMetadata(documentId: string | undefined): UseDocument
     };
   }, [documentId, attempt]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   const save = useCallback(
     async (request: SetDocumentMetadataRequest): Promise<DocumentMetadataResponse> => {
@@ -78,5 +80,5 @@ export function useDocumentMetadata(documentId: string | undefined): UseDocument
     [documentId],
   );
 
-  return { metadata, state, retry, save };
+  return { metadata, state, retry: reload, reload, save };
 }

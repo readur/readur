@@ -160,9 +160,20 @@ pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &Docu
         // A field has one non-null typed column, so compare the raw value against
         // whichever representation it parses as. Field ids are UUIDs and values
         // stay bind parameters.
-        query.push(" AND documents.id IN (SELECT dm.document_id FROM document_metadata dm WHERE dm.field_id = ");
+        query.push(
+            " AND documents.id IN (\
+             SELECT dm.document_id FROM document_metadata dm \
+             JOIN metadata_fields mf ON mf.id = dm.field_id \
+             WHERE dm.field_id = ",
+        );
         query.push_bind(field_id);
-        query.push(" AND (dm.value_text = ");
+        query.push(
+            " AND (mf.label_id IS NULL OR EXISTS (\
+             SELECT 1 FROM document_labels dl \
+             JOIN labels l ON l.id = dl.label_id AND l.user_id = documents.user_id \
+             WHERE dl.document_id = dm.document_id AND dl.label_id = mf.label_id\
+             )) AND (dm.value_text = ",
+        );
         query.push_bind(strip_nul(value).into_owned());
         if let Ok(number) = serde_json::from_str::<serde_json::Number>(value) {
             query.push(" OR dm.value_number = CAST(");
@@ -344,6 +355,9 @@ mod tests {
             "l.name = ANY($4)",
             "source_id = ANY($5)",
             "source_type = ANY($6) OR source_id IS NULL",
+            "JOIN metadata_fields mf ON mf.id = dm.field_id",
+            "mf.label_id IS NULL OR EXISTS",
+            "l.user_id = documents.user_id",
             "dm.field_id = $7",
             "dm.value_text = $8",
             "created_at >= $9",

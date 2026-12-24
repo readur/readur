@@ -482,16 +482,52 @@ async fn duplicate_field_names_and_user_limits_are_enforced() {
     assert_eq!(status, StatusCode::CONFLICT, "{error}");
     assert_eq!(error["code"], "METADATA_DUPLICATE_FIELD_NAME");
 
-    // Filling the metadata field limit refuses the next create.
+    // Concurrent creates at one below the limit only let one through, then the next is refused.
     let (limit_user_id, limit_token) = create_user_and_token(&ctx).await;
     sqlx::query(
         "INSERT INTO metadata_fields (user_id, name, field_type) \
-         SELECT $1, 'Campo ' || g, 'text' FROM generate_series(1, 200) g",
+         SELECT $1, 'Campo ' || g, 'text' FROM generate_series(1, 199) g",
     )
     .bind(limit_user_id)
     .execute(&ctx.state().db.pool)
     .await
     .unwrap();
+    let ((first_status, first_body), (second_status, second_body)) = tokio::join!(
+        call(
+            &ctx,
+            "POST",
+            "/api/metadata/fields",
+            Some(json!({ "name": "Uno", "field_type": "text" })),
+            Some(&limit_token),
+        ),
+        call(
+            &ctx,
+            "POST",
+            "/api/metadata/fields",
+            Some(json!({ "name": "Dos", "field_type": "text" })),
+            Some(&limit_token),
+        )
+    );
+    let (created_status, conflict_status, conflict_body) = if first_status == StatusCode::CREATED {
+        (first_status, second_status, &second_body)
+    } else {
+        (second_status, first_status, &first_body)
+    };
+    assert_eq!(
+        created_status,
+        StatusCode::CREATED,
+        "{first_body} {second_body}"
+    );
+    assert_eq!(conflict_status, StatusCode::CONFLICT, "{conflict_body}");
+    assert_eq!(conflict_body["code"], "METADATA_MAX_FIELDS_REACHED");
+    let limit_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM metadata_fields WHERE user_id = $1")
+            .bind(limit_user_id)
+            .fetch_one(&ctx.state().db.pool)
+            .await
+            .unwrap();
+    assert_eq!(limit_count, 200);
+
     let (status, error) = call(
         &ctx,
         "POST",
@@ -630,8 +666,27 @@ async fn metadata_filters_narrow_lists_searches_and_facets() {
     assert_eq!(values.get("true"), Some(&1));
     assert_eq!(values.get("false"), Some(&1));
 
-    // Removing the label hides its field values from facets as well.
+    // Removing the label hides its field values from lists, searches and facets as well.
     set_labels(&ctx, &token, first, &[]).await;
+    for path in [
+        format!("/api/documents?metadata_field_id={paid}&metadata_value=true"),
+        format!("/api/search?metadata_field_id={paid}&metadata_value=true"),
+    ] {
+        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert!(document_ids(&body).is_empty(), "{path}: {body}");
+    }
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/documents?metadata_field_id={paid}&metadata_value=false"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(document_ids(&body), sorted(&[second]));
+
     let (status, facets) = call(&ctx, "GET", "/api/search/facets", None, Some(&token)).await;
     assert_eq!(status, StatusCode::OK, "{facets}");
     let (_, _, values) = facet_values(&facets, paid);

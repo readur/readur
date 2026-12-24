@@ -121,19 +121,22 @@ export function MetadataPanel({
       </p>
     );
   }
+  const anyKey = 'any';
+  const fieldKey = (id: string) => `f:${id}`;
+  const valueKey = (item: string) => `v:${item}`;
   return (
     <div className={styles.panel}>
       <RadioGroup
         className={styles.panelList}
         aria-label={t('library.filters.metadataField', 'Metadata field')}
-        value={fieldId ?? 'any'}
-        onChange={(next) => onChange(next === 'any' ? null : String(next), null)}
+        value={fieldId ? fieldKey(fieldId) : anyKey}
+        onChange={(next) => onChange(next === anyKey ? null : String(next).slice(2), null)}
       >
-        <Radio value="any" className={styles.radio}>
+        <Radio value={anyKey} className={styles.radio}>
           {t('library.filters.any', 'Any')}
         </Radio>
         {fields.map((field) => (
-          <Radio key={field.field_id} value={field.field_id} className={styles.radio}>
+          <Radio key={field.field_id} value={fieldKey(field.field_id)} className={styles.radio}>
             {metadataFieldLabel(field)}
           </Radio>
         ))}
@@ -142,18 +145,18 @@ export function MetadataPanel({
         <RadioGroup
           className={styles.panelList}
           aria-label={t('library.filters.metadataValue', 'Value')}
-          value={value ?? 'any'}
+          value={value !== null ? valueKey(value) : anyKey}
           onChange={(next) => {
-            const chosen = next === 'any' ? null : String(next);
+            const chosen = next === anyKey ? null : String(next).slice(2);
             onChange(selected.field_id, chosen);
             close();
           }}
         >
-          <Radio value="any" className={styles.radio}>
+          <Radio value={anyKey} className={styles.radio}>
             {t('library.filters.any', 'Any')}
           </Radio>
           {selected.values.map((item) => (
-            <Radio key={item.value} value={item.value} className={styles.radio}>
+            <Radio key={item.value} value={valueKey(item.value)} className={styles.radio}>
               {metadataValueLabel(selected, item.value, (key, fallback) => t(key, fallback))}
               <span className={styles.radioHint}>
                 {t('library.filters.documentCount', {

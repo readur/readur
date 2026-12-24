@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiModule from '../../../services/api';
+import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 import '../drawer/DocumentDrawer';
 import '../details/DocumentMetadataEditor';
 import { primeApi, type ApiMock } from './mockApi';
@@ -73,6 +74,8 @@ describe('document metadata editor', () => {
       { field_id: 'f4', value: 'EUR' },
     ];
     m.metadataService.setDocumentMetadata.mockResolvedValue({ data: metadata({ fields, values }) });
+    const changed = vi.fn();
+    window.addEventListener(METADATA_CHANGED_EVENT, changed);
     const user = userEvent.setup();
     const section = await openMetadataTab(user);
     const supplier = within(section).getByRole('textbox', { name: 'Proveedor' });
@@ -85,6 +88,38 @@ describe('document metadata editor', () => {
     await user.click(within(section).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(m.metadataService.setDocumentMetadata).toHaveBeenCalledWith('doc-1', { values }),
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener(METADATA_CHANGED_EVENT, changed);
+  });
+
+  it('preserves whitespace in text and select values and saves options named __clear__', async () => {
+    const notes = field('f7', null, 'Notas', 'text');
+    const spaced = field('f8', null, 'Moneda especial', 'select', [' EUR ']);
+    const special = field('f9', null, 'Modo', 'select', ['__clear__']);
+    const fields = [notes, spaced, special];
+    load(
+      metadata({
+        fields,
+        values: [
+          { field_id: 'f7', value: '  ACME  ' },
+          { field_id: 'f8', value: ' EUR ' },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.click(within(section).getByRole('button', { name: /Modo/ }));
+    await user.click(await screen.findByRole('option', { name: '__clear__' }));
+    await user.click(within(section).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(m.metadataService.setDocumentMetadata).toHaveBeenCalledWith('doc-1', {
+        values: [
+          { field_id: 'f7', value: '  ACME  ' },
+          { field_id: 'f8', value: ' EUR ' },
+          { field_id: 'f9', value: '__clear__' },
+        ],
+      }),
     );
   });
 

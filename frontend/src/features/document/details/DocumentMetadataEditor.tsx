@@ -10,7 +10,8 @@ import type {
 import shared from '../../settings/shared/shared.module.css';
 import styles from './DocumentMetadata.module.css';
 
-const CLEAR_VALUE = '__clear__';
+const CLEAR_KEY = 'clear';
+const optionKey = (value: string) => `o:${value}`;
 
 export interface DocumentMetadataEditorProps {
   metadata: DocumentMetadataResponse;
@@ -30,20 +31,21 @@ function asInputValue(
   field: MetadataField,
   raw: string,
 ): DocumentMetadataValueInput['value'] | null {
-  const value = raw.trim();
-  if (!value) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
   switch (field.field_type) {
     case 'number': {
-      const num = Number(value);
+      const num = Number(trimmed);
       return Number.isFinite(num) ? num : null;
     }
     case 'boolean':
-      return value === 'true' ? true : value === 'false' ? false : null;
+      return trimmed === 'true' ? true : trimmed === 'false' ? false : null;
     case 'date':
+      return trimmed;
     case 'select':
     case 'text':
     default:
-      return value;
+      return raw;
   }
 }
 
@@ -164,18 +166,19 @@ export function DocumentMetadataEditor({
                   key={field.id}
                   label={field.name}
                   description={description}
-                  selectedKey={value || CLEAR_VALUE}
+                  selectedKey={value ? optionKey(value) : CLEAR_KEY}
                   onSelectionChange={(key) => {
                     if (key === null) return;
-                    setValue(field.id, String(key) === CLEAR_VALUE ? '' : String(key));
+                    const chosen = String(key);
+                    setValue(field.id, chosen === CLEAR_KEY ? '' : chosen.slice(2));
                   }}
                   isDisabled={saving}
                 >
-                  <SelectItem id={CLEAR_VALUE} textValue={t('metadata.document.notSet', 'Not set')}>
+                  <SelectItem id={CLEAR_KEY} textValue={t('metadata.document.notSet', 'Not set')}>
                     {t('metadata.document.notSet', 'Not set')}
                   </SelectItem>
                   {options.map((option) => (
-                    <SelectItem key={option.id} id={option.id} textValue={option.label}>
+                    <SelectItem key={option.id} id={optionKey(option.id)} textValue={option.label}>
                       {option.label}
                     </SelectItem>
                   ))}

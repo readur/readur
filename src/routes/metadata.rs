@@ -75,10 +75,6 @@ pub async fn create_metadata_field(
     Json(payload): Json<CreateMetadataField>,
 ) -> Result<(StatusCode, Json<MetadataField>), MetadataError> {
     payload.validate()?;
-    state
-        .db
-        .ensure_metadata_field_capacity(auth_user.user.id)
-        .await?;
     let field = state
         .db
         .create_metadata_field(auth_user.user.id, &payload)

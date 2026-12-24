@@ -2,6 +2,13 @@ import type { TFunction } from 'i18next';
 import { ErrorCodes, apiErrorMessage } from '../../services/errors';
 import type { MetadataFieldType } from '../../types/generated';
 
+/** Dispatched on `window` after document metadata values are saved, so filter choices refresh. */
+export const METADATA_CHANGED_EVENT = 'readur:metadata-changed';
+
+export function notifyMetadataChanged(): void {
+  window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT));
+}
+
 /** Field types the API accepts, in the order the settings dialog offers them. */
 export const METADATA_FIELD_TYPES: readonly MetadataFieldType[] = [
   'text',

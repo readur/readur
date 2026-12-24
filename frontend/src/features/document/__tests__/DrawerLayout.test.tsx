@@ -223,6 +223,19 @@ describe('document drawer: labels', () => {
     window.removeEventListener('readur:labels-changed', changed);
   });
 
+  it('reloads metadata after labels are saved', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([], [receipts]);
+    renderDrawer();
+    await title();
+    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(1));
+    await user.click(await screen.findByRole('button', { name: 'Add label' }));
+    const editor = screen.getByRole('region', { name: 'Edit labels' });
+    await user.click(within(editor).getByRole('button', { name: 'Add first label' }));
+    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(2));
+  });
+
   it('removes a label straight from its chip, saves, and tells the list under the drawer', async () => {
     const user = userEvent.setup();
     const onChanged = vi.fn();

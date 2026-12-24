@@ -123,12 +123,29 @@ impl Database {
         row.as_ref().map(map_metadata_field).transpose()
     }
 
-    /// Fails with [`MetadataError::MaxMetadataFieldsReached`] once the user owns the limit.
-    pub async fn ensure_metadata_field_capacity(&self, user_id: Uuid) -> Result<(), MetadataError> {
+    /// Inserts a metadata field for the user. Call [`CreateMetadataField::validate`] first.
+    /// Returns `None` when the requested label is not the user's (or does not exist).
+    /// The user row is locked while checking the limit and inserting, so concurrent creates
+    /// cannot exceed [`MAX_METADATA_FIELDS_PER_USER`].
+    pub async fn create_metadata_field(
+        &self,
+        user_id: Uuid,
+        field: &CreateMetadataField,
+    ) -> Result<Option<MetadataField>, MetadataError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| internal("starting metadata field creation", e))?;
+        let _: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| internal("locking user for metadata field creation", e))?;
         let owned: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM metadata_fields WHERE user_id = $1")
                 .bind(user_id)
-                .fetch_one(&self.pool)
+                .fetch_one(&mut *tx)
                 .await
                 .map_err(|e| internal("counting metadata fields", e))?;
         if owned >= MAX_METADATA_FIELDS_PER_USER {
@@ -136,16 +153,7 @@ impl Database {
                 max: MAX_METADATA_FIELDS_PER_USER,
             });
         }
-        Ok(())
-    }
 
-    /// Inserts a metadata field for the user. Call [`CreateMetadataField::validate`] first.
-    /// Returns `None` when the requested label is not the user's (or does not exist).
-    pub async fn create_metadata_field(
-        &self,
-        user_id: Uuid,
-        field: &CreateMetadataField,
-    ) -> Result<Option<MetadataField>, MetadataError> {
         let options_json = field
             .options
             .as_ref()
@@ -171,17 +179,21 @@ impl Database {
         .bind(field.description.for_db())
         .bind(field.field_type.as_str().for_db())
         .bind(options_json.for_db())
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await;
 
-        match result {
-            Ok(Some(row)) => map_metadata_field(&row).map(Some),
-            Ok(None) => Ok(None),
+        let field = match result {
+            Ok(Some(row)) => map_metadata_field(&row).map(Some)?,
+            Ok(None) => None,
             Err(e) if is_metadata_field_name_taken(&e) => {
-                Err(MetadataError::duplicate_field_name(field.name.clone()))
+                return Err(MetadataError::duplicate_field_name(field.name.clone()));
             }
-            Err(e) => Err(internal("creating metadata field", e)),
-        }
+            Err(e) => return Err(internal("creating metadata field", e)),
+        };
+        tx.commit()
+            .await
+            .map_err(|e| internal("committing metadata field creation", e))?;
+        Ok(field)
     }
 
     /// Updates name, description and (for `select` fields) options of one of the user's fields.
