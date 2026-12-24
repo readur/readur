@@ -24,6 +24,7 @@ import {
   hit,
   label,
   labelService,
+  listResponse,
   metadataFacet,
   metadataField,
   metadataService,
@@ -348,6 +349,25 @@ describe('Metadata filter on the page', () => {
     await settle();
     act(() => void window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT)));
     await waitFor(() => expect(documentService.listFiltered).toHaveBeenCalledTimes(calls + 2));
+    await settle();
+  });
+
+  test('↓ still goes to the next document after a save took the open one out of the rows', async () => {
+    const user = userEvent.setup();
+    renderLibrary(url([{ field_id: paid.id, op: 'ne', value: true }]));
+    await user.click(await screen.findByRole('rowheader', { name: /lease\.pdf/ }));
+    await screen.findByRole('dialog', { name: 'lease.pdf' });
+    documentService.listFiltered.mockResolvedValue(listResponse([DOCS[0], DOCS[2]], 2));
+    act(() => void window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT)));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('rowheader', { name: /lease\.pdf/, hidden: true }),
+      ).not.toBeInTheDocument(),
+    );
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('dialog', { name: 'photo.png' })).toBeInTheDocument();
+    await user.keyboard('{ArrowUp}');
+    expect(await screen.findByRole('dialog', { name: 'invoice-march.pdf' })).toBeInTheDocument();
     await settle();
   });
 });
