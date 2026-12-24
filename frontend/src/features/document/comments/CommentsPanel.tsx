@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../contexts/AuthContext';
 import { commentsService, type CommentThread as Thread } from '../../../services/api';
@@ -27,14 +27,25 @@ export interface CommentsState {
  */
 export function useComments(documentId: string, { poll }: { poll: boolean }): CommentsState {
   const { user } = useAuth();
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [loaded, setLoaded] = useState<Thread[]>([]);
+  // Comments not in `loaded` yet: being posted, or posted since the list was read.
+  const [own, setOwn] = useState<Thread[]>([]);
+  const created = useRef(0);
+  const posted = useRef(new Set<string>());
+  // Requests are numbered, so that a slow answer does not replace a newer one.
+  const requests = useRef({ started: 0, shown: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   const reload = useCallback(async () => {
+    const request = ++requests.current.started;
+    const included = new Set(posted.current);
     try {
       const res = await commentsService.list(documentId);
-      setThreads(Array.isArray(res.data) ? res.data : []);
+      if (request < requests.current.shown) return;
+      requests.current.shown = request;
+      setLoaded(Array.isArray(res.data) ? res.data : []);
+      setOwn((prev) => prev.filter((c) => !included.has(c.id)));
       setError(false);
     } catch {
       setError(true);
@@ -58,7 +69,7 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
     if (!user) return;
     const now = new Date().toISOString();
     const optimistic: Thread = {
-      id: `pending-${Date.now()}`,
+      id: `pending-${++created.current}`,
       document_id: documentId,
       user_id: user.id,
       parent_id: null,
@@ -71,17 +82,19 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
       reply_count: 0,
       replies: [],
     };
-    setThreads((prev) => [optimistic, ...prev]);
+    setOwn((prev) => [optimistic, ...prev]);
     try {
       await commentsService.create(documentId, { content });
     } catch (err) {
-      setThreads((prev) => prev.filter((c) => c.id !== optimistic.id));
+      setOwn((prev) => prev.filter((c) => c.id !== optimistic.id));
       throw err;
     }
+    posted.current.add(optimistic.id);
     // Posted: the form need not wait for the list, and must not count as unsaved meanwhile.
     void reload();
   };
 
+  const threads = [...own, ...loaded];
   const count = threads.reduce((sum, thread) => sum + 1 + (thread.reply_count ?? 0), 0);
   return { threads, loading, error, count, reload, create };
 }

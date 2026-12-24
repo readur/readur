@@ -95,6 +95,35 @@ describe('comments', () => {
     await waitFor(() => expect(box).toHaveValue(''));
   });
 
+  it('keeps each posted comment while older answers arrive', async () => {
+    const user = userEvent.setup();
+    const answers: ((data: CommentThread[]) => void)[] = [];
+    m.commentsService.list.mockResolvedValueOnce({ data: [] });
+    m.commentsService.create.mockResolvedValue({ data: {} });
+    renderPanel(testUser, false);
+    await screen.findByRole('heading', { name: 'No comments yet' });
+    m.commentsService.list.mockImplementation(
+      () => new Promise((resolve) => answers.push((data) => resolve({ data }))),
+    );
+    const box = screen.getByRole('textbox', { name: 'New comment' });
+    for (const text of ['First', 'Second']) {
+      await user.type(box, text);
+      await user.click(screen.getByRole('button', { name: 'Post' }));
+      await waitFor(() => expect(box).toHaveValue(''));
+    }
+    const shown = async () =>
+      within(await list())
+        .getAllByText(/^(First|Second)$/)
+        .map((e) => e.textContent);
+    const first = thread({ id: 'c-1', content: 'First' });
+    const second = thread({ id: 'c-2', content: 'Second' });
+    // Read before the second comment existed.
+    await act(async () => answers[0]([first]));
+    expect(await shown()).toEqual(['Second', 'First']);
+    await act(async () => answers[1]([second, first]));
+    expect(await shown()).toEqual(['Second', 'First']);
+  });
+
   it('rolls back and explains when posting fails', async () => {
     const user = userEvent.setup();
     m.commentsService.list.mockResolvedValue({ data: [] });
