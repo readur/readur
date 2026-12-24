@@ -80,6 +80,28 @@ where
     Ok(if ids.is_empty() { None } else { Some(ids) })
 }
 
+/// Names the query parameter in a parse error; serde does not know it for a flattened field.
+fn named<T, E: serde::de::Error>(parameter: &str, result: Result<T, E>) -> Result<T, E> {
+    result.map_err(|e| E::custom(format_args!("{parameter}: {e}")))
+}
+
+// `deserialize_with` takes a path and no arguments, hence one function per name.
+fn label_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
+    named("label_ids", deserialize_comma_separated_uuids(value))
+}
+
+fn source_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
+    named("source_ids", deserialize_comma_separated_uuids(value))
+}
+
+fn created_from<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    named("created_from", Option::deserialize(value))
+}
+
+fn created_to<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    named("created_to", Option::deserialize(value))
+}
+
 /// Whitelisted columns that document lists and searches can be sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export)]
@@ -158,7 +180,7 @@ pub struct DocumentFilters {
     #[ts(optional = nullable, type = "string")]
     pub mime_types: Option<Vec<String>>,
     /// Filter by label IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
+    #[serde(default, deserialize_with = "label_ids")]
     #[ts(optional = nullable, type = "string")]
     pub label_ids: Option<Vec<Uuid>>,
     /// Filter by label names (comma-separated, matches any)
@@ -166,7 +188,7 @@ pub struct DocumentFilters {
     #[ts(optional = nullable, type = "string")]
     pub tags: Option<Vec<String>>,
     /// Filter by source IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
+    #[serde(default, deserialize_with = "source_ids")]
     #[ts(optional = nullable, type = "string")]
     pub source_ids: Option<Vec<Uuid>>,
     /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
@@ -180,8 +202,10 @@ pub struct DocumentFilters {
     #[param(value_type = Option<String>)]
     pub metadata: Option<Vec<MetadataCondition>>,
     /// Only documents created at or after this RFC 3339 timestamp
+    #[serde(default, deserialize_with = "created_from")]
     pub created_from: Option<DateTime<Utc>>,
     /// Only documents created at or before this RFC 3339 timestamp
+    #[serde(default, deserialize_with = "created_to")]
     pub created_to: Option<DateTime<Utc>>,
 }
 
@@ -496,7 +520,14 @@ mod sort_filter_tests {
             "2026-01-01T00:00:00+00:00"
         );
         assert!(filters.validate().is_ok());
-        assert!(parse("created_from=yesterday").is_err());
+    }
+
+    #[test]
+    fn a_malformed_filter_is_named_in_the_error() {
+        for parameter in ["label_ids", "source_ids", "created_from", "created_to"] {
+            let error = parse(&format!("{parameter}=nope")).unwrap_err();
+            assert!(error.contains(parameter), "{error}");
+        }
     }
 
     #[test]

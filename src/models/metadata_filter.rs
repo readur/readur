@@ -6,7 +6,7 @@ use ts_rs::TS;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::metadata::{check_text, parse_iso_date, NormalizedValue};
+use super::metadata::{check_storable_text, parse_iso_date, scalar_schema, NormalizedValue};
 
 /// Most metadata conditions one list or search may combine.
 pub const MAX_METADATA_CONDITIONS: usize = 10;
@@ -50,11 +50,6 @@ pub struct MetadataCondition {
     pub value: Option<Value>,
 }
 
-/// `Value` alone would tell an assistant nothing about the accepted types.
-fn scalar_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "type": ["string", "number", "boolean"] })
-}
-
 impl MetadataCondition {
     /// The value to compare with, as the column type it is stored in; `None` for `empty`.
     /// Text is also a date to `eq` and `ne` if it reads as one: only the field knows which is meant.
@@ -65,7 +60,7 @@ impl MetadataCondition {
             (Empty, Some(_)) => return Err("empty takes no value".to_string()),
             (_, None) => return Err("a value is required".to_string()),
             (Eq | Ne | Contains, Some(Value::String(text))) => {
-                check_text("value", text, MAX_METADATA_CONDITION_CHARS)?;
+                check_storable_text("value", text, MAX_METADATA_CONDITION_CHARS)?;
                 NormalizedValue::Text(text.clone())
             }
             (Contains, _) => return Err("contains needs a text value".to_string()),

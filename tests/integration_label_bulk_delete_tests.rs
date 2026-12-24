@@ -379,8 +379,11 @@ async fn deleting_a_label_while_it_is_assigned_never_errors() {
 
         assert_eq!(deleted, StatusCode::NO_CONTENT, "round {round}");
         for status in assigned {
+            // 200 means already assigned, which only the bulk add can have done.
             assert!(
-                status == StatusCode::CREATED || status == StatusCode::NOT_FOUND,
+                status == StatusCode::CREATED
+                    || status == StatusCode::NOT_FOUND
+                    || (status == StatusCode::OK && bulk_status == StatusCode::OK),
                 "round {round}: assigning a label being deleted returned {status}"
             );
         }

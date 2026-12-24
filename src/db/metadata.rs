@@ -258,12 +258,23 @@ impl Database {
         field_id: Uuid,
         user_id: Uuid,
     ) -> Result<bool, MetadataError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| internal("starting metadata field deletion", e))?;
+        lock_documents_using(&mut tx, user_id, field_id)
+            .await
+            .map_err(|e| internal("locking documents for metadata field deletion", e))?;
         let result = sqlx::query("DELETE FROM metadata_fields WHERE id = $1 AND user_id = $2")
             .bind(field_id)
             .bind(user_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(|e| internal("deleting metadata field", e))?;
+        tx.commit()
+            .await
+            .map_err(|e| internal("committing metadata field deletion", e))?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -394,6 +405,35 @@ impl Database {
             .await
             .map_err(|e| internal("committing document metadata update", e))
     }
+}
+
+/// Locks, in id order, the user's documents whose rows go when a label or metadata field with this
+/// id is deleted: those carrying the label or holding a value of the field or of the label's
+/// fields. Call it before that deletion. Deleting the documents cascades to the same rows in
+/// another order, so without a common first lock the two could deadlock.
+///
+/// `KEY SHARE` conflicts with deleting a document and with the `FOR UPDATE` of label and metadata
+/// edits, but not with reads, other updates or foreign-key checks.
+pub(crate) async fn lock_documents_using(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    label_or_field_id: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "SELECT id FROM documents \
+         WHERE user_id = $1 AND id IN ( \
+             SELECT document_id FROM document_labels WHERE label_id = $2 \
+             UNION ALL \
+             SELECT dm.document_id FROM document_metadata dm \
+             JOIN metadata_fields mf ON mf.id = dm.field_id \
+             WHERE mf.id = $2 OR mf.label_id = $2) \
+         ORDER BY id FOR KEY SHARE",
+    )
+    .bind(user_id)
+    .bind(label_or_field_id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Locks the labels of the given fields, then the user's fields themselves, and returns those by

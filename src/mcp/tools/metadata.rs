@@ -258,11 +258,19 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn set_document_metadata_requires_an_explicit_value_list() {
+    fn set_document_metadata_explains_its_value_list() {
         let router = ReadurMcp::metadata_router();
         let tool = router.get("set_document_metadata").expect("tool exists");
         let required = tool.input_schema["required"].as_array().unwrap();
         assert!(required.contains(&json!("values")), "{required:?}");
+
+        let change = &tool.input_schema["$defs"]["DocumentMetadataValueInput"];
+        assert_eq!(
+            change["properties"]["value"]["type"],
+            json!(["string", "number", "boolean", "null"])
+        );
+        let required = change["required"].as_array().unwrap();
+        assert!(required.contains(&json!("value")), "{required:?}");
     }
 
     #[test]
