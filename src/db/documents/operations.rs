@@ -40,8 +40,9 @@ impl Database {
     /// of a half-created document uses `delete_document`, which records
     /// nothing.
     ///
-    /// The documents are locked in id order first, like bulk label and metadata
-    /// edits lock them, so the two cannot deadlock.
+    /// To avoid deadlocks, the documents' OCR jobs are locked first, as OCR
+    /// writers do (the delete cascades into `ocr_queue`), then the documents in
+    /// id order, as bulk label and metadata edits do (they never lock a job).
     pub async fn bulk_delete_documents(
         &self,
         document_ids: &[Uuid],
@@ -52,6 +53,20 @@ impl Database {
         if document_ids.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
+
+        let mut tx = self.pool.begin().await?;
+        // One gap remains: a job queued after this statement and claimed while
+        // the delete below runs can still deadlock with it, and PostgreSQL then
+        // aborts one of the two. Once the documents are locked, the foreign key
+        // keeps new jobs out.
+        let mut lock_jobs = QueryBuilder::<Postgres>::new(
+            "SELECT 1 FROM ocr_queue WHERE document_id IN (SELECT id FROM documents WHERE id = ANY(",
+        );
+        lock_jobs.push_bind(document_ids);
+        lock_jobs.push(")");
+        apply_role_based_filter(&mut lock_jobs, user_id, user_role);
+        lock_jobs.push(") ORDER BY id FOR UPDATE");
+        lock_jobs.build().execute(&mut *tx).await?;
 
         let mut query = QueryBuilder::<Postgres>::new(
             "WITH locked AS (SELECT id FROM documents WHERE id = ANY(",
@@ -88,11 +103,12 @@ impl Database {
 
         let deleted_ids: Vec<Uuid> = query
             .build()
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
             .await?
             .iter()
             .map(|row| row.get("id"))
             .collect();
+        tx.commit().await?;
         let failed_ids = document_ids
             .iter()
             .filter(|id| !deleted_ids.contains(id))
