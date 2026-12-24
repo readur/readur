@@ -10,10 +10,18 @@ function Harness({ paramKey = 'document' }: { paramKey?: string }) {
     <div>
       <output aria-label={`${paramKey} id`}>{drawer.id ?? 'none'}</output>
       <output aria-label={`${paramKey} href`}>{drawer.href('z9')}</output>
-      <button type="button" onClick={() => drawer.open('a1')}>open {paramKey} a1</button>
-      <button type="button" onClick={() => drawer.open('b2')}>open {paramKey} b2</button>
-      <button type="button" onClick={() => drawer.step('c3')}>step {paramKey} c3</button>
-      <button type="button" onClick={() => drawer.close()}>close {paramKey}</button>
+      <button type="button" onClick={() => drawer.open('a1')}>
+        open {paramKey} a1
+      </button>
+      <button type="button" onClick={() => drawer.open('b2')}>
+        open {paramKey} b2
+      </button>
+      <button type="button" onClick={() => drawer.step('c3')}>
+        step {paramKey} c3
+      </button>
+      <button type="button" onClick={() => drawer.close()}>
+        close {paramKey}
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -33,8 +41,12 @@ function Probe() {
   return (
     <>
       <output aria-label="url">{location.pathname + location.search + location.hash}</output>
-      <button type="button" onClick={() => navigate(-1)}>back</button>
-      <button type="button" onClick={() => navigate(1)}>forward</button>
+      <button type="button" onClick={() => navigate(-1)}>
+        back
+      </button>
+      <button type="button" onClick={() => navigate(1)}>
+        forward
+      </button>
     </>
   );
 }
@@ -81,6 +93,16 @@ describe('useDrawerParam', () => {
     expect(url()).toBe('/home');
   });
 
+  it('closes again after Forward reopened it', async () => {
+    const { user, url } = setup(['/documents']);
+    await user.click(screen.getByRole('button', { name: 'open document a1' }));
+    await user.click(screen.getByRole('button', { name: 'close document' }));
+    await user.click(screen.getByRole('button', { name: 'forward' }));
+    expect(url()).toBe('/documents?document=a1');
+    await user.click(screen.getByRole('button', { name: 'close document' }));
+    expect(url()).toBe('/documents');
+  });
+
   it('goes back only once when closed twice before the URL changes (a delete that also drops the id)', async () => {
     const { user, url } = setup(['/home', '/sources']);
     await user.click(screen.getByRole('button', { name: 'open document a1' }));
@@ -109,7 +131,9 @@ describe('useDrawerParam', () => {
 
   it('builds an href that keeps the current params', () => {
     setup(['/search?q=lease&document=x7']);
-    expect(screen.getByRole('status', { name: 'document href' })).toHaveTextContent('/search?q=lease&document=z9');
+    expect(screen.getByRole('status', { name: 'document href' })).toHaveTextContent(
+      '/search?q=lease&document=z9',
+    );
   });
 
   it('keeps two drawers apart', async () => {

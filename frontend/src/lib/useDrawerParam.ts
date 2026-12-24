@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, type Location } from 'react-router-dom';
 
 /** `location.state.drawers[key]` marks a history entry that `open()` pushed for that drawer. */
@@ -48,6 +48,10 @@ export function useDrawerParam(key: string): DrawerParam {
   // The history entry already closed: a second close() before the URL changes (a delete handler
   // and a "that record is gone" effect both closing) must not go back a further entry.
   const closedEntry = useRef<string | null>(null);
+  useEffect(() => {
+    // Forward leads back to the same entry, where the drawer must close again.
+    if (id === null) closedEntry.current = null;
+  }, [id]);
 
   const linkState = useMemo<LocationState>(
     () => ({ ...state, [DRAWER_STATE]: { ...state[DRAWER_STATE], [key]: true } }),
@@ -75,7 +79,10 @@ export function useDrawerParam(key: string): DrawerParam {
       return;
     }
     const { [key]: _drop, ...marks } = state[DRAWER_STATE] ?? {};
-    navigate(urlWith(location, key, null), { replace: true, state: { ...state, [DRAWER_STATE]: marks } });
+    navigate(urlWith(location, key, null), {
+      replace: true,
+      state: { ...state, [DRAWER_STATE]: marks },
+    });
   }, [id, opened, navigate, location, key, state]);
 
   const href = useCallback((next: string) => urlWith(location, key, next), [location, key]);
