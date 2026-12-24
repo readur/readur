@@ -47,19 +47,18 @@ export function parseDecimal(raw: string): DecimalResult {
 
 const lastSeparator = (text: string) => Math.max(text.lastIndexOf('.'), text.lastIndexOf(','));
 
-/** Intl rounds to three decimals by default; a double never needs more than this. */
-const ALL_DECIMALS = 20;
+/**
+ * Every digit of a double, however small it is: Intl rounds to three decimals by default, and a
+ * limit in decimals would show a tiny number as 0.
+ */
+const ALL_DIGITS = { maximumSignificantDigits: 17 };
 
 /** A number with the language's decimal separator and no grouping, so it can be typed back. */
-export function formatDecimal(value: number, lng: string, minimumFractionDigits = 0): string {
-  return new Intl.NumberFormat(lng, {
-    useGrouping: false,
-    minimumFractionDigits,
-    maximumFractionDigits: ALL_DECIMALS,
-  }).format(value);
+export function formatDecimal(value: number, lng: string): string {
+  return new Intl.NumberFormat(lng, { useGrouping: false, ...ALL_DIGITS }).format(value);
 }
 
 /** A number for reading only, with the language's thousands separators. */
 export function formatGrouped(value: number, lng: string): string {
-  return new Intl.NumberFormat(lng, { maximumFractionDigits: ALL_DECIMALS }).format(value);
+  return new Intl.NumberFormat(lng, ALL_DIGITS).format(value);
 }

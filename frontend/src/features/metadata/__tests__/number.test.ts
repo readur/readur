@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDecimal, parseDecimal } from '../number';
+import { formatDecimal, formatGrouped, parseDecimal } from '../number';
 
 describe('parseDecimal', () => {
   it.each([
@@ -61,5 +61,13 @@ describe('formatDecimal', () => {
     }
     expect(formatDecimal(0.1, 'en')).toBe('0.1');
     expect(formatDecimal(-3, 'de')).toBe('-3');
+  });
+
+  it('shows every digit, also of tiny numbers', () => {
+    expect(formatDecimal(1e-21, 'en')).toBe('0.000000000000000000001');
+    expect(formatGrouped(1e-21, 'en')).toBe('0.000000000000000000001');
+    for (const value of [0.1, 0.1 + 0.2, 4.35, 123456789012.345, 999999999999999, 5e-324]) {
+      expect(Number(formatDecimal(value, 'en'))).toBe(value);
+    }
   });
 });
