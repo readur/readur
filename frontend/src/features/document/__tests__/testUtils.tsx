@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AuthContext } from '../../../contexts/AuthContext';
 import type { Document, OcrResponse } from '../../../services/api';
@@ -108,8 +108,8 @@ function ListPage({ list }: { list?: DocumentListProvider }) {
 export interface RenderDrawerOptions {
   /** The page URL with the drawer open on it. */
   path?: string;
-  /** The page visited before it. */
-  from?: string;
+  /** Uses the browser's own history, starting at `path`, instead of one in memory. */
+  browserHistory?: boolean;
   /** Rendered next to the page, inside the router. */
   extra?: ReactNode;
   /** What the page under the drawer registers (its rows, for ↑/↓ and row updates). */
@@ -120,14 +120,16 @@ export interface RenderDrawerOptions {
 /** The document drawer over a stand-in page at `path` (default `/documents?document=doc-1`). */
 export function renderDrawer({
   path = '/documents?document=doc-1',
-  from,
+  browserHistory = false,
   extra,
   list,
   user = testUser,
 }: RenderDrawerOptions = {}) {
+  if (browserHistory) window.history.pushState(null, '', path);
+  const Router = browserHistory ? BrowserRouter : MemoryRouter;
   return render(
     <Providers user={user}>
-      <MemoryRouter initialEntries={from ? [from, path] : [path]}>
+      <Router {...(browserHistory ? {} : { initialEntries: [path] })}>
         <DocumentDrawerProvider>
           <Routes>
             <Route path="*" element={<ListPage list={list} />} />
@@ -135,7 +137,7 @@ export function renderDrawer({
           <DocumentDrawerHost />
           {extra}
         </DocumentDrawerProvider>
-      </MemoryRouter>
+      </Router>
     </Providers>,
   );
 }

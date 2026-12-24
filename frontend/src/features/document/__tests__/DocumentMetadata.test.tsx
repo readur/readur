@@ -527,42 +527,64 @@ describe('leaving the drawer with unsaved edits', () => {
       go = useNavigate();
       return null;
     };
+    /** Opens the document over the list, as a click there does. */
     const start = async (user: User) => {
       load(metadata());
-      const section = await openMetadataTab(user, {
-        from: '/home',
-        path: '/documents?document=doc-1',
-        extra: <Navigator />,
-      });
-      return section;
+      renderDrawer({ path: '/documents', browserHistory: true, extra: <Navigator /> });
+      act(() => go('/documents?document=doc-1', { state: { drawers: { document: true } } }));
+      await screen.findByRole('dialog', { name: 'invoice.pdf' });
+      await user.click(screen.getByRole('tab', { name: 'Metadata' }));
+      return screen.findByRole('region', { name: 'Custom metadata' });
+    };
+    const redirected = () => {
+      go('/settings');
+      go('/settings/ocr', { replace: true });
     };
 
     it.each([
-      ['Back', () => go(-1), '/home'],
+      ['Back', () => go(-1), '/documents'],
+      ['a link to another page', () => go('/home'), '/home'],
+      ['a link that redirects', redirected, '/settings/ocr'],
       [
-        'a link to another document',
-        () => go('/documents?document=doc-2'),
+        'another document in its place',
+        () => go('/documents?document=doc-2', { replace: true }),
         '/documents?document=doc-2',
       ],
-    ])(
-      'asks after %s, returns to the edits, or lets them go',
-      async (_name, leave, destination) => {
-        const user = userEvent.setup();
-        const section = await start(user);
-        await user.type(textbox(section, 'Proveedor'), 'ACME');
-        act(leave);
-        await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
-        await waitFor(() => expect(url()).toBe('/documents?document=doc-1'));
-        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-        expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+    ])('asks after %s, and undoes it or lets the edits go', async (_name, leave, destination) => {
+      const user = userEvent.setup();
+      const section = await start(user);
+      const supplier = textbox(section, 'Proveedor');
+      await user.type(supplier, 'ACME');
+      act(leave);
+      const dialog = await question();
+      expect(url()).toBe(destination);
+      await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(url()).toBe('/documents?document=doc-1'));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(supplier).toHaveValue('ACME');
 
-        act(leave);
-        await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
-        await waitFor(() => expect(section).not.toBeInTheDocument());
-        expect(url()).toBe(destination);
-        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-      },
-    );
+      act(leave);
+      await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(url()).toBe(destination);
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['Back', () => go(-1)],
+      ['a link that redirects', redirected],
+    ])('after staying despite %s, closing returns to the list', async (_name, leave) => {
+      const user = userEvent.setup();
+      const section = await start(user);
+      const supplier = textbox(section, 'Proveedor');
+      await user.type(supplier, 'ACME');
+      act(leave);
+      await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(url()).toBe('/documents?document=doc-1'));
+      await user.clear(supplier);
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(url()).toBe('/documents'));
+    });
 
     it('goes at once without edits', async () => {
       const section = await start(userEvent.setup());

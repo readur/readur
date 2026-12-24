@@ -34,6 +34,12 @@ export function useUnsavedChanges(isDirty: boolean) {
   }, [isDirty, unsaved, id]);
 }
 
+/** The place of the current entry in the history, as React Router's `BrowserRouter` numbers it. */
+function historyPosition(): number | null {
+  const position: unknown = window.history.state?.idx;
+  return typeof position === 'number' ? position : null;
+}
+
 /** Runs its action at once, or once someone agrees to lose their edits. */
 export type ConfirmLeave = (leave: () => void) => void;
 
@@ -47,7 +53,7 @@ export interface UnsavedChangesGuardProps {
 /**
  * Asks before the edits of a form inside it are dropped: by an action that uses `confirmLeave`, or
  * by an address that changed without asking, as the browser's Back does. That change cannot be
- * stopped, so the document stays on screen, and "Keep editing" goes back to its address.
+ * stopped, so the document stays on screen, and "Keep editing" returns to it in the history.
  */
 export function UnsavedChangesGuard({ target, children }: UnsavedChangesGuardProps) {
   const { t } = useTranslation();
@@ -57,7 +63,7 @@ export function UnsavedChangesGuard({ target, children }: UnsavedChangesGuardPro
   const [unsaved] = useState(() => new Set<string>());
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [shown, setShown] = useState(target);
-  const address = useRef(location);
+  const place = useRef({ location, position: historyPosition() });
   const left = target !== shown;
   // While the drawer animates closed (shown is null), its form still reports the edits given up.
   const isAsked = left && shown !== null && unsaved.size > 0 && expected?.current !== target;
@@ -65,7 +71,7 @@ export function UnsavedChangesGuard({ target, children }: UnsavedChangesGuardPro
 
   useEffect(() => {
     if (left) return;
-    address.current = location;
+    place.current = { location, position: historyPosition() };
     if (expected) expected.current = undefined;
   }, [left, target, location, expected]);
 
@@ -76,7 +82,12 @@ export function UnsavedChangesGuard({ target, children }: UnsavedChangesGuardPro
 
   const stay = () => {
     setPending(null);
-    if (isAsked) navigate(address.current, { state: address.current.state });
+    if (!isAsked) return;
+    const { location: from, position } = place.current;
+    const now = historyPosition();
+    // Whatever led away, Back, Forward or a link that redirected, is undone by the same distance.
+    if (position !== null && now !== null && position !== now) navigate(position - now);
+    else navigate(from, { replace: true, state: from.state });
   };
 
   const discard = () => {
