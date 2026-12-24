@@ -276,7 +276,14 @@ pub struct DocumentMetadataResponse {
 
 fn validate_name(name: &str) -> Result<(), MetadataError> {
     check_storable_text("Name", name, MAX_METADATA_NAME_CHARS)
-        .map_err(MetadataError::invalid_field_name)
+        .map_err(MetadataError::invalid_field_name)?;
+    // Two names that differ only in this look the same, and the settings dialog trims names.
+    if name.trim() != name {
+        return Err(MetadataError::invalid_field_name(
+            "Name cannot start or end with whitespace",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_description(description: Option<&str>) -> Result<(), MetadataError> {
@@ -490,6 +497,8 @@ mod tests {
             (name(MAX_METADATA_NAME_CHARS), None, true),
             (name(MAX_METADATA_NAME_CHARS + 1), None, false),
             (" ".to_string(), None, false),
+            ("Amount ".to_string(), None, false),
+            ("Invoice no.".to_string(), None, true),
             ("a\0b".to_string(), None, false),
             (
                 name(1),
