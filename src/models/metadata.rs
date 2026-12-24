@@ -74,27 +74,8 @@ impl MetadataFieldType {
                 let text = value
                     .as_str()
                     .ok_or_else(|| MetadataError::invalid_value(field_id, "expected a string"))?;
-                if text.trim().is_empty() {
-                    return Err(MetadataError::invalid_value(
-                        field_id,
-                        "text value cannot be empty",
-                    ));
-                }
-                if text.contains('\0') {
-                    return Err(MetadataError::invalid_value(
-                        field_id,
-                        "text value cannot contain NUL characters",
-                    ));
-                }
-                if text.chars().count() > MAX_METADATA_TEXT_CHARS {
-                    return Err(MetadataError::invalid_value(
-                        field_id,
-                        format!(
-                            "text value cannot be longer than {} characters",
-                            MAX_METADATA_TEXT_CHARS
-                        ),
-                    ));
-                }
+                check_text("text value", text, MAX_METADATA_TEXT_CHARS)
+                    .map_err(|reason| MetadataError::invalid_value(field_id, reason))?;
                 Ok(NormalizedValue::Text(text.to_string()))
             }
             MetadataFieldType::Number => {
@@ -146,6 +127,23 @@ impl MetadataFieldType {
             }
         }
     }
+}
+
+/// Checks that `text` is not blank, can be stored and has at most `max_chars` characters. The
+/// error names it `what`.
+pub(crate) fn check_text(what: &str, text: &str, max_chars: usize) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err(format!("{what} cannot be empty"));
+    }
+    if text.contains('\0') {
+        return Err(format!("{what} cannot contain NUL characters"));
+    }
+    if text.chars().count() > max_chars {
+        return Err(format!(
+            "{what} cannot be longer than {max_chars} characters"
+        ));
+    }
+    Ok(())
 }
 
 /// Parses exactly `YYYY-MM-DD` with years 0001-9999: no missing padding, signs or longer years,
@@ -254,19 +252,7 @@ pub struct DocumentMetadataResponse {
 }
 
 fn validate_name(name: &str, invalid: fn(String) -> MetadataError) -> Result<(), MetadataError> {
-    if name.trim().is_empty() {
-        return Err(invalid("Name cannot be empty".to_string()));
-    }
-    if name.contains('\0') {
-        return Err(invalid("Name cannot contain NUL characters".to_string()));
-    }
-    if name.chars().count() > MAX_METADATA_NAME_CHARS {
-        return Err(invalid(format!(
-            "Name cannot be longer than {} characters",
-            MAX_METADATA_NAME_CHARS
-        )));
-    }
-    Ok(())
+    check_text("Name", name, MAX_METADATA_NAME_CHARS).map_err(invalid)
 }
 
 fn validate_description(description: Option<&str>) -> Result<(), MetadataError> {
