@@ -187,11 +187,7 @@ async fn refused_changes_leave_every_value_alone() {
     }
 
     // Neither another user nor an administrator can write, or learn that the document exists.
-    let admin = ctx.auth_helper().create_admin_user().await;
-    let admin_token = ctx
-        .auth_helper()
-        .login_user(&admin.username, &admin.password)
-        .await;
+    let (_, admin_token) = create_admin_and_token(&ctx).await;
     let expected = (missing, "METADATA_DOCUMENT_NOT_FOUND");
     for writer in [&other_token, &admin_token] {
         for values in [
@@ -328,6 +324,18 @@ async fn an_option_in_use_cannot_be_removed() {
     assert_eq!(field["options"], json!(["USD", "EUR"]));
 }
 
+/// Two documents of the user, the one with the smaller id first in the result and last in the table.
+async fn create_documents_in_reverse(ctx: &TestContext, user_id: Uuid) -> (Uuid, Uuid) {
+    let (low, high) = ordered_ids();
+    for document_id in [high, low] {
+        let mut document = create_test_document(user_id);
+        document.id = document_id;
+        document.file_hash = Some(format!("{:064x}", document_id.as_u128()));
+        ctx.state().db.create_document(document).await.unwrap();
+    }
+    (low, high)
+}
+
 #[tokio::test]
 async fn concurrent_changes_of_different_fields_both_persist() {
     let ctx = TestContext::new().await;
@@ -394,18 +402,7 @@ async fn saving_fields_of_a_label_being_deleted_does_not_deadlock() {
             .await
             .unwrap();
 
-        let mut deleter = pool.begin().await.unwrap();
-        sqlx::query("SET LOCAL statement_timeout = '30s'")
-            .execute(&mut *deleter)
-            .await
-            .unwrap();
-        let delete = async {
-            sqlx::query("DELETE FROM labels WHERE id = $1")
-                .bind(label)
-                .execute(&mut *deleter)
-                .await?;
-            deleter.commit().await
-        };
+        let delete = ctx.state().db.delete_label_for_user(label, user_id);
 
         let values = json!([
             { "field_id": low, "value": "a" },
@@ -436,7 +433,7 @@ async fn saving_fields_of_a_label_being_deleted_does_not_deadlock() {
     let (deleted, (status, error)) = tokio::time::timeout(HANG, scenario)
         .await
         .expect("the sessions hang");
-    deleted.expect("the label is deleted");
+    assert!(deleted.expect("no deadlock"), "the label is deleted");
     assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
     assert_eq!(error["code"], "METADATA_FIELD_NOT_FOUND");
 }
@@ -496,13 +493,7 @@ async fn bulk_delete_locks_documents_in_the_order_bulk_edits_do() {
     let ctx = TestContext::new().await;
     let db = &ctx.state().db;
     let (user_id, _) = create_user_and_token(&ctx).await;
-    let (low, high) = ordered_ids();
-    for document_id in [high, low] {
-        let mut document = create_test_document(user_id);
-        document.id = document_id;
-        document.file_hash = Some(format!("{:064x}", document_id.as_u128()));
-        db.create_document(document).await.unwrap();
-    }
+    let (low, high) = create_documents_in_reverse(&ctx, user_id).await;
 
     let scenario = async {
         let mut edit = db.pool.begin().await.unwrap();
@@ -529,6 +520,57 @@ async fn bulk_delete_locks_documents_in_the_order_bulk_edits_do() {
     let (deleted, failed) = deleted.unwrap();
     assert_eq!(deleted.len(), 2);
     assert!(failed.is_empty());
+}
+
+/// Deleting a field or a label removes rows that deleting its documents removes too. It must wait
+/// for the first document before it holds the second or any of those rows.
+#[tokio::test]
+async fn deleting_a_definition_does_not_deadlock_with_deleting_its_documents() {
+    let ctx = TestContext::new().await;
+    let db = &ctx.state().db;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    for delete_label in [false, true] {
+        let (low, high) = create_documents_in_reverse(&ctx, user_id).await;
+        let label = create_label(&ctx, &token, &format!("Factura {delete_label}")).await;
+        let field = create_field(&ctx, &token, Some(label), "Importe", "number", None).await;
+        for document_id in [high, low] {
+            set_labels(&ctx, &token, document_id, &[label]).await;
+            let values = json!([{ "field_id": field, "value": 5 }]);
+            let (status, saved) = set_metadata(&ctx, &token, document_id, values).await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+        }
+
+        let scenario = async {
+            let mut deleter = db.pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM documents WHERE id = $1 FOR UPDATE")
+                .bind(low)
+                .execute(&mut *deleter)
+                .await
+                .unwrap();
+            let definition = async {
+                if delete_label {
+                    db.delete_label_for_user(label, user_id).await.unwrap()
+                } else {
+                    let deleted = db.delete_metadata_field_for_user(field, user_id).await;
+                    deleted.unwrap()
+                }
+            };
+            let documents = async {
+                wait_for_blocked_sessions(&db.pool, 1).await;
+                sqlx::query("DELETE FROM documents WHERE id = ANY($1)")
+                    .bind(vec![low, high])
+                    .execute(&mut *deleter)
+                    .await
+                    .expect("no deadlock");
+                deleter.commit().await.unwrap();
+            };
+            tokio::join!(definition, documents).0
+        };
+        let deleted = tokio::time::timeout(HANG, scenario)
+            .await
+            .expect("the sessions hang");
+        assert!(deleted, "label: {delete_label}");
+    }
 }
 
 #[tokio::test]

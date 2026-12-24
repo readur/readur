@@ -2,7 +2,10 @@ use anyhow::Result;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::db::{sanitize::ToDb, unique_violation::violates_unique_constraint, Database};
+use crate::db::{
+    metadata::lock_documents_using, sanitize::ToDb, unique_violation::violates_unique_constraint,
+    Database,
+};
 use crate::errors::label::LabelError;
 use crate::models::label::{CreateLabel, Label, UpdateLabel, MAX_LABELS_PER_USER};
 
@@ -271,15 +274,18 @@ impl Database {
         .await
     }
 
-    /// Deletes one of the user's labels (its assignments go with it, by cascade). `false` when the
+    /// Deletes one of the user's labels (its assignments and metadata fields go with it, by cascade). `false` when the
     /// user has no such label: the ownership check is the delete's own `WHERE`, so a label of
     /// another user is never touched and there is nothing to race with.
     pub async fn delete_label_for_user(&self, label_id: Uuid, user_id: Uuid) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        lock_documents_using(&mut tx, user_id, label_id).await?;
         let result = sqlx::query("DELETE FROM labels WHERE id = $1 AND user_id = $2")
             .bind(label_id)
             .bind(user_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(result.rows_affected() > 0)
     }
 
