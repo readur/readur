@@ -6,6 +6,7 @@ export type SectionId =
   | 'server'
   | 'api-keys'
   | 'labels'
+  | 'metadata'
   | 'debug'
   | 'appearance';
 
@@ -215,6 +216,15 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'settings.sections.labels',
     fallback: 'Labels',
     entries: [e('labels', 'labels.actions.createLabel', 'Create Label')],
+  },
+  {
+    id: 'metadata',
+    label: 'settings.sections.metadata',
+    fallback: 'Document metadata',
+    entries: [
+      e('metadata-general-fields-heading', 'metadata.settings.generalFields', 'General fields'),
+      e('metadata-labels-heading', 'metadata.settings.labels', 'Labels'),
+    ],
   },
   {
     id: 'debug',

@@ -154,6 +154,18 @@
   padding: var(--s-4) var(--s-5) var(--s-5);
 }
 
+.detailsStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.emptyMetadata {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-meta);
+}
+
 /* States */
 
 .loading {

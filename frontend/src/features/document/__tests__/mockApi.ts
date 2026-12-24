@@ -42,6 +42,10 @@ export function createApiMock() {
       getDocumentLabels: vi.fn(),
       setDocumentLabels: vi.fn(),
     },
+    metadataService: {
+      getDocumentMetadata: vi.fn(),
+      setDocumentMetadata: vi.fn(),
+    },
     sourcesService: {
       list: vi.fn(),
     },
@@ -70,6 +74,12 @@ export function primeApi(m: ApiMock) {
   m.labelService.list.mockResolvedValue({ data: [] });
   m.labelService.getDocumentLabels.mockResolvedValue({ data: [] });
   m.labelService.setDocumentLabels.mockResolvedValue({ data: {} });
+  m.metadataService.getDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'doc-1', fields: [], values: [] },
+  });
+  m.metadataService.setDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'doc-1', fields: [], values: [] },
+  });
   m.sharedLinksService.listByDocument.mockResolvedValue({ data: [] });
   m.sourcesService.list.mockResolvedValue({ data: [] });
   window.localStorage.clear();

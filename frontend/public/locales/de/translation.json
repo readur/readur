@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Server",
       "users": "Benutzer",
-      "account": "Konto"
+      "account": "Konto",
+      "metadata": "Dokumentmetadaten"
     },
     "summary": {
       "advanced": "Fenster {{w}} · Morphologie {{m}} · Ausgleich {{h}} · Bilder speichern {{s}}",
@@ -2259,7 +2260,8 @@
       "text": "Text",
       "details": "Details",
       "comments": "Kommentare",
-      "links": "Freigabelinks"
+      "links": "Freigabelinks",
+      "metadata": "Metadaten"
     },
     "meta": {
       "pages_one": "{{count}} Seite",
@@ -3315,6 +3317,94 @@
     "meta": {
       "connections_one": "{{count}} Verbindung",
       "connections_other": "{{count}} Verbindungen"
+    }
+  },
+  "metadata": {
+    "loading": "Dokumentmetadaten werden geladen…",
+    "fieldTypes": {
+      "text": "Text",
+      "number": "Zahl",
+      "date": "Datum",
+      "boolean": "Ja / Nein",
+      "select": "Auswahl"
+    },
+    "actions": {
+      "addField": "Feld hinzufügen",
+      "editField": "Feld bearbeiten",
+      "deleteField": "Feld löschen",
+      "save": "Speichern"
+    },
+    "settings": {
+      "intro": "Legen Sie Metadatenfelder für Dokumente fest. Allgemeine Felder gelten für alle Dokumente; die Felder eines Labels gelten nur für Dokumente mit diesem Label.",
+      "generalFields": "Allgemeine Felder",
+      "noGeneralFields": "Noch keine allgemeinen Felder.",
+      "labels": "Labels",
+      "noLabelFields": "Noch keine Metadatenfelder für dieses Label.",
+      "noLabels": "Noch keine Labels. Erstellen Sie Labels im Abschnitt Labels, um Metadatenfelder zuzuordnen."
+    },
+    "counts": {
+      "documents": "Dokumente: {{count}}",
+      "fields": "Felder: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Neues Metadatenfeld",
+      "editTitle": "Metadatenfeld bearbeiten",
+      "name": "Name",
+      "description": "Beschreibung (optional)",
+      "scope": "Gilt für",
+      "scopeImmutable": "Der Geltungsbereich eines Feldes kann nach dem Erstellen nicht geändert werden.",
+      "generalScope": "Alle Dokumente",
+      "fieldType": "Feldtyp",
+      "typeImmutable": "Der Feldtyp kann nach dem Erstellen nicht geändert werden.",
+      "options": "Optionen (eine pro Zeile)"
+    },
+    "validation": {
+      "nameRequired": "Name ist erforderlich",
+      "nameTooLong": "Namen dürfen höchstens 255 Zeichen lang sein.",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein.",
+      "optionsRequired": "Fügen Sie mindestens eine Option hinzu.",
+      "tooManyOptions": "Ein Auswahlfeld kann höchstens 100 Optionen haben.",
+      "optionTooLong": "Optionen dürfen höchstens 255 Zeichen lang sein.",
+      "optionsUnique": "Optionen müssen eindeutig sein.",
+      "invalidNumber": "„{{name}}“ muss eine Zahl sein."
+    },
+    "errors": {
+      "fieldNotFound": "Metadatenfeld nicht gefunden",
+      "documentNotFound": "Dokument nicht gefunden",
+      "duplicateField": "Ein Metadatenfeld mit diesem Namen existiert bereits",
+      "invalidFieldName": "Ungültiger Name für das Metadatenfeld",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein.",
+      "invalidOptions": "Ungültige Feldoptionen",
+      "optionInUse": "Eine Auswahloption wird noch von Dokumentwerten verwendet",
+      "maxFields": "Maximale Anzahl an Metadatenfeldern erreicht",
+      "invalidValue": "Ungültiger Metadatenwert",
+      "duplicateFieldValue": "Ein Metadatenfeld ist mehrfach aufgeführt",
+      "fieldNotApplicable": "Ein Metadatenfeld passt nicht zu den Labels des Dokuments",
+      "tooManyValues": "Zu viele Metadatenwerte",
+      "server": "Serverfehler. Bitte versuchen Sie es später erneut.",
+      "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+      "permissionDenied": "Sie haben keine Berechtigung dafür.",
+      "network": "Der Server ist nicht erreichbar. Prüfen Sie Ihre Verbindung.",
+      "loadFailed": "Dokumentmetadaten konnten nicht geladen werden",
+      "saveFailed": "Speichern fehlgeschlagen",
+      "deleteFailed": "Löschen fehlgeschlagen",
+      "invalidData": "Ungültiges Datenformat vom Server erhalten",
+      "labelNotFound": "Label nicht gefunden"
+    },
+    "delete": {
+      "fieldTitle": "Metadatenfeld löschen",
+      "fieldMessage": "„{{name}}“ löschen? Die Werte werden aus allen Dokumenten entfernt."
+    },
+    "document": {
+      "title": "Benutzerdefinierte Metadaten",
+      "noValues": "Noch keine benutzerdefinierten Metadatenwerte.",
+      "saveFailed": "Die Metadaten konnten nicht gespeichert werden.",
+      "loadFailed": "Benutzerdefinierte Metadaten konnten nicht geladen werden.",
+      "saved": "Metadaten gespeichert",
+      "yes": "Ja",
+      "no": "Nein",
+      "notSet": "Nicht festgelegt",
+      "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder."
     }
   }
 }

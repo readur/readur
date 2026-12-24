@@ -10,6 +10,7 @@ vi.mock('../users/UsersSection', () => ({ default: () => <p>users body</p> }));
 vi.mock('../server/ServerSection', () => ({ default: () => <p>server body</p> }));
 vi.mock('../apiKeys/ApiKeysSection', () => ({ default: () => <p>api keys body</p> }));
 vi.mock('../labels/LabelsSection', () => ({ default: () => <p>labels body</p> }));
+vi.mock('../metadata/MetadataSection', () => ({ default: () => <p>metadata body</p> }));
 vi.mock('../debug/DebugSection', () => ({ default: () => <p>debug body</p> }));
 vi.mock('../appearance/AppearanceSection', () => ({ default: () => <p>appearance body</p> }));
 
@@ -24,6 +25,7 @@ describe('SettingsPage routing', () => {
     ['/settings/server', 'server body', 'Server'],
     ['/settings/api-keys', 'api keys body', 'API keys'],
     ['/settings/labels', 'labels body', 'Labels'],
+    ['/settings/metadata', 'metadata body', 'Document metadata'],
     ['/settings/debug', 'debug body', 'Debug'],
     ['/settings/appearance', 'appearance body', 'Appearance'],
   ])('%s renders its section and marks its link current', async (path, body, link) => {
@@ -79,6 +81,7 @@ describe('SettingsPage admin gating', () => {
       'Server',
       'API keys',
       'Labels',
+      'Document metadata',
       'Debug',
       'Appearance',
     ]);
@@ -90,7 +93,15 @@ describe('SettingsPage admin gating', () => {
     const names = within(nav())
       .getAllByRole('link')
       .map((a) => a.textContent);
-    expect(names).toEqual(['General', 'Account', 'OCR', 'API keys', 'Labels', 'Appearance']);
+    expect(names).toEqual([
+      'General',
+      'Account',
+      'OCR',
+      'API keys',
+      'Labels',
+      'Document metadata',
+      'Appearance',
+    ]);
   });
 
   it.each(['users', 'server', 'debug'])(
@@ -185,7 +196,7 @@ describe('SettingsPage search', () => {
     const field = screen.getByRole('searchbox', { name: 'Search settings' });
     await user.type(field, 'appear');
     await user.keyboard('{Escape}');
-    expect(within(nav()).getAllByRole('link')).toHaveLength(9);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
   });
 });
 

@@ -1041,7 +1041,8 @@
       "ocr": "OCR",
       "server": "Servidor",
       "users": "Usuarios",
-      "account": "Cuenta"
+      "account": "Cuenta",
+      "metadata": "Metadatos del documento"
     },
     "summary": {
       "advanced": "ventana {{w}} · morfología {{m}} · ecualización {{h}} · guardar imágenes {{s}}",
@@ -2259,7 +2260,8 @@
       "text": "Texto",
       "details": "Detalles",
       "comments": "Comentarios",
-      "links": "Enlaces compartidos"
+      "links": "Enlaces compartidos",
+      "metadata": "Metadatos"
     },
     "meta": {
       "pages_one": "{{count}} página",
@@ -3315,6 +3317,94 @@
     "meta": {
       "connections_one": "{{count}} conexión",
       "connections_other": "{{count}} conexiones"
+    }
+  },
+  "metadata": {
+    "loading": "Cargando metadatos del documento…",
+    "fieldTypes": {
+      "text": "Texto",
+      "number": "Número",
+      "date": "Fecha",
+      "boolean": "Sí / No",
+      "select": "Selección"
+    },
+    "actions": {
+      "addField": "Añadir campo",
+      "editField": "Editar campo",
+      "deleteField": "Eliminar campo",
+      "save": "Guardar"
+    },
+    "settings": {
+      "intro": "Define campos de metadatos para los documentos. Los campos generales se aplican a todos los documentos; los campos de una etiqueta solo se aplican a documentos que llevan esa etiqueta.",
+      "generalFields": "Campos generales",
+      "noGeneralFields": "Aún no hay campos generales.",
+      "labels": "Etiquetas",
+      "noLabelFields": "Aún no hay campos de metadatos para esta etiqueta.",
+      "noLabels": "Aún no hay etiquetas. Crea etiquetas en la sección Etiquetas para asociarles campos de metadatos."
+    },
+    "counts": {
+      "documents": "Documentos: {{count}}",
+      "fields": "Campos: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Nuevo campo de metadatos",
+      "editTitle": "Editar campo de metadatos",
+      "name": "Nombre",
+      "description": "Descripción (opcional)",
+      "scope": "Se aplica a",
+      "scopeImmutable": "El ámbito de un campo no se puede cambiar después de crearlo.",
+      "generalScope": "Todos los documentos",
+      "fieldType": "Tipo de campo",
+      "typeImmutable": "El tipo de un campo no se puede cambiar después de crearlo.",
+      "options": "Opciones (una por línea)"
+    },
+    "validation": {
+      "nameRequired": "El nombre es obligatorio",
+      "nameTooLong": "El nombre puede tener como máximo 255 caracteres.",
+      "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
+      "optionsRequired": "Añade al menos una opción.",
+      "tooManyOptions": "Un campo de selección puede tener como máximo 100 opciones.",
+      "optionTooLong": "Las opciones pueden tener como máximo 255 caracteres.",
+      "optionsUnique": "Las opciones deben ser únicas.",
+      "invalidNumber": "«{{name}}» debe ser un número."
+    },
+    "errors": {
+      "fieldNotFound": "Campo de metadatos no encontrado",
+      "documentNotFound": "Documento no encontrado",
+      "duplicateField": "Ya existe un campo de metadatos con este nombre",
+      "invalidFieldName": "Nombre de campo de metadatos no válido",
+      "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
+      "invalidOptions": "Opciones de campo no válidas",
+      "optionInUse": "Una opción de selección sigue en uso por valores de documentos",
+      "maxFields": "Se alcanzó el máximo de campos de metadatos",
+      "invalidValue": "Valor de metadatos no válido",
+      "duplicateFieldValue": "Un campo de metadatos aparece más de una vez",
+      "fieldNotApplicable": "Un campo de metadatos no se aplica a las etiquetas del documento",
+      "tooManyValues": "Demasiados valores de metadatos",
+      "server": "Error del servidor. Inténtalo de nuevo más tarde.",
+      "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+      "permissionDenied": "No tienes permiso para hacer eso.",
+      "network": "No se pudo contactar con el servidor. Comprueba tu conexión.",
+      "loadFailed": "No se pudieron cargar los metadatos del documento",
+      "saveFailed": "No se pudo guardar",
+      "deleteFailed": "No se pudo eliminar",
+      "invalidData": "Se recibió un formato de datos no válido del servidor",
+      "labelNotFound": "Etiqueta no encontrada"
+    },
+    "delete": {
+      "fieldTitle": "Eliminar campo de metadatos",
+      "fieldMessage": "¿Eliminar «{{name}}»? Sus valores se eliminan de todos los documentos."
+    },
+    "document": {
+      "title": "Metadatos personalizados",
+      "noValues": "Aún no hay valores de metadatos personalizados.",
+      "saveFailed": "No se pudieron guardar los metadatos.",
+      "loadFailed": "No se pudieron cargar los metadatos personalizados.",
+      "saved": "Metadatos guardados",
+      "yes": "Sí",
+      "no": "No",
+      "notSet": "Sin definir",
+      "noFields": "Este documento no tiene campos de metadatos personalizados."
     }
   }
 }

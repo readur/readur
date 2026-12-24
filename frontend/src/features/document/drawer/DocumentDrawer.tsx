@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type Key } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type Key } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { RetryHistoryModal } from '../../../components/RetryHistoryModal';
@@ -6,6 +6,7 @@ import { documentService } from '../../../services/api';
 import {
   Button,
   EmptyState,
+  Notice,
   Skeleton,
   SlideOver,
   SplitHandle,
@@ -16,10 +17,13 @@ import {
   TruncatedText,
   useToast,
 } from '../../../ui';
+import { useAuth } from '../../../contexts/AuthContext';
+import type { SetDocumentMetadataRequest } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
 import type { LabelData } from '../../labels';
 import { CommentsPanel, useComments } from '../comments/CommentsPanel';
 import { DocumentDetails } from '../details/DocumentDetails';
+import { useDocumentMetadata } from '../hooks/useDocumentMetadata';
 import { DeleteDocumentDialog, ProcessedImageDialog } from '../DocumentDialogs';
 import { saveBlob } from '../download';
 import { fileKind } from '../format';
@@ -42,7 +46,11 @@ import { PREVIEW_MIN, usePreviewHeight } from './usePreviewHeight';
 import { ocrRetryOutcome } from '../../../lib/ocrRetry';
 import styles from './DocumentDrawer.module.css';
 
-export type DocumentTab = 'text' | 'details' | 'comments' | 'links';
+// Metadata editors are only needed when a document has metadata fields; loading them lazily
+// keeps opening other documents light.
+const DocumentMetadataEditor = lazy(() => import('../details/DocumentMetadataEditor'));
+
+export type DocumentTab = 'text' | 'details' | 'metadata' | 'comments' | 'links';
 
 /** Stepping through records waits this long before loading a preview, so ↑/↓ stays light. */
 export const PREVIEW_DELAY_MS = 200;
@@ -58,7 +66,7 @@ export interface DocumentDrawerProps {
 
 /**
  * Everything about one document in a drawer over the current page: status, facts and actions,
- * labels, the file itself, then its text, details, comments and share links in tabs.
+ * labels, the file itself, then its text, details, metadata, comments and share links in tabs.
  */
 export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerProps) {
   const { t } = useTranslation();
@@ -141,7 +149,11 @@ function DocumentBody({
   const [awaitingRetry, setAwaitingRetry] = useState(false);
   const { document: doc, state, refresh, reload } = useDocument(id, awaitingRetry);
   const { ocr, state: ocrLoad } = useOcrText(doc);
+  const { user } = useAuth();
   const labels = useDocumentLabels(id);
+  const metadataState = useDocumentMetadata(id);
+  const metadata = metadataState.metadata;
+  const canEditMetadata = Boolean(user && doc && user.id === doc.user_id);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
@@ -314,6 +326,28 @@ function DocumentBody({
     });
   };
 
+  const saveMetadata = async (request: SetDocumentMetadataRequest): Promise<boolean> => {
+    try {
+      await metadataState.save(request);
+      toast.show({
+        title: t('metadata.document.saved', 'Metadata saved'),
+        tone: 'success',
+      });
+      return true;
+    } catch (error) {
+      const serverMessage = (error as { response?: { data?: { error?: unknown } } } | null)
+        ?.response?.data?.error;
+      toast.show({
+        title:
+          typeof serverMessage === 'string' && serverMessage
+            ? serverMessage
+            : t('metadata.document.saveFailed', 'Could not save the metadata.'),
+        tone: 'danger',
+      });
+      return false;
+    }
+  };
+
   const noPreview = fileKind(doc.mime_type) === 'other';
 
   return (
@@ -365,6 +399,7 @@ function DocumentBody({
         >
           <Tab id="text">{t('document.tabs.text', 'Text')}</Tab>
           <Tab id="details">{t('document.tabs.details', 'Details')}</Tab>
+          <Tab id="metadata">{t('document.tabs.metadata', 'Metadata')}</Tab>
           <Tab id="comments">
             {t('document.tabs.comments', 'Comments')}
             {comments.count > 0 ? (
@@ -393,6 +428,35 @@ function DocumentBody({
             retry={retry}
             onShowRetryHistory={() => setHistoryOpen(true)}
           />
+        </TabPanel>
+        <TabPanel id="metadata" className={styles.panel}>
+          <div className={styles.detailsStack}>
+            {metadata && metadata.fields.length > 0 ? (
+              <Suspense fallback={null}>
+                <DocumentMetadataEditor
+                  metadata={metadata}
+                  editable={canEditMetadata}
+                  onSave={saveMetadata}
+                />
+              </Suspense>
+            ) : metadataState.state === 'ready' ? (
+              <p className={styles.emptyMetadata}>
+                {t('metadata.document.noFields', 'No custom metadata fields for this document.')}
+              </p>
+            ) : null}
+            {metadataState.state === 'error' ? (
+              <Notice
+                tone="danger"
+                action={
+                  <Button size="sm" variant="ghost" onPress={metadataState.retry}>
+                    {t('document.retry', 'Try again')}
+                  </Button>
+                }
+              >
+                {t('metadata.document.loadFailed', "Couldn't load custom metadata.")}
+              </Notice>
+            ) : null}
+          </div>
         </TabPanel>
         <TabPanel id="comments" className={styles.panel}>
           <CommentsPanel documentId={doc.id} comments={comments} />

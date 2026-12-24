@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Serveur",
       "users": "Utilisateurs",
-      "account": "Compte"
+      "account": "Compte",
+      "metadata": "Métadonnées du document"
     },
     "summary": {
       "advanced": "fenêtre {{w}} · morphologie {{m}} · égalisation {{h}} · images {{s}}",
@@ -2259,7 +2260,8 @@
       "text": "Texte",
       "details": "Détails",
       "comments": "Commentaires",
-      "links": "Liens de partage"
+      "links": "Liens de partage",
+      "metadata": "Métadonnées"
     },
     "meta": {
       "pages_one": "{{count}} page",
@@ -3315,6 +3317,94 @@
     "meta": {
       "connections_one": "{{count}} connexion",
       "connections_other": "{{count}} connexions"
+    }
+  },
+  "metadata": {
+    "loading": "Chargement des métadonnées du document…",
+    "fieldTypes": {
+      "text": "Texte",
+      "number": "Nombre",
+      "date": "Date",
+      "boolean": "Oui / Non",
+      "select": "Liste"
+    },
+    "actions": {
+      "addField": "Ajouter un champ",
+      "editField": "Modifier le champ",
+      "deleteField": "Supprimer le champ",
+      "save": "Enregistrer"
+    },
+    "settings": {
+      "intro": "Définissez des champs de métadonnées pour les documents. Les champs généraux s’appliquent à tous les documents ; les champs d’une étiquette s’appliquent uniquement aux documents portant cette étiquette.",
+      "generalFields": "Champs généraux",
+      "noGeneralFields": "Aucun champ général pour le moment.",
+      "labels": "Étiquettes",
+      "noLabelFields": "Aucun champ de métadonnées pour cette étiquette pour l'instant.",
+      "noLabels": "Aucune étiquette pour l'instant. Créez des étiquettes dans la section Étiquettes pour leur associer des champs de métadonnées."
+    },
+    "counts": {
+      "documents": "Documents : {{count}}",
+      "fields": "Champs : {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Nouveau champ de métadonnées",
+      "editTitle": "Modifier le champ de métadonnées",
+      "name": "Nom",
+      "description": "Description (facultative)",
+      "scope": "S’applique à",
+      "scopeImmutable": "La portée d’un champ ne peut pas être modifiée après sa création.",
+      "generalScope": "Tous les documents",
+      "fieldType": "Type de champ",
+      "typeImmutable": "Le type d’un champ ne peut pas être modifié après sa création.",
+      "options": "Options (une par ligne)"
+    },
+    "validation": {
+      "nameRequired": "Le nom est obligatoire",
+      "nameTooLong": "Le nom peut contenir au maximum 255 caractères.",
+      "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
+      "optionsRequired": "Ajoutez au moins une option.",
+      "tooManyOptions": "Un champ de liste peut contenir au maximum 100 options.",
+      "optionTooLong": "Les options peuvent contenir au maximum 255 caractères.",
+      "optionsUnique": "Les options doivent être uniques.",
+      "invalidNumber": "« {{name}} » doit être un nombre."
+    },
+    "errors": {
+      "fieldNotFound": "Champ de métadonnées introuvable",
+      "documentNotFound": "Document introuvable",
+      "duplicateField": "Un champ de métadonnées avec ce nom existe déjà",
+      "invalidFieldName": "Nom de champ de métadonnées non valide",
+      "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
+      "invalidOptions": "Options de champ non valides",
+      "optionInUse": "Une option de liste est encore utilisée par des valeurs de documents",
+      "maxFields": "Nombre maximal de champs de métadonnées atteint",
+      "invalidValue": "Valeur de métadonnées non valide",
+      "duplicateFieldValue": "Un champ de métadonnées est listé plusieurs fois",
+      "fieldNotApplicable": "Un champ de métadonnées ne s'applique pas aux étiquettes du document",
+      "tooManyValues": "Trop de valeurs de métadonnées",
+      "server": "Erreur du serveur. Réessayez plus tard.",
+      "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
+      "permissionDenied": "Vous n’avez pas la permission de faire cela.",
+      "network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+      "loadFailed": "Impossible de charger les métadonnées du document",
+      "saveFailed": "Échec de l’enregistrement",
+      "deleteFailed": "Échec de la suppression",
+      "invalidData": "Format de données invalide reçu du serveur",
+      "labelNotFound": "Étiquette introuvable"
+    },
+    "delete": {
+      "fieldTitle": "Supprimer le champ de métadonnées",
+      "fieldMessage": "Supprimer « {{name}} » ? Ses valeurs seront supprimées de tous les documents."
+    },
+    "document": {
+      "title": "Métadonnées personnalisées",
+      "noValues": "Aucune valeur de métadonnées personnalisées pour le moment.",
+      "saveFailed": "Impossible d’enregistrer les métadonnées.",
+      "loadFailed": "Impossible de charger les métadonnées personnalisées.",
+      "saved": "Métadonnées enregistrées",
+      "yes": "Oui",
+      "no": "Non",
+      "notSet": "Non défini",
+      "noFields": "Ce document n'a pas de champs de métadonnées personnalisés."
     }
   }
 }

@@ -42,6 +42,10 @@ export const labelService = {
   getDocumentLabels: vi.fn(),
   bulkAssign: vi.fn(),
 };
+export const metadataService = {
+  getDocumentMetadata: vi.fn(),
+  setDocumentMetadata: vi.fn(),
+};
 export const retryModal = vi.fn();
 
 export function apiModule() {
@@ -52,6 +56,7 @@ export function apiModule() {
     searchService,
     sharedLinksService,
     labelService,
+    metadataService,
     commentsService,
     sourcesService,
   };
@@ -237,6 +242,12 @@ export function setupLibraryMocks() {
   searchService.enhancedSearch.mockResolvedValue(searchResponse([]));
   searchService.getTimeline.mockResolvedValue({ data: [] });
   sharedLinksService.listByDocument.mockResolvedValue({ data: [] });
+  metadataService.getDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'd1', fields: [], values: [] },
+  });
+  metadataService.setDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'd1', fields: [], values: [] },
+  });
   apiClient.get.mockImplementation((url: string) =>
     Promise.resolve({
       data: url === '/sources' ? [{ id: 's1', name: 'Office NAS', source_type: 'webdav' }] : [],

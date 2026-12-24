@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Server",
       "users": "Users",
-      "account": "Account"
+      "account": "Account",
+      "metadata": "Document metadata"
     },
     "summary": {
       "advanced": "window {{w}} · morphology {{m}} · equalization {{h}} · save images {{s}}",
@@ -2259,7 +2260,8 @@
       "text": "Text",
       "details": "Details",
       "comments": "Comments",
-      "links": "Share links"
+      "links": "Share links",
+      "metadata": "Metadata"
     },
     "meta": {
       "pages_one": "{{count}} page",
@@ -3315,6 +3317,94 @@
     "meta": {
       "connections_one": "{{count}} connection",
       "connections_other": "{{count}} connections"
+    }
+  },
+  "metadata": {
+    "loading": "Loading document metadata…",
+    "fieldTypes": {
+      "text": "Text",
+      "number": "Number",
+      "date": "Date",
+      "boolean": "Yes / No",
+      "select": "Select"
+    },
+    "actions": {
+      "addField": "Add field",
+      "editField": "Edit field",
+      "deleteField": "Delete field",
+      "save": "Save"
+    },
+    "settings": {
+      "intro": "Define metadata fields for documents. General fields apply to every document; a label’s fields apply only to documents carrying that label.",
+      "generalFields": "General fields",
+      "noGeneralFields": "No general fields yet.",
+      "labels": "Labels",
+      "noLabelFields": "No metadata fields for this label yet.",
+      "noLabels": "No labels yet. Create labels in the Labels section to attach metadata fields."
+    },
+    "counts": {
+      "documents": "Documents: {{count}}",
+      "fields": "Fields: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "New metadata field",
+      "editTitle": "Edit metadata field",
+      "name": "Name",
+      "description": "Description (optional)",
+      "scope": "Applies to",
+      "scopeImmutable": "A field’s scope cannot be changed after it is created.",
+      "generalScope": "All documents",
+      "fieldType": "Field type",
+      "typeImmutable": "A field’s type cannot be changed after it is created.",
+      "options": "Options (one per line)"
+    },
+    "validation": {
+      "nameRequired": "Name is required",
+      "nameTooLong": "Names can be at most 255 characters.",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
+      "optionsRequired": "Add at least one option.",
+      "tooManyOptions": "A select field can have at most 100 options.",
+      "optionTooLong": "Options can be at most 255 characters.",
+      "optionsUnique": "Options must be unique.",
+      "invalidNumber": "“{{name}}” must be a number."
+    },
+    "errors": {
+      "fieldNotFound": "Metadata field not found",
+      "documentNotFound": "Document not found",
+      "duplicateField": "A metadata field with this name already exists",
+      "invalidFieldName": "Invalid metadata field name",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
+      "invalidOptions": "Invalid field options",
+      "optionInUse": "A select option is still used by document values",
+      "maxFields": "Maximum number of metadata fields reached",
+      "invalidValue": "Invalid metadata value",
+      "duplicateFieldValue": "A metadata field is listed more than once",
+      "fieldNotApplicable": "A metadata field does not apply to the document's labels",
+      "tooManyValues": "Too many metadata values",
+      "server": "Server error. Please try again later.",
+      "sessionExpired": "Your session expired. Please sign in again.",
+      "permissionDenied": "You do not have permission to do that.",
+      "network": "Could not reach the server. Check your connection.",
+      "loadFailed": "Failed to load document metadata",
+      "saveFailed": "Could not save",
+      "deleteFailed": "Could not delete",
+      "invalidData": "Received invalid data format from server",
+      "labelNotFound": "Label not found"
+    },
+    "delete": {
+      "fieldTitle": "Delete metadata field",
+      "fieldMessage": "Delete “{{name}}”? Its values are removed from every document."
+    },
+    "document": {
+      "title": "Custom metadata",
+      "noValues": "No custom metadata values yet.",
+      "saveFailed": "Could not save the metadata.",
+      "loadFailed": "Couldn't load custom metadata.",
+      "saved": "Metadata saved",
+      "yes": "Yes",
+      "no": "No",
+      "notSet": "Not set",
+      "noFields": "No custom metadata fields for this document."
     }
   }
 }
