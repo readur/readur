@@ -250,18 +250,17 @@ describe('document drawer: labels', () => {
     );
   });
 
-  it('closes an editor opened before the labels failed to load', async () => {
-    const user = userEvent.setup();
+  it('offers no editing until the labels are read', async () => {
     load();
     docLabels([], [receipts]);
-    let fail: (e: Error) => void = () => {};
-    m.labelService.getDocumentLabels.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    let answer: (v: unknown) => void = () => {};
+    m.labelService.getDocumentLabels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     renderDrawer();
     await title();
-    await user.click(await screen.findByRole('button', { name: 'Add label' }));
-    fail(new Error('down'));
-    expect(await screen.findByText("Couldn't load the labels.")).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Edit labels' })).not.toBeInTheDocument();
+    await waitFor(() => expect(m.labelService.list).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /label/i })).not.toBeInTheDocument();
+    answer({ data: [tax] });
+    expect(await screen.findByRole('button', { name: 'Edit labels' })).toBeInTheDocument();
   });
 
   it('sends one set of labels at a time, the newest last', async () => {

@@ -21,8 +21,7 @@ export interface DrawerLabelsProps {
 export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  // While the labels are unknown, an edit would replace them all.
-  const canEdit = editable && !labels.failed;
+  const canEdit = editable && labels.isRead;
   const empty = labels.labels.length === 0 && tags.length === 0;
 
   return (

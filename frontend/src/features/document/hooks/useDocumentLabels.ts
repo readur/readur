@@ -17,15 +17,17 @@ export interface UseDocumentLabelsResult {
   labels: LabelData[];
   available: LabelData[];
   isLoading: boolean;
-  /** The document's labels could not be read. `save` replaces them all, so nothing may be saved. */
+  /** The document's labels were read. `save` replaces them all, so before that it refuses. */
+  isRead: boolean;
+  /** The document's labels could not be read. */
   failed: boolean;
   /** Reads the labels again after a failure. */
   reload: () => void;
   /**
    * Shows `next` at once and saves it. A failed save rolls the labels back to the last ones the
    * server accepted and resolves with those, unless a newer save has started since (an older
-   * failure must not undo a newer change); then nothing rolls back and `restored` is null. Fails
-   * without sending anything while the document's labels have not been read.
+   * failure must not undo a newer change); then nothing rolls back and `restored` is null. Refuses
+   * without sending anything until `isRead`.
    */
   save: (next: LabelData[]) => Promise<LabelSaveResult>;
   create: (label: NewLabel) => Promise<LabelData>;
@@ -36,6 +38,7 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
   const [labels, setLabels] = useState<LabelData[]>([]);
   const [available, setAvailable] = useState<LabelData[]>([]);
   const [isLoading, setLoading] = useState(false);
+  const [isRead, setRead] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // The newest save started, and the newest labels the server accepted.
@@ -53,6 +56,7 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
         if (cancelled) return;
         const read = mine.status === 'fulfilled' && Array.isArray(mine.value?.data);
         setFailed(!read);
+        setRead(read);
         if (read) {
           setLabels(mine.value.data as LabelData[]);
           saved.current = mine.value.data as LabelData[];
@@ -102,5 +106,5 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
     return created;
   }, []);
 
-  return { labels, available, isLoading, failed, reload, save, create };
+  return { labels, available, isLoading, isRead, failed, reload, save, create };
 }
