@@ -16,12 +16,20 @@ const MAX_COMMA_SEPARATED_LENGTH: usize = 2000;
 /// Maximum number of items in a comma-separated list (DoS protection)
 const MAX_COMMA_SEPARATED_ITEMS: usize = 50;
 
+/// The most values and bytes a list filter takes. `mime_types` takes more: the library's type
+/// groups expand to every matching type in the user's documents, and Office types have long names.
+fn list_limits(parameter: &str) -> (usize, usize) {
+    match parameter {
+        "mime_types" => (200, 8000),
+        _ => (MAX_COMMA_SEPARATED_ITEMS, MAX_COMMA_SEPARATED_LENGTH),
+    }
+}
+
 /// Refuses a list filter with too many values, naming its parameter.
 fn check_list_size(parameter: &str, size: usize) -> Result<(), String> {
-    if size > MAX_COMMA_SEPARATED_ITEMS {
-        return Err(format!(
-            "{parameter} accepts at most {MAX_COMMA_SEPARATED_ITEMS} values"
-        ));
+    let (max_items, _) = list_limits(parameter);
+    if size > max_items {
+        return Err(format!("{parameter} accepts at most {max_items} values"));
     }
     Ok(())
 }
@@ -37,9 +45,10 @@ where
     let Some(text) = named(parameter, Option::<String>::deserialize(value))? else {
         return Ok(None);
     };
-    if text.len() > MAX_COMMA_SEPARATED_LENGTH {
+    let (_, max_bytes) = list_limits(parameter);
+    if text.len() > max_bytes {
         return Err(D::Error::custom(format_args!(
-            "{parameter} is longer than {MAX_COMMA_SEPARATED_LENGTH} bytes"
+            "{parameter} is longer than {max_bytes} bytes"
         )));
     }
     let items: Vec<T> = text
@@ -484,12 +493,13 @@ mod sort_filter_tests {
             ("source_types", "s3"),
         ] {
             let list = |items: usize| format!("{parameter}={}", vec![item; items].join(","));
-            let filters = parse(&list(MAX_COMMA_SEPARATED_ITEMS)).unwrap().filters;
+            let (max_items, max_bytes) = list_limits(parameter);
+            let filters = parse(&list(max_items)).unwrap().filters;
             assert!(filters.is_active(), "{parameter}");
             assert!(filters.validate().is_ok(), "{parameter}");
 
-            let long = format!("{parameter}={}", "x".repeat(MAX_COMMA_SEPARATED_LENGTH + 1));
-            for query in [list(MAX_COMMA_SEPARATED_ITEMS + 1), long] {
+            let long = format!("{parameter}={}", "x".repeat(max_bytes + 1));
+            for query in [list(max_items + 1), long] {
                 let error = parse(&query).unwrap_err();
                 assert!(error.contains(parameter), "{error}");
             }
@@ -551,39 +561,30 @@ mod sort_filter_tests {
     }
 
     #[test]
-    fn validate_caps_every_filter_list_at_50_items() {
+    fn validate_caps_every_filter_list() {
         let strings = |n: usize| Some((0..n).map(|i| format!("v{i}")).collect::<Vec<_>>());
         let ids = |n: usize| Some((0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>());
-        for n in [50, 51] {
-            let cases = [
-                DocumentFilters {
-                    mime_types: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    tags: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    source_types: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    label_ids: ids(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    source_ids: ids(n),
-                    ..Default::default()
-                },
-            ];
-            for filters in cases {
-                assert_eq!(
-                    filters.validate().is_ok(),
-                    n == 50,
-                    "{n} items: {filters:?}"
-                );
+        let with = |parameter: &str, n: usize| {
+            let mut filters = DocumentFilters::default();
+            match parameter {
+                "mime_types" => filters.mime_types = strings(n),
+                "tags" => filters.tags = strings(n),
+                "source_types" => filters.source_types = strings(n),
+                "label_ids" => filters.label_ids = ids(n),
+                "source_ids" => filters.source_ids = ids(n),
+                _ => unreachable!(),
             }
+            filters
+        };
+        for (parameter, max) in [
+            ("mime_types", 200),
+            ("tags", 50),
+            ("source_types", 50),
+            ("label_ids", 50),
+            ("source_ids", 50),
+        ] {
+            assert!(with(parameter, max).validate().is_ok(), "{parameter}");
+            assert!(with(parameter, max + 1).validate().is_err(), "{parameter}");
         }
     }
 
