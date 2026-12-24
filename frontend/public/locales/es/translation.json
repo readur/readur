@@ -1042,7 +1042,7 @@
       "server": "Servidor",
       "users": "Usuarios",
       "account": "Cuenta",
-      "metadata": "Metadatos del documento"
+      "metadata": "Metadatos de documentos"
     },
     "summary": {
       "advanced": "ventana {{w}} · morfología {{m}} · ecualización {{h}} · guardar imágenes {{s}}",
@@ -3480,7 +3480,7 @@
       "noFields": "Este documento no tiene campos de metadatos personalizados.",
       "fieldsGone": "No se guardó nada porque este documento ya no tiene estos campos: {{fields}}. Tus otros cambios siguen en el formulario.",
       "noChanges": "No hay cambios que guardar",
-      "hiddenEdits": "Sin guardar, porque este documento ya no tiene estos campos: {{fields}}. Lo que escribiste vuelve con la etiqueta y se pierde al cerrar el documento."
+      "hiddenEdits": "Sin guardar, porque este documento ya no tiene estos campos: {{fields}}. Si los campos vuelven, lo que escribiste seguirá ahí; al cerrar el documento se pierde."
     }
   }
 }

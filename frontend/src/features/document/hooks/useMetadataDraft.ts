@@ -59,6 +59,7 @@ export function useMetadataDraft(
   const knownLabels = useRef(new Map<string, string>());
   labels.forEach((label, id) => knownLabels.current.set(id, label));
 
+  const isHidden = (id: string) => !fields.some((field) => field.id === id);
   const storedText = (fieldId: string) =>
     valueToDraft(
       metadata?.values.find((entry) => entry.field_id === fieldId)?.value,
@@ -75,12 +76,16 @@ export function useMetadataDraft(
 
   const save = async (values: DocumentMetadataValueInput[]) => {
     const ids = values.map((value) => value.field_id);
-    /** Drops the drafts that say what is stored now; text typed since the save started stays. */
+    /**
+     * Drops the drafts that say what is stored now; text typed since the save started stays, and
+     * so do edits to hidden fields, whose stored values are unknown here.
+     */
     const settle = (saved: boolean) =>
       setDrafts((current) =>
         Object.fromEntries(
           Object.entries(current).filter(
-            ([id, text]) => text !== (saved && ids.includes(id) ? drafts[id] : storedText(id)),
+            ([id, text]) =>
+              isHidden(id) || text !== (saved && ids.includes(id) ? drafts[id] : storedText(id)),
           ),
         ),
       );
@@ -100,7 +105,6 @@ export function useMetadataDraft(
     }
   };
 
-  const isHidden = (id: string) => !fields.some((field) => field.id === id);
   const gone = (refusal?.sent ?? []).filter(({ id }) => isHidden(id));
   let saveError: string | null = null;
   if (gone.length > 0) {

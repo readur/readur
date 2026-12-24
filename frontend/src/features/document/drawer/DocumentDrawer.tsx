@@ -486,7 +486,7 @@ function DocumentBody({
                 {t('metadata.document.hiddenEdits', {
                   fields: metadataDraft.hiddenEdits.join(', '),
                   defaultValue:
-                    'Not saved, because this document no longer has: {{fields}}. What you entered comes back with the label, and is lost when you close the document.',
+                    'Not saved, because this document no longer has: {{fields}}. If the fields return, what you entered is still there; closing the document discards it.',
                 })}
               </Notice>
             ) : null}

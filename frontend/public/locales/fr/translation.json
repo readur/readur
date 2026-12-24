@@ -1141,7 +1141,7 @@
       "server": "Serveur",
       "users": "Utilisateurs",
       "account": "Compte",
-      "metadata": "Métadonnées du document"
+      "metadata": "Métadonnées des documents"
     },
     "summary": {
       "advanced": "fenêtre {{w}} · morphologie {{m}} · égalisation {{h}} · images {{s}}",
@@ -3480,7 +3480,7 @@
       "noFields": "Ce document n'a pas de champs de métadonnées personnalisés.",
       "fieldsGone": "Rien n’a été enregistré, car ce document n’a plus ces champs : {{fields}}. Vos autres modifications sont toujours dans le formulaire.",
       "noChanges": "Aucune modification à enregistrer",
-      "hiddenEdits": "Non enregistré, car ce document n’a plus ces champs : {{fields}}. Votre saisie revient avec l’étiquette et est perdue à la fermeture du document."
+      "hiddenEdits": "Non enregistré, car ce document n’a plus ces champs : {{fields}}. Si les champs reviennent, votre saisie sera toujours là ; elle est perdue à la fermeture du document."
     }
   }
 }

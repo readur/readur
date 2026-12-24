@@ -3480,7 +3480,7 @@
       "noFields": "No custom metadata fields for this document.",
       "fieldsGone": "Nothing was saved, because this document no longer has: {{fields}}. Your other changes are still in the form.",
       "noChanges": "No changes to save",
-      "hiddenEdits": "Not saved, because this document no longer has: {{fields}}. What you entered comes back with the label, and is lost when you close the document."
+      "hiddenEdits": "Not saved, because this document no longer has: {{fields}}. If the fields return, what you entered is still there; closing the document discards it."
     }
   }
 }

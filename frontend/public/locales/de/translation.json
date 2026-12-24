@@ -3480,7 +3480,7 @@
       "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder.",
       "fieldsGone": "Es wurde nichts gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre anderen Änderungen stehen noch im Formular.",
       "noChanges": "Keine Änderungen zu speichern",
-      "hiddenEdits": "Nicht gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre Eingaben kommen mit dem Label zurück und gehen verloren, wenn Sie das Dokument schließen."
+      "hiddenEdits": "Nicht gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Falls die Felder zurückkommen, sind Ihre Eingaben noch da; beim Schließen des Dokuments gehen sie verloren."
     }
   }
 }

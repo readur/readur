@@ -482,7 +482,8 @@ describe('document metadata editor', () => {
 
 describe('leaving the drawer with unsaved edits', () => {
   const url = () => screen.getByRole('status', { name: 'location', hidden: true }).textContent;
-  const question = () => screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  const question = () =>
+    screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' }, { timeout: 5000 });
 
   async function edit(user: User) {
     load(metadata());
@@ -505,6 +506,9 @@ describe('leaving the drawer with unsaved edits', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(url()).toBe('/documents?document=doc-1');
     expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+    // Focus returns a frame after the question closes; Escape pressed before that is lost.
+    const drawer = screen.getByRole('dialog', { name: 'invoice.pdf' });
+    await waitFor(() => expect(drawer).toContainElement(document.activeElement as HTMLElement));
 
     await leave(user);
     await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
@@ -544,6 +548,29 @@ describe('leaving the drawer with unsaved edits', () => {
     await user.click(saveButton(section));
     expect(await within(section).findByRole('textbox', { name: 'Nº factura' })).toHaveValue('F-1');
     expect(screen.queryByText(/no longer has/)).not.toBeInTheDocument();
+  });
+
+  it('keeps a cleared value of a field that left with its label through other saves', async () => {
+    const user = userEvent.setup();
+    const withInvoice = metadata({
+      fields: [generalField, invoiceNumber],
+      values: [{ field_id: 'f2', value: 'F-1' }],
+    });
+    load(withInvoice);
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
+    });
+    const section = await openMetadataTab(user, { path: '/documents?document=doc-1' });
+    await user.clear(textbox(section, 'Nº factura'));
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    await screen.findByText(/no longer has: Nº factura\./);
+
+    // The answer has the label back, and with it the value that is stored until this is saved.
+    m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: withInvoice });
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    expect(await within(section).findByRole('textbox', { name: 'Nº factura' })).toHaveValue('');
   });
 
   it('closes at once when the edits were saved', async () => {
