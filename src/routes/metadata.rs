@@ -214,14 +214,9 @@ pub async fn update_document_metadata(
     auth_user: AuthUser,
     Json(payload): Json<UpdateDocumentMetadataRequest>,
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
-    let user_id = auth_user.user.id;
     state
         .db
-        .update_document_metadata_for_user(&[document_id], user_id, &payload.values)
-        .await?;
-    state
-        .db
-        .get_document_metadata_for_owner(user_id, document_id)
+        .update_document_metadata_for_user(document_id, auth_user.user.id, &payload.values)
         .await
         .map(Json)
 }
@@ -246,7 +241,7 @@ pub async fn bulk_update_document_metadata(
 ) -> Result<Json<BulkUpdateDocumentMetadataResponse>, MetadataError> {
     let documents_updated = state
         .db
-        .update_document_metadata_for_user(
+        .bulk_update_document_metadata_for_user(
             &payload.document_ids,
             auth_user.user.id,
             &payload.values,

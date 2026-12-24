@@ -278,134 +278,178 @@ impl Database {
         Ok(result.rows_affected() > 0)
     }
 
-    /// The metadata of one document: the fields of its owner that apply to it, and their values in
-    /// the same order. The caller checks that the document exists and the viewer may see it.
+    /// The metadata of one document. The caller checks that the document exists and the viewer may
+    /// see it.
     pub async fn get_document_metadata_for_owner(
         &self,
         owner_id: Uuid,
         document_id: Uuid,
     ) -> Result<DocumentMetadataResponse, MetadataError> {
-        let fields: Vec<MetadataField> = sqlx::query_as(concat!(
-            "SELECT ",
-            metadata_field_columns!(),
-            " FROM metadata_fields mf WHERE user_id = $1 AND ",
-            field_applies_to!("$2"),
-            " ORDER BY (label_id IS NOT NULL), name, id"
-        ))
-        .bind(owner_id)
-        .bind(document_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| internal("fetching applicable metadata fields", e))?;
-        let field_ids: Vec<Uuid> = fields.iter().map(|field| field.id).collect();
-
-        // Exactly one value column is set, and to_jsonb of a null is null.
-        let values: Vec<DocumentMetadataValue> = sqlx::query_as(
-            "SELECT field_id, \
-                    COALESCE(to_jsonb(value_text), to_jsonb(value_number), \
-                             to_jsonb(value_date), to_jsonb(value_boolean)) AS value \
-             FROM document_metadata \
-             WHERE document_id = $1 AND field_id = ANY($2) \
-             ORDER BY array_position($2, field_id)",
-        )
-        .bind(document_id)
-        .bind(&field_ids)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| internal("fetching document metadata values", e))?;
-
-        Ok(DocumentMetadataResponse {
-            document_id,
-            fields,
-            values,
-        })
+        let mut conn = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|e| internal("acquiring metadata connection", e))?;
+        read_document_metadata(&mut conn, owner_id, document_id).await
     }
 
-    /// Sets the listed fields on every listed document of the user, all or nothing. A null value
-    /// clears its field, applicable or not; fields not listed keep their values. Repeated document
-    /// ids count once. Returns how many documents the values were applied to.
-    ///
-    /// Locks the documents, then the labels of the listed fields, then the fields, each in id
-    /// order. The labels come first because deleting a label locks it and then its fields in any
-    /// order, which would deadlock with a session already holding one of those fields.
+    /// Changes values of one of the user's documents (see [`change_values`]) and returns its
+    /// metadata afterwards.
     pub async fn update_document_metadata_for_user(
         &self,
-        document_ids: &[Uuid],
+        document_id: Uuid,
         user_id: Uuid,
         values: &[DocumentMetadataValueInput],
-    ) -> Result<usize, MetadataError> {
-        validate_value_changes(values)?;
-        if document_ids.len() > MAX_BULK_IDS {
-            return Err(MetadataError::TooManyDocuments { max: MAX_BULK_IDS });
-        }
-        if document_ids.is_empty() {
-            return Ok(0);
-        }
-
+    ) -> Result<DocumentMetadataResponse, MetadataError> {
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|e| internal("starting document metadata update", e))?;
-
-        let requested = document_ids.iter().collect::<HashSet<_>>().len();
-        let document_ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM documents WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
-        )
-        .bind(document_ids)
-        .bind(user_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| internal("locking documents for metadata", e))?;
-        if document_ids.len() != requested {
-            return Err(MetadataError::DocumentNotFound);
-        }
-        if values.is_empty() {
-            return Ok(0);
-        }
-
-        let field_ids: Vec<Uuid> = values.iter().map(|input| input.field_id).collect();
-        let fields = lock_fields(&mut tx, user_id, &field_ids).await?;
-
-        let mut cleared: Vec<Uuid> = Vec::new();
-        let mut changed: Vec<(Uuid, NormalizedValue)> = Vec::new();
-        for input in values {
-            let field = fields
-                .get(&input.field_id)
-                .ok_or(MetadataError::FieldNotFound)?;
-            if input.value.is_null() {
-                cleared.push(field.id);
-            } else {
-                let value = field.field_type.validate_value(
-                    field.id,
-                    field.options.as_deref(),
-                    &input.value,
-                )?;
-                changed.push((field.id, value));
-            }
-        }
-
-        let changed_ids: Vec<Uuid> = changed.iter().map(|(field_id, _)| *field_id).collect();
-        check_fields_apply(&mut tx, &document_ids, &changed_ids).await?;
-
-        sqlx::query(
-            "DELETE FROM document_metadata WHERE document_id = ANY($1) AND field_id = ANY($2)",
-        )
-        .bind(&document_ids)
-        .bind(&cleared)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| internal("clearing document metadata", e))?;
-
-        for (field_id, value) in &changed {
-            save_value(&mut tx, &document_ids, *field_id, value).await?;
-        }
-
+        change_values(&mut tx, &[document_id], user_id, values).await?;
+        // Read before the commit: a failure must not report a saved change as failed.
+        let metadata = read_document_metadata(&mut tx, user_id, document_id).await?;
         tx.commit()
             .await
             .map_err(|e| internal("committing document metadata update", e))?;
-        Ok(document_ids.len())
+        Ok(metadata)
     }
+
+    /// Makes the same changes on several of the user's documents (see [`change_values`]). Returns
+    /// how many documents the values were applied to.
+    pub async fn bulk_update_document_metadata_for_user(
+        &self,
+        document_ids: &[Uuid],
+        user_id: Uuid,
+        values: &[DocumentMetadataValueInput],
+    ) -> Result<usize, MetadataError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| internal("starting bulk metadata update", e))?;
+        let updated = change_values(&mut tx, document_ids, user_id, values).await?;
+        tx.commit()
+            .await
+            .map_err(|e| internal("committing bulk metadata update", e))?;
+        Ok(updated)
+    }
+}
+
+/// The fields of the document's owner that apply to it, and their values in the same order.
+async fn read_document_metadata(
+    conn: &mut PgConnection,
+    owner_id: Uuid,
+    document_id: Uuid,
+) -> Result<DocumentMetadataResponse, MetadataError> {
+    let fields: Vec<MetadataField> = sqlx::query_as(concat!(
+        "SELECT ",
+        metadata_field_columns!(),
+        " FROM metadata_fields mf WHERE user_id = $1 AND ",
+        field_applies_to!("$2"),
+        " ORDER BY (label_id IS NOT NULL), name, id"
+    ))
+    .bind(owner_id)
+    .bind(document_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| internal("fetching applicable metadata fields", e))?;
+    let field_ids: Vec<Uuid> = fields.iter().map(|field| field.id).collect();
+
+    // Exactly one value column is set, and to_jsonb of a null is null.
+    let values: Vec<DocumentMetadataValue> = sqlx::query_as(
+        "SELECT field_id, \
+                COALESCE(to_jsonb(value_text), to_jsonb(value_number), \
+                         to_jsonb(value_date), to_jsonb(value_boolean)) AS value \
+         FROM document_metadata \
+         WHERE document_id = $1 AND field_id = ANY($2) \
+         ORDER BY array_position($2, field_id)",
+    )
+    .bind(document_id)
+    .bind(&field_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| internal("fetching document metadata values", e))?;
+
+    Ok(DocumentMetadataResponse {
+        document_id,
+        fields,
+        values,
+    })
+}
+
+/// Sets the listed fields on every listed document of the user; the caller's transaction makes it
+/// all or nothing. A null value clears its field, applicable or not; fields not listed keep their
+/// values. Repeated document ids count once. Returns how many documents the values were applied to.
+///
+/// Locks the documents, then the labels of the listed fields, then the fields, each in id order.
+/// The labels come first because deleting a label locks it and then its fields in any order, which
+/// would deadlock with a session already holding one of those fields.
+async fn change_values(
+    conn: &mut PgConnection,
+    document_ids: &[Uuid],
+    user_id: Uuid,
+    values: &[DocumentMetadataValueInput],
+) -> Result<usize, MetadataError> {
+    validate_value_changes(values)?;
+    if document_ids.len() > MAX_BULK_IDS {
+        return Err(MetadataError::TooManyDocuments { max: MAX_BULK_IDS });
+    }
+    if document_ids.is_empty() {
+        return Ok(0);
+    }
+
+    let requested = document_ids.iter().collect::<HashSet<_>>().len();
+    let document_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM documents WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
+    )
+    .bind(document_ids)
+    .bind(user_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| internal("locking documents for metadata", e))?;
+    if document_ids.len() != requested {
+        return Err(MetadataError::DocumentNotFound);
+    }
+    if values.is_empty() {
+        return Ok(0);
+    }
+
+    let field_ids: Vec<Uuid> = values.iter().map(|input| input.field_id).collect();
+    let fields = lock_fields(conn, user_id, &field_ids).await?;
+
+    let mut cleared: Vec<Uuid> = Vec::new();
+    let mut changed: Vec<(Uuid, NormalizedValue)> = Vec::new();
+    for input in values {
+        let field = fields
+            .get(&input.field_id)
+            .ok_or(MetadataError::FieldNotFound)?;
+        if input.value.is_null() {
+            cleared.push(field.id);
+        } else {
+            let value = field.field_type.validate_value(
+                field.id,
+                field.options.as_deref(),
+                &input.value,
+            )?;
+            changed.push((field.id, value));
+        }
+    }
+
+    let changed_ids: Vec<Uuid> = changed.iter().map(|(field_id, _)| *field_id).collect();
+    check_fields_apply(conn, &document_ids, &changed_ids).await?;
+
+    sqlx::query("DELETE FROM document_metadata WHERE document_id = ANY($1) AND field_id = ANY($2)")
+        .bind(&document_ids)
+        .bind(&cleared)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| internal("clearing document metadata", e))?;
+
+    for (field_id, value) in &changed {
+        save_value(conn, &document_ids, *field_id, value).await?;
+    }
+    Ok(document_ids.len())
 }
 
 /// Locks, in id order, the user's documents whose rows go when a label or metadata field with this
@@ -438,7 +482,7 @@ pub(crate) async fn lock_documents_using(
 }
 
 /// Locks the labels of the given fields, then the user's fields themselves, and returns those by
-/// id. See [`Database::update_document_metadata_for_user`] for the order.
+/// id. See [`change_values`] for the order.
 async fn lock_fields(
     conn: &mut PgConnection,
     user_id: Uuid,
