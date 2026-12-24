@@ -315,6 +315,20 @@ describe('MetadataSection', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 
+  it('refreshes the list when the edited field was deleted elsewhere', async () => {
+    const user = userEvent.setup();
+    apiMock.put.mockRejectedValue(
+      httpError(404, { error: 'gone', code: 'METADATA_FIELD_NOT_FOUND' }),
+    );
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit field Proveedor' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' 2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(4));
+    expect(dialog).toBeInTheDocument();
+  });
+
   it('closes the dialog and refreshes when the field was already deleted', async () => {
     const user = userEvent.setup();
     apiMock.delete.mockRejectedValue(

@@ -61,13 +61,20 @@ export function useMetadataSettings() {
     }
   }, []);
 
+  /** What the list shows was deleted elsewhere: reads it again, and passes the error on. */
+  const refreshIfGone = (err: unknown): never => {
+    const gone = [ErrorCodes.METADATA_FIELD_NOT_FOUND, ErrorCodes.METADATA_LABEL_NOT_FOUND];
+    if (gone.some((code) => ErrorHelper.isErrorCode(err, code))) void loader.reload();
+    throw err;
+  };
+
   const createField = async (data: CreateMetadataField) => {
-    await metadataService.createField(data);
+    await metadataService.createField(data).catch(refreshIfGone);
     await loader.reload();
   };
 
   const updateField = async (id: string, data: UpdateMetadataField) => {
-    await metadataService.updateField(id, data);
+    await metadataService.updateField(id, data).catch(refreshIfGone);
     await loader.reload();
   };
 
