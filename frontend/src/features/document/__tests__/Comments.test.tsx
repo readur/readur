@@ -33,6 +33,9 @@ function Panel({ poll = true }: { poll?: boolean }) {
   return (
     <>
       <output aria-label="comment count">{comments.count}</output>
+      <button type="button" onClick={() => void comments.reload()}>
+        poll
+      </button>
       <CommentsPanel documentId="doc-1" comments={comments} />
     </>
   );
@@ -122,6 +125,39 @@ describe('comments', () => {
     expect(await shown()).toEqual(['Second', 'First']);
     await act(async () => answers[1]([second, first]));
     expect(await shown()).toEqual(['Second', 'First']);
+  });
+
+  it('shows a comment once when a poll finds it before the post is answered', async () => {
+    const user = userEvent.setup();
+    let answerPoll: (v: unknown) => void = () => {};
+    let answerPost: (v: unknown) => void = () => {};
+    renderPanel(testUser, false);
+    await list();
+    m.commentsService.list.mockReturnValueOnce(new Promise((resolve) => (answerPoll = resolve)));
+    m.commentsService.create.mockReturnValue(new Promise((resolve) => (answerPost = resolve)));
+    const box = screen.getByRole('textbox', { name: 'New comment' });
+    await user.type(box, 'Hello');
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+    await user.click(screen.getByRole('button', { name: 'poll' }));
+    const stored = [thread({ id: 'c-2', content: 'Hello' }), thread()];
+    await act(async () => answerPoll({ data: stored }));
+    expect(within(await list()).getAllByText('Hello')).toHaveLength(1);
+    m.commentsService.list.mockResolvedValue({ data: stored });
+    await act(async () => answerPost({ data: {} }));
+    expect(within(await list()).getAllByText('Hello')).toHaveLength(1);
+    expect(screen.getByRole('status', { name: 'comment count' })).toHaveTextContent('2');
+  });
+
+  it('says nothing about an old request that fails after a newer one succeeded', async () => {
+    const user = userEvent.setup();
+    renderPanel(testUser, false);
+    await list();
+    let failOld: (e: Error) => void = () => {};
+    m.commentsService.list.mockReturnValueOnce(new Promise((_, reject) => (failOld = reject)));
+    await user.click(screen.getByRole('button', { name: 'poll' }));
+    await user.click(screen.getByRole('button', { name: 'poll' }));
+    await act(async () => failOld(new Error('timeout')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('rolls back and explains when posting fails', async () => {
