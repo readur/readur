@@ -3,7 +3,18 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { currentUrl, lastListParams, renderLibrary } from './libraryTestUtils';
-import { DOCS, apiClient, documentService, listResponse, searchService, setupLibraryMocks } from './serviceMocks';
+import {
+  DOCS,
+  FIELDS,
+  apiClient,
+  documentService,
+  facetsResponse,
+  listResponse,
+  metadataFacet,
+  metadataService,
+  searchService,
+  setupLibraryMocks,
+} from './serviceMocks';
 import { LABELS_CHANGED_EVENT } from '../../labels';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 
@@ -20,6 +31,14 @@ function OpenDrawerButton() {
     </button>
   );
 }
+
+const metaParam = (conditions: unknown[]) =>
+  new URLSearchParams({ meta: JSON.stringify(conditions) }).toString();
+const CONDITIONS = [
+  { field_id: FIELDS.amount.id, op: 'gte', value: 1000 },
+  { field_id: FIELDS.paid.id, op: 'ne', value: true },
+];
+const META = metaParam(CONDITIONS);
 
 const grid = () => screen.getByRole('grid', { name: 'Documents' });
 const bodyRows = () => within(grid()).getAllByRole('row').slice(1);
@@ -163,20 +182,16 @@ describe('Library', () => {
       expect(lastListParams().source_ids).toBeUndefined();
     });
 
-    test('sends metadata filters from the URL', async () => {
-      renderLibrary('/documents?meta_field=f1&meta_value=true');
+    test('sends metadata conditions from the URL', async () => {
+      renderLibrary(`/documents?${META}`);
       await loaded();
-      expect(lastListParams()).toMatchObject({
-        metadata_field_id: 'f1',
-        metadata_value: 'true',
-      });
+      expect(lastListParams().metadata).toEqual(CONDITIONS);
     });
 
-    test('does not send a metadata value without a field', async () => {
-      renderLibrary('/documents?meta_value=EUR');
+    test('sends no metadata filter for a damaged one', async () => {
+      renderLibrary('/documents?meta=EUR');
       await loaded();
-      expect(lastListParams().metadata_field_id).toBeUndefined();
-      expect(lastListParams().metadata_value).toBeUndefined();
+      expect(lastListParams().metadata).toBeUndefined();
     });
 
     test('maps the Office group to the office types in the library', async () => {
@@ -294,7 +309,7 @@ describe('Library', () => {
 
     test('"Clear all" removes every filter', async () => {
       const user = userEvent.setup();
-      renderLibrary('/documents?status=failed&type=pdf&labels=l-tax&meta_field=f1&meta_value=EUR&sort=filename&order=asc');
+      renderLibrary(`/documents?status=failed&type=pdf&labels=l-tax&${META}&sort=filename&order=asc`);
       await screen.findByRole('grid');
       await user.click(screen.getByRole('button', { name: 'Clear all' }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?sort=filename&order=asc'));
@@ -302,94 +317,61 @@ describe('Library', () => {
 
     test('picking a metadata field and value filters the list', async () => {
       const user = userEvent.setup();
-      documentService.getFacets.mockResolvedValue({
-        data: {
-          mime_types: [],
-          tags: [],
-          metadata_fields: [
-            {
-              field_id: 'f1',
-              field_name: 'Moneda',
-              field_type: 'select',
-              label_id: 't1',
-              label_name: 'Factura',
-              values: [
-                { value: 'EUR', count: 2 },
-                { value: 'USD', count: 1 },
-              ],
-            },
-          ],
-        },
-      });
+      metadataService.listFields.mockResolvedValue({ data: [FIELDS.currency] });
+      documentService.getFacets.mockResolvedValue(
+        facetsResponse([metadataFacet(FIELDS.currency, { EUR: 2, USD: 1 })]),
+      );
       renderLibrary();
       await loaded();
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
-      await user.click(await screen.findByRole('radio', { name: 'Moneda (Factura)' }));
+      await user.click(await screen.findByRole('button', { name: /Add a filter/ }));
+      await user.click(await screen.findByRole('option', { name: 'Currency' }));
       await user.click(await screen.findByRole('radio', { name: /EUR/ }));
-      await waitFor(() => expect(currentUrl()).toBe('/documents?meta_field=f1&meta_value=EUR'));
-      await waitFor(() =>
-        expect(lastListParams()).toMatchObject({ metadata_field_id: 'f1', metadata_value: 'EUR' }),
-      );
+      await user.click(screen.getByRole('button', { name: 'Apply' }));
+      const conditions = [{ field_id: FIELDS.currency.id, op: 'eq', value: 'EUR' }];
+      await waitFor(() => expect(currentUrl()).toBe(`/documents?${metaParam(conditions)}`));
+      await waitFor(() => expect(lastListParams().metadata).toEqual(conditions));
+      // The open popover hides the page from assistive tech.
       expect(
-        screen.getByRole('button', { name: /metadata moneda \(factura\): eur/i }),
+        screen.getByRole('button', { name: /metadata currency: eur/i, hidden: true }),
       ).toBeInTheDocument();
     });
 
     test('shows boolean metadata values as Yes and No', async () => {
       const user = userEvent.setup();
-      documentService.getFacets.mockResolvedValue({
-        data: {
-          mime_types: [],
-          tags: [],
-          metadata_fields: [
-            {
-              field_id: 'f2',
-              field_name: 'Pagada',
-              field_type: 'boolean',
-              label_id: null,
-              label_name: null,
-              values: [
-                { value: 'true', count: 1 },
-                { value: 'false', count: 2 },
-              ],
-            },
-          ],
-        },
-      });
+      metadataService.listFields.mockResolvedValue({ data: [FIELDS.paid] });
       renderLibrary();
       await loaded();
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
-      await user.click(await screen.findByRole('radio', { name: 'Pagada' }));
-      expect(await screen.findByRole('radio', { name: /Yes/ })).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: /No/ })).toBeInTheDocument();
-      await user.click(screen.getByRole('radio', { name: /Yes/ }));
-      await waitFor(() => expect(currentUrl()).toBe('/documents?meta_field=f2&meta_value=true'));
+      await user.click(await screen.findByRole('button', { name: /Add a filter/ }));
+      await user.click(await screen.findByRole('option', { name: 'Paid' }));
+      expect(await screen.findByRole('radio', { name: 'No' })).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Yes' }));
+      await user.click(screen.getByRole('button', { name: 'Apply' }));
+      await waitFor(() =>
+        expect(currentUrl()).toBe(
+          `/documents?${metaParam([{ field_id: FIELDS.paid.id, op: 'eq', value: true }])}`,
+        ),
+      );
     });
 
-    test('filters by a select option named any', async () => {
+    test('a select option with the name of another choice keeps its meaning', async () => {
       const user = userEvent.setup();
-      documentService.getFacets.mockResolvedValue({
-        data: {
-          mime_types: [],
-          tags: [],
-          metadata_fields: [
-            {
-              field_id: 'f3',
-              field_name: 'Estado',
-              field_type: 'select',
-              label_id: null,
-              label_name: null,
-              values: [{ value: 'any', count: 1 }],
-            },
-          ],
-        },
-      });
+      const field = { ...FIELDS.currency, options: ['any', 'empty', 'undefined'] };
+      metadataService.listFields.mockResolvedValue({ data: [field] });
       renderLibrary();
       await loaded();
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
-      await user.click(await screen.findByRole('radio', { name: 'Estado' }));
-      await user.click(await screen.findByRole('radio', { name: /any.*1 document/i }));
-      await waitFor(() => expect(currentUrl()).toBe('/documents?meta_field=f3&meta_value=any'));
+      await user.click(await screen.findByRole('button', { name: /Add a filter/ }));
+      await user.click(await screen.findByRole('option', { name: 'Currency' }));
+      await user.click(await screen.findByRole('radio', { name: 'undefined' }));
+      expect(screen.getByRole('radio', { name: 'No value' })).not.toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Apply' }));
+      await waitFor(() =>
+        expect(currentUrl()).toBe(
+          `/documents?${metaParam([{ field_id: field.id, op: 'eq', value: 'undefined' }])}`,
+        ),
+      );
     });
 
     test('shows the empty metadata panel when there are no fields', async () => {
@@ -397,7 +379,7 @@ describe('Library', () => {
       renderLibrary();
       await loaded();
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
-      expect(await screen.findByText('No metadata fields with values yet')).toBeInTheDocument();
+      expect(await screen.findByText(/No metadata fields yet/)).toBeInTheDocument();
     });
 
     test('the watch folder is a source of its own', async () => {

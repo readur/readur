@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { SearchMode } from '../../types/generated';
+import type { MetadataCondition, SearchMode } from '../../types/generated';
+import { parseConditions } from './metadataFilter';
 import { TYPE_GROUPS, type TypeGroup } from './mime';
 
 export const SORT_FIELDS = ['created_at', 'updated_at', 'filename', 'file_size', 'ocr_status', 'mime_type'] as const;
@@ -37,9 +38,8 @@ export interface LibraryQuery {
   relevance: boolean;
   types: TypeGroup[];
   labels: string[];
-  /** Metadata field id and exact value; both set to filter. */
-  metaField: string | null;
-  metaValue: string | null;
+  /** Conditions on metadata values, all of which must hold; `meta` holds them as the API's JSON. */
+  metadata: MetadataCondition[];
   status: OcrStatus | null;
   /** Connection ids, or any of `UPLOADED` / `WATCHED` (never both kinds together). */
   sources: string[];
@@ -70,7 +70,6 @@ export function parseQuery(params: URLSearchParams): LibraryQuery {
   const labels = [...list(params.get('labels')), ...list(params.get('label'))];
   const size = Number(params.get('size'));
   const page = Math.floor(Number(params.get('page')));
-  const metaField = params.get('meta_field') || null;
   return {
     q: params.get('q') ?? '',
     sort: sort ?? DEFAULT_SORT,
@@ -79,8 +78,7 @@ export function parseQuery(params: URLSearchParams): LibraryQuery {
     relevance: relevance && sort === null,
     types: list(params.get('type')).filter((t): t is TypeGroup => (TYPE_GROUPS as readonly string[]).includes(t)),
     labels: Array.from(new Set(labels)),
-    metaField,
-    metaValue: metaField ? params.get('meta_value') || null : null,
+    metadata: parseConditions(params.get('meta')),
     status: oneOf(params.get('status'), STATUSES),
     sources: list(params.get('source')),
     from: day(params.get('from')),
@@ -103,8 +101,7 @@ export function toParams(query: LibraryQuery): URLSearchParams {
   }
   if (query.types.length) p.set('type', query.types.join(','));
   if (query.labels.length) p.set('labels', query.labels.join(','));
-  if (query.metaField) p.set('meta_field', query.metaField);
-  if (query.metaField && query.metaValue) p.set('meta_value', query.metaValue);
+  if (query.metadata.length) p.set('meta', JSON.stringify(query.metadata));
   if (query.status) p.set('status', query.status);
   if (query.sources.length) p.set('source', query.sources.join(','));
   if (query.from) p.set('from', query.from);
@@ -116,7 +113,7 @@ export function toParams(query: LibraryQuery): URLSearchParams {
 }
 
 /** Every URL key the Library owns; anything else (an open drawer, say) belongs to someone else. */
-export const LIBRARY_KEYS = ['q', 'sort', 'order', 'type', 'labels', 'label', 'meta_field', 'meta_value', 'status', 'source', 'from', 'to', 'page', 'size', 'mode'] as const;
+export const LIBRARY_KEYS = ['q', 'sort', 'order', 'type', 'labels', 'label', 'meta', 'status', 'source', 'from', 'to', 'page', 'size', 'mode'] as const;
 
 /** `query`'s params followed by every param of `prev` the Library does not own, as they were. */
 export function withQuery(prev: URLSearchParams, query: LibraryQuery): URLSearchParams {
@@ -132,8 +129,7 @@ export type QueryPatch = Partial<Omit<LibraryQuery, 'sortExplicit'>>;
 export const NO_FILTERS: QueryPatch = {
   types: [],
   labels: [],
-  metaField: null,
-  metaValue: null,
+  metadata: [],
   status: null,
   sources: [],
   from: null,
@@ -144,7 +140,7 @@ export function hasFilters(query: LibraryQuery): boolean {
   return Boolean(
     query.types.length ||
       query.labels.length ||
-      (query.metaField && query.metaValue) ||
+      query.metadata.length ||
       query.status ||
       query.sources.length ||
       query.from ||

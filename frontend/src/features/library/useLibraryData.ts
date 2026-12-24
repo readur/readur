@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MetadataFieldFacet } from '../../types/generated';
+import type { MetadataField, MetadataFieldFacet } from '../../types/generated';
 import { LABELS_CHANGED_EVENT, type LabelData } from '../labels';
 import { METADATA_CHANGED_EVENT } from '../metadata/metadataData';
 import {
   fetchFacets,
   fetchLabels,
+  fetchMetadataFields,
   fetchRows,
   fetchSources,
   isTooManyResults,
@@ -29,62 +30,44 @@ const inOcr = (row: Pick<LibraryRow, 'ocr_status'>) => {
   return state === 'pending' || state === 'processing';
 };
 
-/** Filter values: labels, connections and the MIME types present in the library. */
+/** Filter values: labels, connections, the MIME types present in the library and metadata. */
 export function useFacets() {
   const [labels, setLabels] = useState<LabelData[]>([]);
   const [sources, setSources] = useState<LibrarySource[]>([]);
   const [mimeTypes, setMimeTypes] = useState<string[] | null>(null);
-  const [metadataFields, setMetadataFields] = useState<MetadataFieldFacet[]>([]);
+  const [metadataFields, setMetadataFields] = useState<MetadataField[]>([]);
+  const [metadataFacets, setMetadataFacets] = useState<MetadataFieldFacet[]>([]);
   const [mimeReady, setMimeReady] = useState(false);
 
   useEffect(() => {
     let live = true;
-    fetchLabels()
-      .then((l) => live && setLabels(l))
-      .catch(() => undefined);
-    fetchSources()
-      .then((s) => live && setSources(s))
-      .catch(() => undefined);
-    fetchFacets()
-      .then((facets) => {
-        if (!live) return;
-        setMimeTypes(facets.mimeTypes);
-        setMetadataFields(facets.metadataFields);
-      })
-      .catch(() => undefined)
-      .finally(() => live && setMimeReady(true));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
-  useEffect(() => {
-    let live = true;
-    const refreshLabels = () => {
-      fetchLabels()
-        .then((l) => live && setLabels(l))
-        .catch(() => undefined);
-    };
-    const refreshFacets = () => {
-      fetchFacets()
-        .then((facets) => {
-          if (!live) return;
+    const load = <T,>(request: Promise<T>, apply: (data: T) => void) =>
+      request.then((data) => live && apply(data)).catch(() => undefined);
+    const loadLabels = () => load(fetchLabels(), setLabels);
+    const loadMetadata = () =>
+      Promise.all([
+        load(fetchFacets(), (facets) => {
           setMimeTypes(facets.mimeTypes);
-          setMetadataFields(facets.metadataFields);
-        })
-        .catch(() => undefined);
+          setMetadataFacets(facets.metadataFacets);
+        }).finally(() => live && setMimeReady(true)),
+        load(fetchMetadataFields(), setMetadataFields),
+      ]);
+    void loadLabels();
+    void load(fetchSources(), setSources);
+    void loadMetadata();
+
+    // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
+    const onLabelsChanged = () => {
+      void loadLabels();
+      void loadMetadata();
     };
-    const refreshLabelsAndFacets = () => {
-      refreshLabels();
-      refreshFacets();
-    };
-    window.addEventListener(LABELS_CHANGED_EVENT, refreshLabelsAndFacets);
-    window.addEventListener(METADATA_CHANGED_EVENT, refreshFacets);
+    const onMetadataChanged = () => void loadMetadata();
+    window.addEventListener(LABELS_CHANGED_EVENT, onLabelsChanged);
+    window.addEventListener(METADATA_CHANGED_EVENT, onMetadataChanged);
     return () => {
       live = false;
-      window.removeEventListener(LABELS_CHANGED_EVENT, refreshLabelsAndFacets);
-      window.removeEventListener(METADATA_CHANGED_EVENT, refreshFacets);
+      window.removeEventListener(LABELS_CHANGED_EVENT, onLabelsChanged);
+      window.removeEventListener(METADATA_CHANGED_EVENT, onMetadataChanged);
     };
   }, []);
 
@@ -93,7 +76,20 @@ export function useFacets() {
     [],
   );
 
-  return { labels, addLabel, sources, mimeTypes, metadataFields, mimeReady };
+  return { labels, addLabel, sources, mimeTypes, metadataFields, metadataFacets, mimeReady };
+}
+
+/** Goes up when metadata is saved while `query` filters by it: what matches may have changed. */
+export function useMetadataRevision(query: LibraryQuery): number {
+  const [revision, setRevision] = useState(0);
+  const active = query.metadata.length > 0;
+  useEffect(() => {
+    if (!active) return undefined;
+    const onChanged = () => setRevision((n) => n + 1);
+    window.addEventListener(METADATA_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(METADATA_CHANGED_EVENT, onChanged);
+  }, [active]);
+  return revision;
 }
 
 /**
@@ -105,6 +101,7 @@ export function useRows(query: LibraryQuery, knownMimeTypes: string[] | null, mi
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<RowsStatus>('loading');
   const [reloadTick, setReloadTick] = useState(0);
+  const metadataRevision = useMetadataRevision(query);
   const latest = useRef(0);
   // Bumped by every load, poll and row patch: a poll's rows apply only if nothing happened since
   // it was sent, so a slow poll cannot bring back older rows or undo a change made in the drawer.
@@ -138,7 +135,7 @@ export function useRows(query: LibraryQuery, knownMimeTypes: string[] | null, mi
         setStatus(isTooManyResults(error) ? 'tooMany' : 'error');
       });
     // requestKey captures query and mimes.
-  }, [requestKey, waiting, reloadTick]);
+  }, [requestKey, waiting, reloadTick, metadataRevision]);
 
   // While a row is pending or in OCR, re-read the same page in the background (no loading state)
   // so its status and OCR n/m progress move without a manual refresh.

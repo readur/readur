@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchTimeline, timelineParams } from '../data';
 import { fillMonths, type MonthBar } from '../months';
 import type { LibraryQuery } from '../urlState';
+import { useMetadataRevision } from '../useLibraryData';
 
 export interface TimelineState {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -20,6 +21,7 @@ const IDLE: TimelineState = { status: 'idle', bars: [], total: 0 };
 export function useTimeline(query: LibraryQuery, mimeTypes: string[], enabled: boolean): TimelineState {
   const [state, setState] = useState<TimelineState>(IDLE);
   const latest = useRef(0);
+  const metadataRevision = useMetadataRevision(query);
   const key = useMemo(() => JSON.stringify(timelineParams(query, mimeTypes)), [query, mimeTypes]);
 
   useEffect(() => {
@@ -40,7 +42,7 @@ export function useTimeline(query: LibraryQuery, mimeTypes: string[], enabled: b
         if (id === latest.current) setState({ status: 'error', bars: [], total: 0 });
       });
     // `key` captures everything the request depends on.
-  }, [key, enabled]);
+  }, [key, enabled, metadataRevision]);
 
   return state;
 }

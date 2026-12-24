@@ -132,6 +132,7 @@ export function SearchPage() {
         labels={facets.labels}
         sources={facets.sources}
         metadataFields={facets.metadataFields}
+        metadataFacets={facets.metadataFacets}
         controls={
           searching ? (
             <Segmented<Order>
