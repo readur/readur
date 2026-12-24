@@ -124,3 +124,21 @@ export function readMetadataForm(
   }
   return { values, errors };
 }
+
+/** Focuses the first of `fields` with an error in `form`; false when there is none. */
+export function focusFirstInvalid(
+  form: HTMLFormElement,
+  fields: readonly Pick<MetadataField, 'id'>[],
+  errors: Record<string, string>,
+): boolean {
+  const invalid = fields.find(({ id }) => errors[id]);
+  if (!invalid) return false;
+  const named = form.elements.namedItem(invalid.id);
+  // A `Select` puts its name on a native select nobody sees; people use the button next to it.
+  const control =
+    named instanceof HTMLSelectElement
+      ? named.closest('[data-rac]')?.querySelector('button')
+      : (named as HTMLElement | null);
+  control?.focus();
+  return true;
+}
