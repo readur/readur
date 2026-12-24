@@ -1250,7 +1250,8 @@
       "delete": {
         "title": "Label löschen",
         "message": "Sind Sie sicher, dass Sie das Label \"{{name}}\" löschen möchten?",
-        "inUseWarning": " Dieses Label wird derzeit von {{count}} Dokument(en) verwendet."
+        "inUseWarning": " Dieses Label wird derzeit von {{count}} Dokument(en) verwendet.",
+        "metadataWarning": "Metadatenfelder, die zu diesem Label gehören, werden mitsamt ihren Werten in allen Dokumenten ebenfalls gelöscht."
       }
     },
     "errors": {
@@ -3399,7 +3400,8 @@
     },
     "delete": {
       "fieldTitle": "Metadatenfeld löschen",
-      "fieldMessage": "„{{name}}“ löschen? Die Werte werden aus allen Dokumenten entfernt."
+      "fieldMessage": "„{{name}}“ löschen? Die Werte werden aus allen Dokumenten entfernt.",
+      "alreadyDeleted": "Dieses Feld wurde bereits gelöscht."
     },
     "document": {
       "title": "Benutzerdefinierte Metadaten",

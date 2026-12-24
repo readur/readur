@@ -1250,7 +1250,8 @@
       "delete": {
         "title": "Supprimer l'étiquette",
         "message": "Êtes-vous sûr de vouloir supprimer l'étiquette \"{{name}}\" ?",
-        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} document(s)."
+        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} document(s).",
+        "metadataWarning": "Les champs de métadonnées de cette étiquette et leurs valeurs dans tous les documents sont également supprimés."
       }
     },
     "errors": {
@@ -3399,7 +3400,8 @@
     },
     "delete": {
       "fieldTitle": "Supprimer le champ de métadonnées",
-      "fieldMessage": "Supprimer « {{name}} » ? Ses valeurs seront supprimées de tous les documents."
+      "fieldMessage": "Supprimer « {{name}} » ? Ses valeurs seront supprimées de tous les documents.",
+      "alreadyDeleted": "Ce champ a déjà été supprimé."
     },
     "document": {
       "title": "Métadonnées personnalisées",

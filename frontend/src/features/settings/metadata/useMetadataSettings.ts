@@ -1,96 +1,92 @@
-import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ErrorCodes, ErrorHelper, type ErrorCode } from '../../../services/api';
-import type {
-  CreateMetadataField,
-  Label,
-  MetadataField,
-  UpdateMetadataField,
-} from '../../../types/generated';
+import {
+  ErrorCodes,
+  ErrorHelper,
+  labelService,
+  metadataService,
+  type CreateMetadataField,
+  type LabelResponse,
+  type MetadataField,
+  type UpdateMetadataField,
+} from '../../../services/api';
+import { useToast } from '../../../ui';
+import { useLoader } from '../../intake/shared/useLoader';
+import { metadataErrorMessage } from '../../metadata/metadataData';
+import { loadErrorMessage } from '../shared/loadErrorMessage';
 
-/** Labels and metadata fields, plus field create/update/delete (which throw on failure). */
+interface MetadataSettings {
+  labels: LabelResponse[];
+  fields: MetadataField[];
+}
+
+/**
+ * Labels and metadata fields. `createField` and `updateField` reject with the API error, so the
+ * form can place it; `deleteField` rejects with a display message.
+ */
 export function useMetadataSettings() {
   const { t } = useTranslation();
-  const [labels, setLabels] = useState<Label[]>([]);
-  const [fields, setFields] = useState<MetadataField[]>([]);
-  const [isLoading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
-  const fetchAll = useCallback(async () => {
+  const loader = useLoader<MetadataSettings>(async () => {
     try {
-      setLoading(true);
-      const [labelsResponse, fieldsResponse] = await Promise.all([
-        api.get('/labels?include_counts=true'),
-        api.get('/metadata/fields'),
+      const [labels, fields] = await Promise.all([
+        labelService.list(true),
+        metadataService.listFields(),
       ]);
-      if (
-        labelsResponse.status === 200 &&
-        Array.isArray(labelsResponse.data) &&
-        fieldsResponse.status === 200 &&
-        Array.isArray(fieldsResponse.data)
-      ) {
-        setLabels(labelsResponse.data as Label[]);
-        setFields(fieldsResponse.data as MetadataField[]);
-        setError(null);
-      } else {
-        setError(t('metadata.errors.invalidData', 'Received invalid data format from server'));
-        setLabels([]);
-        setFields([]);
+      if (!Array.isArray(labels.data) || !Array.isArray(fields.data)) {
+        throw new Error(
+          t('metadata.errors.invalidData', 'Received invalid data format from server'),
+        );
       }
+      return { labels: labels.data, fields: fields.data };
     } catch (err) {
-      const info = ErrorHelper.formatErrorForDisplay(err, true);
-      const is = (code: ErrorCode) => ErrorHelper.isErrorCode(err, code);
-      if (is(ErrorCodes.USER_SESSION_EXPIRED) || is(ErrorCodes.USER_TOKEN_EXPIRED)) {
-        setError(
-          t('metadata.errors.sessionExpired', 'Your session expired. Please sign in again.'),
-        );
-      } else if (is(ErrorCodes.USER_PERMISSION_DENIED)) {
-        setError(t('metadata.errors.permissionDenied', 'You do not have permission to do that.'));
-      } else if (info.category === 'server') {
-        setError(t('metadata.errors.server', 'Server error. Please try again later.'));
-      } else if (info.category === 'network') {
-        setError(
-          t('metadata.errors.network', 'Could not reach the server. Check your connection.'),
-        );
-      } else {
-        setError(
-          info.message || t('metadata.errors.loadFailed', 'Failed to load document metadata'),
-        );
-      }
-      setLabels([]);
-      setFields([]);
-    } finally {
-      setLoading(false);
+      throw new Error(
+        loadErrorMessage(err, {
+          sessionExpired: t(
+            'metadata.errors.sessionExpired',
+            'Your session expired. Please sign in again.',
+          ),
+          permissionDenied: t(
+            'metadata.errors.permissionDenied',
+            'You do not have permission to do that.',
+          ),
+          server: t('metadata.errors.server', 'Server error. Please try again later.'),
+          network: t(
+            'metadata.errors.network',
+            'Could not reach the server. Check your connection.',
+          ),
+          fallback: t('metadata.errors.loadFailed', 'Failed to load document metadata'),
+        }),
+      );
     }
-  }, [t]);
-
-  useEffect(() => {
-    void fetchAll();
-  }, [fetchAll]);
+  }, []);
 
   const createField = async (data: CreateMetadataField) => {
-    await api.post('/metadata/fields', data);
-    await fetchAll();
+    await metadataService.createField(data);
+    await loader.reload();
   };
 
   const updateField = async (id: string, data: UpdateMetadataField) => {
-    await api.put(`/metadata/fields/${id}`, data);
-    await fetchAll();
+    await metadataService.updateField(id, data);
+    await loader.reload();
   };
 
   const deleteField = async (id: string) => {
-    await api.delete(`/metadata/fields/${id}`);
-    await fetchAll();
+    try {
+      await metadataService.deleteField(id);
+    } catch (err) {
+      if (!ErrorHelper.isErrorCode(err, ErrorCodes.METADATA_FIELD_NOT_FOUND)) {
+        throw new Error(
+          metadataErrorMessage(err, t, t('metadata.errors.deleteFailed', 'Could not delete')),
+        );
+      }
+      toast.show({
+        title: t('metadata.delete.alreadyDeleted', 'This field was already deleted.'),
+        tone: 'info',
+      });
+    }
+    await loader.reload();
   };
 
-  return {
-    labels,
-    fields,
-    isLoading,
-    error,
-    setError,
-    createField,
-    updateField,
-    deleteField,
-  };
+  return { loader, createField, updateField, deleteField };
 }

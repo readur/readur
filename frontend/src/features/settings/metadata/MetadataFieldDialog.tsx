@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ErrorHelper, ErrorCodes } from '../../../services/api';
 import { Button, Dialog, Notice, Select, SelectItem, TextField } from '../../../ui';
 import type {
   CreateMetadataField,
@@ -16,10 +17,12 @@ import {
 } from '../../metadata/metadataData';
 import styles from './Metadata.module.css';
 
-export interface MetadataFieldDialogProps {
+interface MetadataFieldDialogProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: CreateMetadataField | UpdateMetadataField) => Promise<void>;
+  /** Both reject with the API error, which keeps the dialog open and is shown on its field. */
+  onCreate: (data: CreateMetadataField) => Promise<void>;
+  onUpdate: (id: string, changes: UpdateMetadataField) => Promise<void>;
   labels: Label[];
   /** Label the new field starts in; null/undefined starts as a general field. */
   scopeLabelId?: string | null;
@@ -33,11 +36,15 @@ const MAX_DESCRIPTION = 1000;
 const MAX_OPTIONS = 100;
 const MAX_OPTION_CHARS = 255;
 
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
 /** Create or edit a metadata field: name, scope, type and (for selects) its options. */
 export function MetadataFieldDialog({
   open,
   onClose,
-  onSubmit,
+  onCreate,
+  onUpdate,
   labels,
   scopeLabelId,
   editingField,
@@ -70,29 +77,43 @@ export function MetadataFieldDialog({
     setFormError('');
   }, [open, editingField, scopeLabelId]);
 
-  const validateOptions = (): string[] | null => {
-    const options = parseOptionsText(optionsText);
+  const optionsProblem = (options: string[]): string => {
     if (options.length === 0) {
-      setOptionsError(t('metadata.validation.optionsRequired', 'Add at least one option.'));
-      return null;
+      return t('metadata.validation.optionsRequired', 'Add at least one option.');
     }
     if (options.length > MAX_OPTIONS) {
-      setOptionsError(
-        t('metadata.validation.tooManyOptions', 'A select field can have at most 100 options.'),
+      return t(
+        'metadata.validation.tooManyOptions',
+        'A select field can have at most 100 options.',
       );
-      return null;
     }
     if (options.some((option) => [...option].length > MAX_OPTION_CHARS)) {
-      setOptionsError(
-        t('metadata.validation.optionTooLong', 'Options can be at most 255 characters.'),
-      );
-      return null;
+      return t('metadata.validation.optionTooLong', 'Options can be at most 255 characters.');
     }
     if (new Set(options).size !== options.length) {
-      setOptionsError(t('metadata.validation.optionsUnique', 'Options must be unique.'));
-      return null;
+      return t('metadata.validation.optionsUnique', 'Options must be unique.');
     }
-    return options;
+    return '';
+  };
+
+  const showSaveError = (error: unknown) => {
+    const message = metadataErrorMessage(
+      error,
+      t,
+      t('metadata.errors.saveFailed', 'Could not save the metadata field'),
+    );
+    switch (ErrorHelper.getErrorInfo(error).code) {
+      case ErrorCodes.METADATA_DUPLICATE_FIELD_NAME:
+      case ErrorCodes.METADATA_INVALID_FIELD_NAME:
+        return setNameError(message);
+      case ErrorCodes.METADATA_DESCRIPTION_TOO_LONG:
+        return setDescriptionError(message);
+      case ErrorCodes.METADATA_INVALID_OPTIONS:
+      case ErrorCodes.METADATA_OPTION_IN_USE:
+        return setOptionsError(message);
+      default:
+        return setFormError(message);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -113,11 +134,16 @@ export function MetadataFieldDialog({
       );
       invalid = true;
     }
+    // Left undefined when unchanged: sending the list again would undo an option added elsewhere.
     let options: string[] | undefined;
     if (fieldType === 'select') {
-      const parsed = validateOptions();
-      if (!parsed) invalid = true;
-      else options = parsed;
+      const entered = parseOptionsText(optionsText);
+      if (!editingField?.options || !sameList(entered, editingField.options)) {
+        options = entered;
+        const problem = optionsProblem(entered);
+        setOptionsError(problem);
+        if (problem) invalid = true;
+      }
     }
     if (invalid) return;
 
@@ -125,31 +151,23 @@ export function MetadataFieldDialog({
     setSaving(true);
     try {
       if (editingField) {
-        const changes: UpdateMetadataField = {
+        await onUpdate(editingField.id, {
           name: trimmedName,
           description: trimmedDescription,
-          options: editingField.field_type === 'select' ? options : undefined,
-        };
-        await onSubmit(changes);
+          options,
+        });
       } else {
-        const created: CreateMetadataField = {
+        await onCreate({
           name: trimmedName,
           description: trimmedDescription || undefined,
           field_type: fieldType,
           options,
           label_id: scope === GENERAL_SCOPE ? undefined : scope,
-        };
-        await onSubmit(created);
+        });
       }
       onClose();
     } catch (error) {
-      setFormError(
-        metadataErrorMessage(
-          error,
-          t,
-          t('metadata.errors.saveFailed', 'Could not save the metadata field'),
-        ),
-      );
+      showSaveError(error);
     } finally {
       setSaving(false);
     }
@@ -292,5 +310,3 @@ export function MetadataFieldDialog({
     </Dialog>
   );
 }
-
-export default MetadataFieldDialog;

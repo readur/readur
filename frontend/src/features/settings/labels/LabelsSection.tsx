@@ -134,6 +134,7 @@ export default function LabelsSection() {
             ? t('labels.dialogs.delete.inUseWarning', { count: shownToDelete?.document_count })
             : null}
         </p>
+        <p>{t('labels.dialogs.delete.metadataWarning')}</p>
       </ConfirmDeleteDialog>
     </div>
   );

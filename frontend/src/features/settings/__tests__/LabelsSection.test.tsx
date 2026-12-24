@@ -335,6 +335,18 @@ describe('LabelsSection: delete', () => {
     ).toBeInTheDocument();
   });
 
+  it.each(['Important', 'Archive'])(
+    'says that the metadata fields and values of %s are deleted too',
+    async (name) => {
+      const user = userEvent.setup();
+      render();
+      await user.click(await screen.findByRole('button', { name: `Delete label ${name}` }));
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+        'Metadata fields that belong to this label are deleted too, along with their values on all documents.',
+      );
+    },
+  );
+
   it('deletes on confirm', async () => {
     const user = userEvent.setup();
     render();
