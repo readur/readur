@@ -181,13 +181,13 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
 
    ```bash
    set -euo pipefail
-   BASE=https://readur.example.com
-   TOKEN=readur_pat_YOUR_KEY_HERE
+   base=https://readur.example.com
+   token=readur_pat_YOUR_KEY_HERE
 
    # Prints the answer. On an error status, prints it to stderr and fails.
    api() {
      local answer
-     answer=$(curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
+     answer=$(curl -sS --fail-with-body -H "Authorization: Bearer $token" \
        -H "Content-Type: application/json" "$@") || { echo "$answer" >&2; return 1; }
      echo "$answer"
    }
@@ -195,11 +195,11 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
    # label NAME: the ID of that label, created if missing
    label() {
      local all id body
-     all=$(api "$BASE/api/labels") || return 1
+     all=$(api "$base/api/labels") || return 1
      id=$(jq -r --arg name "$1" '.[] | select(.name == $name) | .id' <<<"$all")
      if [ -z "$id" ]; then
        body=$(jq -n --arg name "$1" '{name: $name}')
-       all=$(api "$BASE/api/labels" -d "$body") || return 1
+       all=$(api "$base/api/labels" -d "$body") || return 1
        id=$(jq -r .id <<<"$all")
      fi
      echo "$id"
@@ -208,32 +208,32 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
    # field NAME TYPE [LABEL_ID]: the ID of that field, created if missing
    field() {
      local all id body
-     all=$(api "$BASE/api/metadata/fields") || return 1
+     all=$(api "$base/api/metadata/fields") || return 1
      id=$(jq -r --arg name "$1" --arg label "${3:-}" \
        '.[] | select(.name == $name and (.label_id // "") == $label) | .id' <<<"$all")
      if [ -z "$id" ]; then
        body=$(jq -n --arg name "$1" --arg type "$2" --arg label "${3:-}" \
          '{name: $name, field_type: $type} + if $label == "" then {} else {label_id: $label} end')
-       all=$(api "$BASE/api/metadata/fields" -d "$body") || return 1
+       all=$(api "$base/api/metadata/fields" -d "$body") || return 1
        id=$(jq -r .id <<<"$all")
      fi
      echo "$id"
    }
 
-   INVOICES=$(label "Invoices")
-   SUPPLIER=$(field "Supplier" text)
-   AMOUNT=$(field "Amount" number "$INVOICES")
-   DATED=$(field "Invoice date" date "$INVOICES")
+   invoices=$(label "Invoices")
+   supplier=$(field "Supplier" text)
+   amount=$(field "Amount" number "$invoices")
+   dated=$(field "Invoice date" date "$invoices")
    ```
 
-2. Upload each file and keep its document ID, then add the label. For documents that are already in Readur, set `DOCUMENT` to their ID and only add the label:
+2. Upload each file and keep its document ID, then add the label. For documents that are already in Readur, set `document` to their ID and only add the label:
 
    ```bash
    # upload FILE: the ID of the new document, or of the one that already has this content
    upload() {
      local answer status
-     answer=$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer $TOKEN" \
-       -F "file=@\"$1\"" "$BASE/api/documents") || return 1
+     answer=$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer $token" \
+       -F "file=@\"$1\"" "$base/api/documents") || return 1
      status=${answer##*$'\n'}
      answer=${answer%$'\n'*}
      case $status in
@@ -243,14 +243,14 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
      esac
    }
 
-   DOCUMENT=$(upload "invoice-1001.pdf")
-   api -X POST "$BASE/api/labels/documents/$DOCUMENT/labels/$INVOICES"
+   document=$(upload "invoice-1001.pdf")
+   api -X POST "$base/api/labels/documents/$document/labels/$invoices"
    ```
 
 3. Set the values. The document must have the label by now, or the label's fields are refused. Numbers use a decimal point and no quotes, dates are `YYYY-MM-DD`:
 
    ```bash
-   VALUES=$(jq -n --arg supplier "$SUPPLIER" --arg amount "$AMOUNT" --arg dated "$DATED" \
+   values=$(jq -n --arg supplier "$supplier" --arg amount "$amount" --arg dated "$dated" \
      --arg supplier_value "Example Supplies Ltd" \
      --argjson amount_value 1234.56 \
      --arg dated_value "2026-08-14" \
@@ -259,7 +259,7 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
         {field_id: $amount, value: $amount_value},
         {field_id: $dated, value: $dated_value}
       ]}')
-   api -X PATCH "$BASE/api/metadata/documents/$DOCUMENT" -d "$VALUES"
+   api -X PATCH "$base/api/metadata/documents/$document" -d "$values"
    ```
 
 Repeat steps 2 and 3 for each document. You need not wait for OCR. The script can be run again after an interruption: it finds existing labels and fields by name, takes the ID of a file you already uploaded from the `409 Conflict` answer, and sets the same values again, which is harmless. Two records with an identical file share one document, so the values of the second replace those of the first. Leave out a field that has no value: an empty text is refused, and then nothing in the request is saved.
