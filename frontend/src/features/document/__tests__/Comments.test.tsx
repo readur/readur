@@ -88,7 +88,8 @@ describe('comments', () => {
     expect(m.commentsService.create).toHaveBeenCalledWith('doc-1', { content: 'Looks right' });
     const optimistic = await screen.findByRole('article', { name: 'Comment by ada' });
     expect(within(optimistic).getByText('Looks right')).toBeInTheDocument();
-    m.commentsService.list.mockResolvedValue({ data: [thread({ id: 'c-9', content: 'Looks right' })] });
+    // The box empties once the comment is posted, however long the list takes to load again.
+    m.commentsService.list.mockReturnValue(new Promise(() => {}));
     resolve({ data: {} });
     await waitFor(() => expect(m.commentsService.list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(box).toHaveValue(''));
@@ -118,7 +119,9 @@ describe('comments', () => {
   });
 
   it("does not offer edit or delete on someone else's comment", async () => {
-    m.commentsService.list.mockResolvedValue({ data: [thread({ user_id: 'user-2', username: 'bob' })] });
+    m.commentsService.list.mockResolvedValue({
+      data: [thread({ user_id: 'user-2', username: 'bob' })],
+    });
     renderPanel();
     await screen.findByRole('article', { name: 'Comment by bob' });
     expect(screen.queryByRole('button', { name: 'Edit comment' })).not.toBeInTheDocument();
@@ -127,7 +130,9 @@ describe('comments', () => {
   });
 
   it('lets an admin delete anyone’s comment', async () => {
-    m.commentsService.list.mockResolvedValue({ data: [thread({ user_id: 'user-2', username: 'bob' })] });
+    m.commentsService.list.mockResolvedValue({
+      data: [thread({ user_id: 'user-2', username: 'bob' })],
+    });
     renderPanel({ ...testUser, role: 'admin' as const });
     await screen.findByRole('article', { name: 'Comment by bob' });
     expect(screen.getByRole('button', { name: 'Delete comment' })).toBeInTheDocument();
@@ -145,14 +150,28 @@ describe('comments', () => {
     await user.clear(box);
     await user.type(box, 'Total is fine');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(m.commentsService.update).toHaveBeenCalledWith('doc-1', 'c-1', { content: 'Total is fine' });
-    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit comment' })).not.toBeInTheDocument());
+    expect(m.commentsService.update).toHaveBeenCalledWith('doc-1', 'c-1', {
+      content: 'Total is fine',
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Edit comment' })).not.toBeInTheDocument(),
+    );
   });
 
   it('replies to a thread and shows replies on demand', async () => {
     const user = userEvent.setup();
-    const reply = { ...thread({ id: 'r-1', parent_id: 'c-1', content: 'Checked.', username: 'bob', user_id: 'user-2' }) };
-    m.commentsService.list.mockResolvedValue({ data: [thread({ reply_count: 1, replies: [reply] })] });
+    const reply = {
+      ...thread({
+        id: 'r-1',
+        parent_id: 'c-1',
+        content: 'Checked.',
+        username: 'bob',
+        user_id: 'user-2',
+      }),
+    };
+    m.commentsService.list.mockResolvedValue({
+      data: [thread({ reply_count: 1, replies: [reply] })],
+    });
     m.commentsService.create.mockResolvedValue({ data: {} });
     renderPanel();
     await list();
@@ -160,19 +179,33 @@ describe('comments', () => {
     const toggle = screen.getByRole('button', { name: /^Show 1 repl/ });
     await user.click(toggle);
     expect(screen.getByText('Checked.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Hide 1 repl/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /^Hide 1 repl/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
 
     await user.click(screen.getAllByRole('button', { name: 'Reply' })[0]);
     await user.type(screen.getByRole('textbox', { name: 'Reply to ada' }), 'Thanks');
-    await user.click(within(screen.getByRole('textbox', { name: 'Reply to ada' }).closest('form') as HTMLElement).getByRole('button', { name: 'Reply' }));
-    expect(m.commentsService.create).toHaveBeenCalledWith('doc-1', { content: 'Thanks', parent_id: 'c-1' });
+    await user.click(
+      within(
+        screen.getByRole('textbox', { name: 'Reply to ada' }).closest('form') as HTMLElement,
+      ).getByRole('button', { name: 'Reply' }),
+    );
+    expect(m.commentsService.create).toHaveBeenCalledWith('doc-1', {
+      content: 'Thanks',
+      parent_id: 'c-1',
+    });
   });
 
   it('loads more replies than the first page', async () => {
     const user = userEvent.setup();
     const first = thread({ id: 'r-1', parent_id: 'c-1', content: 'First reply' });
-    m.commentsService.list.mockResolvedValue({ data: [thread({ reply_count: 2, replies: [first] })] });
-    m.commentsService.getReplies.mockResolvedValue({ data: [thread({ id: 'r-2', parent_id: 'c-1', content: 'Second reply' })] });
+    m.commentsService.list.mockResolvedValue({
+      data: [thread({ reply_count: 2, replies: [first] })],
+    });
+    m.commentsService.getReplies.mockResolvedValue({
+      data: [thread({ id: 'r-2', parent_id: 'c-1', content: 'Second reply' })],
+    });
     renderPanel();
     await list();
     await user.click(screen.getByRole('button', { name: 'Show 2 replies' }));
@@ -191,9 +224,13 @@ describe('comments', () => {
 
 describe('useComments', () => {
   it('counts threads and their replies', async () => {
-    m.commentsService.list.mockResolvedValue({ data: [thread(), thread({ id: 'c-2', reply_count: 2 })] });
+    m.commentsService.list.mockResolvedValue({
+      data: [thread(), thread({ id: 'c-2', reply_count: 2 })],
+    });
     renderPanel();
-    await waitFor(() => expect(screen.getByRole('status', { name: 'comment count' })).toHaveTextContent('4'));
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'comment count' })).toHaveTextContent('4'),
+    );
   });
 
   it('loads once and polls only while asked to', async () => {

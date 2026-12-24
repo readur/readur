@@ -78,7 +78,8 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
       setThreads((prev) => prev.filter((c) => c.id !== optimistic.id));
       throw err;
     }
-    await reload();
+    // Posted: the form need not wait for the list, and must not count as unsaved meanwhile.
+    void reload();
   };
 
   const count = threads.reduce((sum, thread) => sum + 1 + (thread.reply_count ?? 0), 0);
@@ -86,7 +87,13 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
 }
 
 /** Comment list for one document with a new-comment box on top; `comments` comes from useComments. */
-export function CommentsPanel({ documentId, comments }: { documentId: string; comments: CommentsState }) {
+export function CommentsPanel({
+  documentId,
+  comments,
+}: {
+  documentId: string;
+  comments: CommentsState;
+}) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { threads, loading, error, reload: fetchComments, create } = comments;
@@ -113,7 +120,10 @@ export function CommentsPanel({ documentId, comments }: { documentId: string; co
         <EmptyState
           headingAs="h3"
           title={t('document.comments.empty', 'No comments yet')}
-          description={t('document.comments.emptyHint', 'Start the conversation about this document.')}
+          description={t(
+            'document.comments.emptyHint',
+            'Start the conversation about this document.',
+          )}
         />
       ) : (
         <ul className={styles.threads} aria-label={t('document.comments.list', 'Comments')}>
