@@ -250,6 +250,40 @@ describe('document drawer: labels', () => {
     );
   });
 
+  it('closes an editor opened before the labels failed to load', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([], [receipts]);
+    let fail: (e: Error) => void = () => {};
+    m.labelService.getDocumentLabels.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    renderDrawer();
+    await title();
+    await user.click(await screen.findByRole('button', { name: 'Add label' }));
+    fail(new Error('down'));
+    expect(await screen.findByText("Couldn't load the labels.")).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Edit labels' })).not.toBeInTheDocument();
+  });
+
+  it('sends one set of labels at a time, the newest last', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([tax, receipts]);
+    let finishFirst: (v: unknown) => void = () => {};
+    m.labelService.setDocumentLabels
+      .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+      .mockResolvedValue({ data: {} });
+    renderDrawer();
+    await title();
+    const group = screen.getByRole('group', { name: 'Labels' });
+    await user.click(await within(group).findByRole('button', { name: 'Remove Tax' }));
+    await user.click(within(group).getByRole('button', { name: 'Remove Receipts' }));
+    expect(m.labelService.setDocumentLabels.mock.calls).toEqual([['doc-1', ['l-2']]]);
+    finishFirst({ data: {} });
+    await waitFor(() =>
+      expect(m.labelService.setDocumentLabels).toHaveBeenLastCalledWith('doc-1', []),
+    );
+  });
+
   it('reloads metadata after labels are saved', async () => {
     const user = userEvent.setup();
     load();
@@ -330,6 +364,7 @@ describe('document drawer: labels', () => {
     await user.click(await within(group).findByRole('button', { name: 'Remove Tax' }));
     await user.click(within(group).getByRole('button', { name: 'Remove Receipts' }));
     failFirst(new Error('late'));
+    await waitFor(() => expect(m.labelService.setDocumentLabels).toHaveBeenCalledTimes(2));
     failSecond(new Error('also'));
     // Neither save landed: the row goes back to what the server has, not to the half-way state.
     await waitFor(() =>

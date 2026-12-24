@@ -21,6 +21,8 @@ export interface DrawerLabelsProps {
 export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
+  // While the labels are unknown, an edit would replace them all.
+  const canEdit = editable && !labels.failed;
   const empty = labels.labels.length === 0 && tags.length === 0;
 
   return (
@@ -36,11 +38,11 @@ export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsPro
             key={label.id}
             label={label}
             size="medium"
-            deletable={editable && !editing}
+            deletable={canEdit && !editing}
             onDelete={(id) => onSave(labels.labels.filter((l) => l.id !== id))}
           />
         ))}
-        {labels.failed || !editable ? null : (
+        {canEdit ? (
           <Button
             variant="ghost"
             size="sm"
@@ -54,7 +56,7 @@ export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsPro
                 ? t('document.labels.add', 'Add label')
                 : t('document.pass.editLabels', 'Edit labels')}
           </Button>
-        )}
+        ) : null}
       </div>
       {labels.failed ? (
         <Notice
@@ -68,7 +70,7 @@ export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsPro
           {t('document.labels.loadFailed', "Couldn't load the labels.")}
         </Notice>
       ) : null}
-      {editable && editing ? (
+      {canEdit && editing ? (
         <section
           className={styles.labelEditor}
           aria-label={t('document.labels.editor', 'Edit labels')}
