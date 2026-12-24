@@ -16,6 +16,7 @@ Readur's REST API is what the web interface itself uses: everything the interfac
   - [Documents](#document-endpoints)
   - [Search](#search-endpoints)
   - [Labels](#labels)
+  - [Document Metadata](#document-metadata)
   - [Comments](#comment-endpoints)
   - [Shared Links](#shared-link-endpoints)
   - [Notifications](#notification-endpoints)
@@ -917,6 +918,22 @@ Content-Type: application/json
 ```
 
 The list replaces the document's labels: labels not listed are removed, and an empty list removes them all.
+
+### Document Metadata
+
+Metadata fields belong to the user who creates them. A field is either general (`label_id` null) or attached to one of the user's labels; a document's applicable fields are the general fields plus those of every label it carries. Only the owner of a document can change its labels and metadata values; administrators can read them. A select field has between 1 and 100 unique options; text values are at most 2000 characters; a user may own 200 metadata fields. Deleting a label removes its fields and their values; removing a label from a document hides its fields and values until the label is attached again.
+
+| Endpoint | Access | What it does |
+|----------|--------|--------------|
+| `GET /api/metadata/fields` | user | The user's metadata fields: general fields first, then label-specific fields |
+| `POST /api/metadata/fields` | user | Create a field with `field_type` `text`, `number`, `date`, `boolean` or `select`; omit `label_id` for a general field |
+| `GET /api/metadata/fields/{id}` | user | One metadata field |
+| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options`; the type and scope are immutable |
+| `DELETE /api/metadata/fields/{id}` | user | Delete a field and its document values |
+| `GET /api/metadata/documents/{document_id}` | user | The document's applicable fields (general plus its labels' fields) and values |
+| `PUT /api/metadata/documents/{document_id}` | user | Replace the document's metadata values atomically; fields not listed are cleared |
+
+Field values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`. A label-scoped field is rejected with `400 Bad Request` unless the document carries that label. Duplicate names in the same scope get `409 Conflict` (`METADATA_DUPLICATE_FIELD_NAME`); removing a select option still in use gets `METADATA_OPTION_IN_USE`; value or applicability errors use `METADATA_INVALID_VALUE` and `METADATA_FIELD_NOT_APPLICABLE`; an unknown or foreign label gets `METADATA_LABEL_NOT_FOUND`.
 
 ### Comment Endpoints
 

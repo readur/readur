@@ -5,6 +5,7 @@ pub mod documents;
 pub mod documents_ocr_retry;
 pub mod ignored_files;
 pub mod labels;
+pub mod metadata;
 pub mod metrics;
 pub mod notifications;
 pub mod ocr;
@@ -34,6 +35,7 @@ pub fn mounted_routers() -> Vec<(&'static str, Router<Arc<AppState>>)> {
         ("/api/documents", documents::router()),
         ("/api/ignored/files", ignored_files::ignored_files_routes()),
         ("/api/labels", labels::router()),
+        ("/api/metadata", metadata::router()),
         ("/api/metrics", metrics::router()),
         ("/metrics", prometheus_metrics::router()),
         ("/api/notifications", notifications::router()),

@@ -115,6 +115,7 @@ Main tables (from `migrations/`):
 | Users and auth | `users`, `api_keys`, `auth_ephemeral`, `server_secrets`, `settings` (per-user settings) |
 | Documents | `documents`, `failed_documents`, `ignored_files`, `processed_images`, `document_comments`, `shared_links` |
 | Labels | `labels`, `document_labels`, `source_labels` |
+| Document metadata | `metadata_fields` (general or label-scoped), `document_metadata` |
 | OCR | `ocr_queue`, `ocr_retry_history`, `ocr_metrics` |
 | Sources and sync | `sources`, `source_scan_failures`, `webdav_files`, `webdav_directories`, `webdav_sync_state`, `webdav_sync_sessions`, `webdav_directory_metrics`, `webdav_request_metrics` |
 | Other | `notifications` |

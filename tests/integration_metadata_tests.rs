@@ -1,0 +1,488 @@
+use std::collections::HashMap;
+
+use axum::{
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use readur::test_utils::{document_helpers::create_test_document, TestContext};
+
+async fn call(
+    ctx: &TestContext,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    token: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(Method::from_bytes(method.as_bytes()).unwrap())
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(token) = token {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+    let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+    let response = ctx
+        .app()
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn create_user_and_token(ctx: &TestContext) -> (Uuid, String) {
+    let auth = ctx.auth_helper();
+    let user = auth.create_test_user().await;
+    (
+        user.user_response.id,
+        auth.login_user(&user.username, &user.password).await,
+    )
+}
+
+async fn create_document(ctx: &TestContext, user_id: Uuid) -> Uuid {
+    let mut document = create_test_document(user_id);
+    document.file_hash = Some(format!("{:064x}", Uuid::new_v4().as_u128()));
+    ctx.state().db.create_document(document).await.unwrap().id
+}
+
+async fn create_label(ctx: &TestContext, token: &str, name: &str) -> Uuid {
+    let (status, body) = call(
+        ctx,
+        "POST",
+        "/api/labels",
+        Some(json!({ "name": name, "color": "#0969da" })),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    body["id"].as_str().unwrap().parse().unwrap()
+}
+
+async fn set_labels(ctx: &TestContext, token: &str, document_id: Uuid, label_ids: &[Uuid]) {
+    let (status, body) = call(
+        ctx,
+        "PUT",
+        &format!("/api/labels/documents/{document_id}"),
+        Some(json!({ "label_ids": label_ids })),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn create_field(
+    ctx: &TestContext,
+    token: &str,
+    label_id: Option<Uuid>,
+    name: &str,
+    field_type: &str,
+    options: Option<Vec<&str>>,
+) -> Uuid {
+    let mut body = json!({ "name": name, "field_type": field_type });
+    if let Some(label_id) = label_id {
+        body["label_id"] = json!(label_id);
+    }
+    if let Some(options) = options {
+        body["options"] = json!(options);
+    }
+    let (status, response) =
+        call(ctx, "POST", "/api/metadata/fields", Some(body), Some(token)).await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    response["id"].as_str().unwrap().parse().unwrap()
+}
+
+async fn set_metadata(
+    ctx: &TestContext,
+    token: &str,
+    document_id: Uuid,
+    values: Value,
+) -> (StatusCode, Value) {
+    call(
+        ctx,
+        "PUT",
+        &format!("/api/metadata/documents/{document_id}"),
+        Some(json!({ "values": values })),
+        Some(token),
+    )
+    .await
+}
+
+async fn document_metadata(ctx: &TestContext, token: &str, document_id: Uuid) -> Value {
+    let (status, metadata) = call(
+        ctx,
+        "GET",
+        &format!("/api/metadata/documents/{document_id}"),
+        None,
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{metadata}");
+    metadata
+}
+
+fn values_by_field(metadata: &Value) -> HashMap<String, Value> {
+    metadata["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| {
+            (
+                value["field_id"].as_str().unwrap().to_string(),
+                value["value"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn label_metadata_roundtrip_lists_updates_and_cascades() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+
+    let invoice_label = create_label(&ctx, &token, "Factura").await;
+    let supplier = create_field(&ctx, &token, None, "Proveedor", "text", None).await;
+    let invoice_date = create_field(&ctx, &token, None, "Fecha factura", "date", None).await;
+    let currency = create_field(
+        &ctx,
+        &token,
+        None,
+        "Moneda",
+        "select",
+        Some(vec!["EUR", "USD"]),
+    )
+    .await;
+    let invoice_number = create_field(
+        &ctx,
+        &token,
+        Some(invoice_label),
+        "Nº factura",
+        "text",
+        None,
+    )
+    .await;
+    let amount = create_field(&ctx, &token, Some(invoice_label), "Importe", "number", None).await;
+    let nif = create_field(&ctx, &token, Some(invoice_label), "NIF", "text", None).await;
+
+    let (status, fields) = call(&ctx, "GET", "/api/metadata/fields", None, Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
+    let fields = fields.as_array().unwrap();
+    assert_eq!(fields.len(), 6);
+    assert_eq!(fields[0]["label_id"], Value::Null);
+    assert_eq!(fields[3]["label_id"], json!(invoice_label));
+
+    let metadata = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(metadata["fields"].as_array().unwrap().len(), 3);
+    assert!(metadata.get("document_type").is_none());
+
+    set_labels(&ctx, &token, document_id, &[invoice_label]).await;
+    let metadata = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(metadata["fields"].as_array().unwrap().len(), 6);
+    assert_eq!(metadata["values"].as_array().unwrap().len(), 0);
+
+    let (status, saved) = set_metadata(
+        &ctx,
+        &token,
+        document_id,
+        json!([
+            { "field_id": supplier, "value": "ACME" },
+            { "field_id": invoice_date, "value": "2026-12-23" },
+            { "field_id": currency, "value": "EUR" },
+            { "field_id": invoice_number, "value": "F-2026-001" },
+            { "field_id": amount, "value": 12.5 },
+            { "field_id": nif, "value": "B12345678" }
+        ]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let values = values_by_field(&saved);
+    assert_eq!(values.get(&supplier.to_string()), Some(&json!("ACME")));
+    assert_eq!(values.get(&amount.to_string()), Some(&json!(12.5)));
+    assert_eq!(values.get(&nif.to_string()), Some(&json!("B12345678")));
+
+    let (status, document) = call(
+        &ctx,
+        "GET",
+        &format!("/api/documents/{document_id}"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{document}");
+    assert!(document.get("document_type").is_none());
+    assert!(document["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|label| label["id"] == json!(invoice_label)));
+
+    let (status, error) = set_metadata(
+        &ctx,
+        &token,
+        document_id,
+        json!([{ "field_id": amount, "value": "12.5" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "METADATA_INVALID_VALUE");
+    let (status, error) = set_metadata(
+        &ctx,
+        &token,
+        document_id,
+        json!([{ "field_id": currency, "value": "GBP" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "METADATA_INVALID_VALUE");
+
+    let other_document = create_document(&ctx, user_id).await;
+    let (status, error) = set_metadata(
+        &ctx,
+        &token,
+        other_document,
+        json!([{ "field_id": amount, "value": 12.5 }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "METADATA_FIELD_NOT_APPLICABLE");
+    let (status, error) = set_metadata(
+        &ctx,
+        &token,
+        other_document,
+        json!([{ "field_id": supplier, "value": "A" }, { "field_id": supplier, "value": "B" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["code"], "METADATA_DUPLICATE_FIELD_VALUE");
+
+    // Removing the label hides its fields and values; reattaching restores the stored values.
+    set_labels(&ctx, &token, document_id, &[]).await;
+    let hidden = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(hidden["fields"].as_array().unwrap().len(), 3);
+    assert_eq!(hidden["values"].as_array().unwrap().len(), 3);
+    assert!(!values_by_field(&hidden).contains_key(&amount.to_string()));
+    set_labels(&ctx, &token, document_id, &[invoice_label]).await;
+    let visible = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(visible["fields"].as_array().unwrap().len(), 6);
+    assert_eq!(visible["values"].as_array().unwrap().len(), 6);
+
+    // A save replaces the complete set and clears values not listed.
+    let (status, cleared) = set_metadata(
+        &ctx,
+        &token,
+        document_id,
+        json!([{ "field_id": supplier, "value": "ACME SL" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["values"].as_array().unwrap().len(), 1);
+
+    // Other users cannot read or change these fields, nor attach a field to a foreign label.
+    let (_, other_token) = create_user_and_token(&ctx).await;
+    for (method, uri, body) in [
+        ("GET", format!("/api/metadata/fields/{supplier}"), None),
+        (
+            "PUT",
+            format!("/api/metadata/fields/{supplier}"),
+            Some(json!({ "name": "Robado" })),
+        ),
+        ("DELETE", format!("/api/metadata/fields/{supplier}"), None),
+    ] {
+        let (status, error) = call(&ctx, method, &uri, body, Some(&other_token)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {error}");
+        assert_eq!(error["code"], "METADATA_FIELD_NOT_FOUND");
+    }
+    let (status, error) = call(
+        &ctx,
+        "POST",
+        "/api/metadata/fields",
+        Some(json!({ "label_id": invoice_label, "name": "Robado", "field_type": "text" })),
+        Some(&other_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    assert_eq!(error["code"], "METADATA_LABEL_NOT_FOUND");
+    let (status, error) = set_metadata(
+        &ctx,
+        &other_token,
+        document_id,
+        json!([{ "field_id": supplier, "value": "Robado" }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    assert_eq!(error["code"], "METADATA_DOCUMENT_NOT_FOUND");
+
+    // Administrators read the metadata but cannot edit it.
+    let admin = ctx.auth_helper().create_admin_user().await;
+    let admin_token = ctx
+        .auth_helper()
+        .login_user(&admin.username, &admin.password)
+        .await;
+    let (status, metadata) = call(
+        &ctx,
+        "GET",
+        &format!("/api/metadata/documents/{document_id}"),
+        None,
+        Some(&admin_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{metadata}");
+    let (status, error) = set_metadata(&ctx, &admin_token, document_id, json!([])).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+    assert_eq!(error["code"], "METADATA_DOCUMENT_NOT_FOUND");
+
+    // Public shared links expose no custom metadata values.
+    let (status, link) = call(
+        &ctx,
+        "POST",
+        "/api/shared/links",
+        Some(json!({ "document_id": document_id })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    let share_token = link["token"].as_str().unwrap();
+    let (status, shared) = call(
+        &ctx,
+        "GET",
+        &format!("/api/public/shared/{share_token}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    let text = shared.to_string();
+    assert!(!text.contains("document_type"));
+    assert!(!text.contains("B12345678"));
+    assert!(!text.contains("ACME"));
+
+    // Deleting the label cascades its fields and values; deleting a field removes its values.
+    let (status, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/labels/{invoice_label}"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let metadata = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(metadata["fields"].as_array().unwrap().len(), 3);
+    assert_eq!(metadata["values"].as_array().unwrap().len(), 1);
+    assert_eq!(metadata["values"][0]["field_id"], json!(supplier));
+    let label_fields: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM metadata_fields WHERE label_id = $1")
+            .bind(invoice_label)
+            .fetch_one(&ctx.state().db.pool)
+            .await
+            .unwrap();
+    assert_eq!(label_fields, 0);
+
+    let (status, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/metadata/fields/{supplier}"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let metadata = document_metadata(&ctx, &token, document_id).await;
+    assert_eq!(metadata["fields"].as_array().unwrap().len(), 2);
+    assert_eq!(metadata["values"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn duplicate_field_names_and_user_limits_are_enforced() {
+    let ctx = TestContext::new().await;
+    let (_, token) = create_user_and_token(&ctx).await;
+    let label = create_label(&ctx, &token, "Factura").await;
+
+    let general = create_field(&ctx, &token, None, "Proveedor", "text", None).await;
+    let (status, error) = call(
+        &ctx,
+        "POST",
+        "/api/metadata/fields",
+        Some(json!({ "name": "Proveedor", "field_type": "text" })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["code"], "METADATA_DUPLICATE_FIELD_NAME");
+
+    // The same name is allowed in a label's scope, but not twice in that scope.
+    let label_field = create_field(&ctx, &token, Some(label), "Proveedor", "text", None).await;
+    let (status, error) = call(
+        &ctx,
+        "POST",
+        "/api/metadata/fields",
+        Some(json!({ "label_id": label, "name": "Proveedor", "field_type": "text" })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["code"], "METADATA_DUPLICATE_FIELD_NAME");
+
+    // Renaming within a scope into an existing name conflicts.
+    let (status, response) = call(
+        &ctx,
+        "PUT",
+        &format!("/api/metadata/fields/{general}"),
+        Some(json!({ "name": "NIF" })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let (status, response) = call(
+        &ctx,
+        "PUT",
+        &format!("/api/metadata/fields/{label_field}"),
+        Some(json!({ "name": "NIF" })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let importer = create_field(&ctx, &token, Some(label), "Importe", "number", None).await;
+    let (status, error) = call(
+        &ctx,
+        "PUT",
+        &format!("/api/metadata/fields/{importer}"),
+        Some(json!({ "name": "NIF" })),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["code"], "METADATA_DUPLICATE_FIELD_NAME");
+
+    // Filling the metadata field limit refuses the next create.
+    let (limit_user_id, limit_token) = create_user_and_token(&ctx).await;
+    sqlx::query(
+        "INSERT INTO metadata_fields (user_id, name, field_type) \
+         SELECT $1, 'Campo ' || g, 'text' FROM generate_series(1, 200) g",
+    )
+    .bind(limit_user_id)
+    .execute(&ctx.state().db.pool)
+    .await
+    .unwrap();
+    let (status, error) = call(
+        &ctx,
+        "POST",
+        "/api/metadata/fields",
+        Some(json!({ "name": "Uno más", "field_type": "text" })),
+        Some(&limit_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["code"], "METADATA_MAX_FIELDS_REACHED");
+}

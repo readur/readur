@@ -9,6 +9,11 @@ use crate::{
         BulkUpdateRequest as LabelBulkUpdateRequest, CreateLabel, Label, LabelAssignment,
         LabelQuery, UpdateLabel,
     },
+    models::metadata::{
+        CreateMetadataField, DocumentMetadataResponse, DocumentMetadataValue,
+        DocumentMetadataValueInput, MetadataField, MetadataFieldType, SetDocumentMetadataRequest,
+        UpdateMetadataField,
+    },
     models::source::{
         WebDAVConnectionResult, WebDAVCrawlEstimate, WebDAVSyncStatus, WebDAVTestConnection,
     },
@@ -72,6 +77,14 @@ use crate::{
         crate::routes::labels::add_document_label,
         crate::routes::labels::remove_document_label,
         crate::routes::labels::bulk_update_document_labels,
+        // Document metadata endpoints
+        crate::routes::metadata::list_metadata_fields,
+        crate::routes::metadata::create_metadata_field,
+        crate::routes::metadata::get_metadata_field,
+        crate::routes::metadata::update_metadata_field,
+        crate::routes::metadata::delete_metadata_field,
+        crate::routes::metadata::get_document_metadata,
+        crate::routes::metadata::set_document_metadata,
         // Search endpoints
         crate::routes::search::search_documents,
         crate::routes::search::enhanced_search_documents,
@@ -175,7 +188,8 @@ use crate::{
             DocumentResponse, SearchRequest, SearchResponse, EnhancedDocumentResponse,
             SettingsResponse, UpdateSettings, SearchMode, SearchSnippet, HighlightRange,
             DocumentSortField, SortOrder, DocumentFilters, MonthCount, SourceArrivals, DayCount,
-            FacetItem, SearchFacetsResponse, Notification, NotificationSummary, CreateNotification,
+            FacetItem, SearchFacetsResponse, Notification,
+            NotificationSummary, CreateNotification,
             Source, SourceResponse, CreateSource, UpdateSource, SourceWithStats,
             WebDAVSourceConfig, LocalFolderSourceConfig, S3SourceConfig,
             WebDAVCrawlEstimate, WebDAVTestConnection, WebDAVConnectionResult, WebDAVSyncStatus,
@@ -186,6 +200,10 @@ use crate::{
             SystemMetrics, DatabaseMetrics, OcrMetrics, DocumentMetrics, UserMetrics, GeneralSystemMetrics,
             // Labels schemas
             Label, CreateLabel, UpdateLabel, LabelAssignment, LabelQuery, LabelBulkUpdateRequest,
+            // Document metadata schemas
+            MetadataField, MetadataFieldType, CreateMetadataField, UpdateMetadataField,
+            DocumentMetadataResponse, DocumentMetadataValue, DocumentMetadataValueInput,
+            SetDocumentMetadataRequest,
             // Document schemas
             BulkDeleteRequest, DocumentListResponse, DocumentOcrResponse, DocumentOperationResponse,
             BulkDeleteResponse, PaginationInfo, DocumentDuplicatesResponse, crate::routes::documents::RetryOcrRequest,
@@ -202,6 +220,7 @@ use crate::{
         (name = "auth", description = "Authentication endpoints"),
         (name = "documents", description = "Document management endpoints"),
         (name = "labels", description = "Document labeling and categorization endpoints"),
+        (name = "metadata", description = "Custom document metadata endpoints"),
         (name = "search", description = "Document search endpoints"),
         (name = "settings", description = "User settings endpoints"),
         (name = "users", description = "User management endpoints"),

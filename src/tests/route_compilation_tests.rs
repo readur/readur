@@ -22,6 +22,7 @@ mod tests {
         let _auth_router = crate::routes::auth::router();
         let _documents_router = crate::routes::documents::router();
         let _labels_router = crate::routes::labels::router();
+        let _metadata_router = crate::routes::metadata::router();
         let _metrics_router = crate::routes::metrics::router();
         let _prometheus_router = crate::routes::prometheus_metrics::router();
         let _queue_router = crate::routes::queue::router();

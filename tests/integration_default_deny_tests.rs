@@ -35,6 +35,7 @@ const REVIEWED_MOUNTS: &[&str] = &[
     "/api/documents",
     "/api/ignored/files",
     "/api/labels",
+    "/api/metadata",
     "/api/metrics",
     "/metrics",
     "/api/notifications",
