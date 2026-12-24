@@ -226,7 +226,7 @@ impl ReadurMcp {
     }
 
     #[tool(
-        description = "Get the labels assigned to one of your documents, with each label's ID, name, color, and description.",
+        description = "Get the labels assigned to one of your documents, with each label's ID, name, color, and description. Administrators can read any document's labels.",
         annotations(
             title = "Get Document Labels",
             read_only_hint = true,
@@ -242,7 +242,7 @@ impl ReadurMcp {
         let labels = match self
             .state
             .db
-            .get_document_labels_for_user(p.document_id, user.id)
+            .get_document_labels_for_user(p.document_id, user.id, user.role)
             .await
             .map_err(|e| format::internal("get document labels", e))?
         {

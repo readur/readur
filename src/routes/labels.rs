@@ -219,7 +219,7 @@ pub async fn delete_label(
         ("document_id" = Uuid, Path, description = "Document ID")
     ),
     responses(
-        (status = 200, description = "Document labels", body = Vec<Label>),
+        (status = 200, description = "Document labels; administrators can read those of any document", body = Vec<Label>),
         (status = 404, description = "Document not found"),
     )
 )]
@@ -230,7 +230,7 @@ pub async fn get_document_labels(
 ) -> Result<Json<Vec<Label>>, StatusCode> {
     let labels = state
         .db
-        .get_document_labels_for_user(document_id, auth_user.user.id)
+        .get_document_labels_for_user(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             tracing::error!("Failed to fetch document labels: {}", e);

@@ -134,7 +134,7 @@ With `search_mode: "boolean"`, `enhanced_search` (and the web UI's operator mode
 | `list_labels` | Your labels, optionally with document counts |
 | `create_label` | Create a label with a name, colour, description and icon |
 | `update_label` | Rename or restyle a label |
-| `get_document_labels` | The labels on a document |
+| `get_document_labels` | The labels on a document (administrators: any document) |
 | `add_document_label` | Add a label to a document |
 | `remove_document_label` | Remove a label from a document; the values of the label's metadata fields are hidden until it is added again |
 

@@ -1,6 +1,7 @@
 //! Changing metadata values: `PATCH /api/metadata/documents/{document_id}`,
 //! `POST /api/metadata/bulk/documents` and the `set_document_metadata` MCP tool, which share one
-//! database function, and its locking against label, field and document deletion.
+//! database function, and its locking against label, field and document deletion. Document deletion's
+//! locking against OCR workers is tested here too.
 
 use std::time::Duration;
 
@@ -200,6 +201,35 @@ async fn refused_changes_leave_every_value_alone() {
     }
     let response = set_metadata(&ctx, &token, Uuid::new_v4(), json!([])).await;
     assert_refused(&ctx, &token, document_id, &before, response, expected).await;
+}
+
+#[tokio::test]
+async fn a_refused_value_names_its_field() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let amount = create_field(&ctx, &token, None, "Importe", "number", None).await;
+    let wrong_type = json!([{ "field_id": amount, "value": "ten" }]);
+    let twice = json!([{ "field_id": amount, "value": 1 }, { "field_id": amount, "value": 2 }]);
+    for (values, message) in [
+        (
+            wrong_type,
+            format!("Invalid value for metadata field {amount}: "),
+        ),
+        (
+            twice,
+            format!("Metadata field {amount} is listed more than once"),
+        ),
+    ] {
+        for (status, error) in [
+            set_metadata(&ctx, &token, document_id, values.clone()).await,
+            set_metadata_bulk(&ctx, &token, &[document_id], values).await,
+        ] {
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+            let text = error["error"].as_str().unwrap();
+            assert!(text.starts_with(&message), "{text}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -520,6 +550,62 @@ async fn bulk_delete_locks_documents_in_the_order_bulk_edits_do() {
     let (deleted, failed) = deleted.unwrap();
     assert_eq!(deleted.len(), 2);
     assert!(failed.is_empty());
+}
+
+/// A worker locks its job, then writes the document. The deletion cascades into the job, so it must
+/// wait for the job before it holds the document.
+#[tokio::test]
+async fn bulk_delete_waits_for_an_ocr_job_before_it_locks_the_document() {
+    let ctx = TestContext::new().await;
+    let db = &ctx.state().db;
+    let (user_id, _) = create_user_and_token(&ctx).await;
+    let (stranger_id, _) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let queued = ctx
+        .state()
+        .queue_service
+        .enqueue_document(document_id, 5, 1);
+    let job = queued.await.unwrap().queue_id().expect("a new job");
+    let ids = [document_id];
+
+    let scenario = async {
+        let mut worker = db.pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM ocr_queue WHERE id = $1 FOR UPDATE")
+            .bind(job)
+            .execute(&mut *worker)
+            .await
+            .unwrap();
+
+        // Someone else's request neither deletes the document nor waits for its job.
+        let foreign = db.bulk_delete_documents(&ids, stranger_id, UserRole::User, "test");
+        let (deleted, failed) = tokio::time::timeout(Duration::from_secs(10), foreign)
+            .await
+            .expect("a foreign job blocks the request")
+            .unwrap();
+        assert!(deleted.is_empty());
+        assert_eq!(failed, ids);
+
+        let delete = db.bulk_delete_documents(&ids, user_id, UserRole::User, "test");
+        let finish_job = async {
+            wait_for_blocked_sessions(&db.pool, 1).await;
+            sqlx::query("UPDATE documents SET updated_at = NOW() WHERE id = $1")
+                .bind(document_id)
+                .execute(&mut *worker)
+                .await?;
+            worker.commit().await
+        };
+        tokio::join!(delete, finish_job)
+    };
+    let (deleted, written) = tokio::time::timeout(HANG, scenario)
+        .await
+        .expect("the sessions hang");
+    written.expect("the worker writes its document");
+    assert_eq!(deleted.unwrap(), (ids.to_vec(), vec![]));
+    let jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ocr_queue")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 0);
 }
 
 /// Deleting a field or a label removes rows that deleting its documents removes too. It must wait

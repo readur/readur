@@ -102,15 +102,11 @@ impl AppError for MetadataError {
             MetadataError::InvalidOptions { reason } => {
                 format!("Invalid metadata field options: {}", reason)
             }
-            MetadataError::OptionInUse { .. } => self.to_string(),
+            MetadataError::OptionInUse { .. }
+            | MetadataError::InvalidValue { .. }
+            | MetadataError::DuplicateFieldValue { .. } => self.to_string(),
             MetadataError::MaxMetadataFieldsReached { max } => {
                 format!("Maximum number of metadata fields ({}) reached", max)
-            }
-            MetadataError::InvalidValue { reason, .. } => {
-                format!("Invalid metadata value: {}", reason)
-            }
-            MetadataError::DuplicateFieldValue { .. } => {
-                "A metadata field is listed more than once".to_string()
             }
             MetadataError::FieldNotApplicable {
                 name, documents, ..

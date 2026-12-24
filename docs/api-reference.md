@@ -712,7 +712,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
+Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). All three endpoints use the same codes, and the message says what is wrong: for example `SEARCH_QUERY_TOO_SHORT`, or `SEARCH_INVALID_SYNTAX` for an unknown `ocr_status`, a `metadata` value that does not suit its `op`, or more than 10 conditions. A parameter that cannot be parsed, such as an unknown `search_mode`, an invalid UUID, malformed JSON or a list that is too long, gets `BAD_REQUEST`. A search the server cannot run gets `503 Service Unavailable` (`SEARCH_INDEX_UNAVAILABLE`). `GET /api/search` also refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
 The examples below run against a library of three documents: a PDF "invoice for march" (added 2024-03-10, labelled Finance), a PNG "scanned invoice" (2024-03-20) and a PNG "invoice copy" (2024-06-01).
 
@@ -844,7 +844,7 @@ Labels belong to the user who creates them. Every new account starts with a few 
 | `GET /api/labels/{id}` | user | One label |
 | `PUT /api/labels/{id}` | user | Change a label's `name`, `description`, `color`, `background_color` or `icon` (send only what changes) |
 | `DELETE /api/labels/{id}` | user | Delete a label and remove it from every document. Its [metadata fields](#document-metadata) and their values are deleted too |
-| `GET /api/labels/documents/{document_id}` | user | A document's labels |
+| `GET /api/labels/documents/{document_id}` | user | A document's labels; administrators can read those of any document, but only its owner can change them |
 | `PUT /api/labels/documents/{document_id}` | user | Replace a document's labels |
 | `POST /api/labels/documents/{document_id}/labels/{label_id}` | user | Add one label to a document |
 | `DELETE /api/labels/documents/{document_id}/labels/{label_id}` | user | Remove one label from a document |
@@ -1168,8 +1168,8 @@ Documents do not include their metadata values; read those with `GET /api/metada
 | `METADATA_INVALID_OPTIONS` | 400 | The options are missing, break a rule above, or were sent for a field that is not a `select` |
 | `METADATA_OPTION_IN_USE` | 409 | An option to be removed is still used. The message counts the documents using it, and how many of them no longer carry the field's label |
 | `METADATA_MAX_FIELDS_REACHED` | 409 | The user already owns 200 fields |
-| `METADATA_INVALID_VALUE` | 400 | A value does not fit its field |
-| `METADATA_DUPLICATE_FIELD_VALUE` | 400 | A request lists the same field twice |
+| `METADATA_INVALID_VALUE` | 400 | A value does not fit its field. The message gives the field's ID |
+| `METADATA_DUPLICATE_FIELD_VALUE` | 400 | A request lists the same field twice. The message gives the field's ID |
 | `METADATA_FIELD_NOT_APPLICABLE` | 400 | A document does not carry the label of a field to be set. The message names the field and counts the documents |
 | `METADATA_TOO_MANY_VALUES` | 400 | A request lists more than 200 values |
 | `METADATA_TOO_MANY_DOCUMENTS` | 400 | A bulk request names more than 1000 documents |

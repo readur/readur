@@ -251,6 +251,53 @@ async fn malformed_and_oversized_conditions_are_bad_requests() {
 }
 
 #[tokio::test]
+async fn every_search_says_what_is_wrong_with_a_filter() {
+    let ctx = TestContext::new().await;
+    let (_, token) = create_user_and_token(&ctx).await;
+    let field = Uuid::new_v4();
+    let types = vec!["a/b"; 201].join(",");
+
+    for (filter, code, message) in [
+        (
+            query(&json!(vec![is_empty(field); 11])),
+            "SEARCH_INVALID_SYNTAX",
+            "metadata accepts at most 10 conditions".to_string(),
+        ),
+        (
+            query(&json!([is(field, "contains", 12)])),
+            "SEARCH_INVALID_SYNTAX",
+            format!("metadata condition on field {field}: contains needs a text value"),
+        ),
+        (
+            "ocr_status=done".to_string(),
+            "SEARCH_INVALID_SYNTAX",
+            "Invalid ocr_status filter; expected one of: pending, processing, completed, failed"
+                .to_string(),
+        ),
+        (
+            format!("mime_types={types}"),
+            "BAD_REQUEST",
+            "mime_types accepts at most 200 values".to_string(),
+        ),
+        (
+            "query=a".to_string(),
+            "SEARCH_QUERY_TOO_SHORT",
+            "Search query must be at least 2 characters".to_string(),
+        ),
+    ] {
+        for path in &FILTERED[1..] {
+            let uri = format!("{path}?{filter}");
+            let (status, body) = call(&ctx, "GET", &uri, None, Some(&token)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+            assert_eq!(body["code"], code, "{uri}: {body}");
+            assert_eq!(body["status"], 400, "{uri}: {body}");
+            let error = body["error"].as_str().unwrap();
+            assert!(error.ends_with(&message), "{uri}: {error}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_field_only_applies_to_documents_of_its_owner() {
     let ctx = TestContext::new().await;
     let (owner, owner_token) = create_user_and_token(&ctx).await;

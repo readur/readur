@@ -159,7 +159,6 @@ impl From<EnhancedSearchParams> for SearchRequest {
 fn search_failure(tool: &str, error: SearchError) -> Result<CallToolResult, McpError> {
     if error.status_code().is_client_error() {
         let message = match error {
-            SearchError::InvalidSyntax { details } => details,
             SearchError::QueryTooShort { .. } => format!(
                 "{}, or give a filter such as mime_types to list matching documents.",
                 error.user_message()
