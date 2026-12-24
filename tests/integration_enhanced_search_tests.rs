@@ -207,11 +207,6 @@ mod tests {
     fn test_search_request_defaults() {
         let request = SearchRequest {
             query: "test".to_string(),
-            limit: None,
-            offset: None,
-            include_snippets: None,
-            snippet_length: None,
-            search_mode: None,
             ..Default::default()
         };
 
@@ -601,15 +596,7 @@ mod tests {
     #[test]
     fn test_search_request_validation() {
         // Test with empty query
-        let empty_request = SearchRequest {
-            query: "".to_string(),
-            limit: None,
-            offset: None,
-            include_snippets: None,
-            snippet_length: None,
-            search_mode: None,
-            ..Default::default()
-        };
+        let empty_request = SearchRequest::default();
 
         // Should handle empty query gracefully
         assert_eq!(empty_request.query, "");
