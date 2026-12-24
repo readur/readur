@@ -4,6 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { commentsService, type CommentThread as Thread } from '../../../services/api';
 import { EmptyState, Skeleton } from '../../../ui';
 import { CommentForm } from './CommentForm';
+import { PENDING_ID } from './CommentItem';
 import { CommentThread } from './CommentThread';
 import styles from './Comments.module.css';
 
@@ -72,7 +73,7 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
     if (!user) return;
     const now = new Date().toISOString();
     const optimistic: Thread = {
-      id: `pending-${++created.current}`,
+      id: `${PENDING_ID}${++created.current}`,
       document_id: documentId,
       user_id: user.id,
       parent_id: null,

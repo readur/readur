@@ -91,6 +91,8 @@ describe('comments', () => {
     expect(m.commentsService.create).toHaveBeenCalledWith('doc-1', { content: 'Looks right' });
     const optimistic = await screen.findByRole('article', { name: 'Comment by ada' });
     expect(within(optimistic).getByText('Looks right')).toBeInTheDocument();
+    // It has no id to edit, delete or answer yet.
+    expect(within(optimistic).queryByRole('button')).not.toBeInTheDocument();
     // The box empties once the comment is posted, however long the list takes to load again.
     m.commentsService.list.mockReturnValue(new Promise(() => {}));
     resolve({ data: {} });
