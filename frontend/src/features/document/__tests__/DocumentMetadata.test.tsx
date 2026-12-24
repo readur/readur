@@ -303,6 +303,90 @@ describe('document metadata editor', () => {
     expect(textbox(section, 'Proveedor')).toHaveValue('ACME SL');
   });
 
+  it('keeps the old text typed again while a save is on its way', async () => {
+    load(metadata({ values: [{ field_id: 'f1', value: 'A' }] }));
+    const answer = deferred<{ data: unknown }>();
+    m.metadataService.updateDocumentMetadata.mockReturnValueOnce(answer.promise);
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const supplier = textbox(section, 'Proveedor');
+    await user.type(supplier, '{Backspace}B');
+    await user.click(saveButton(section));
+    await user.type(supplier, '{Backspace}A');
+    await act(async () =>
+      answer.resolve({ data: metadata({ values: [{ field_id: 'f1', value: 'B' }] }) }),
+    );
+    expect(supplier).toHaveValue('A');
+    await user.click(saveButton(section));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual([{ field_id: 'f1', value: 'A' }]);
+  });
+
+  it('keeps the inputs themselves across tabs, for a half-typed date only they know of', async () => {
+    load(metadata({ fields: [generalField, dueDate] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const due = within(section).getByLabelText('Fecha factura');
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(due).not.toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Metadata' }));
+    expect(screen.getByLabelText('Fecha factura')).toBe(due);
+    expect(due).toBeVisible();
+  });
+
+  it('says that a save failed when another tab is showing', async () => {
+    load(metadata());
+    let refuse: (error: unknown) => void = () => {};
+    m.metadataService.updateDocumentMetadata.mockReturnValue(
+      new Promise((_resolve, reject) => (refuse = reject)),
+    );
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    await act(async () => refuse(refusal('METADATA_INTERNAL_ERROR')));
+    expect(await screen.findByText('Could not save the metadata.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Metadata' }));
+    expect(screen.getByText('Server error. Please try again later.')).toBeVisible();
+  });
+
+  it('edits text with line breaks in a text area, even once the last break is gone', async () => {
+    load(metadata({ values: [{ field_id: 'f1', value: 'ACME\nMadrid' }] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const supplier = textbox(section, 'Proveedor');
+    expect(supplier).toHaveValue('ACME\nMadrid');
+    await user.type(supplier, ' 28001');
+    await user.click(saveButton(section));
+    await waitFor(() =>
+      expect(sent()).toEqual([[{ field_id: 'f1', value: 'ACME\nMadrid 28001' }]]),
+    );
+    await user.clear(supplier);
+    await user.type(supplier, 'ACME');
+    expect(textbox(section, 'Proveedor')).toBe(supplier);
+  });
+
+  it("names a field by the document's label when it is not the reader's own", async () => {
+    load(
+      metadata({
+        fields: [field('g', null, 'Amount', 'number'), field('l', 't1', 'Amount', 'number')],
+        values: [
+          { field_id: 'g', value: 1 },
+          { field_id: 'l', value: 2 },
+        ],
+      }),
+    );
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Invoice', color: '#000000' }],
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user, {
+      user: { id: 'admin', username: 'root', email: 'r@example.com', role: 'admin' },
+    });
+    expect(await within(section).findByText('Amount (Invoice)')).toBeInTheDocument();
+  });
+
   it('names the fields that stopped applying and keeps the other drafts', async () => {
     load(metadata({ fields: [generalField, amount] }));
     m.metadataService.updateDocumentMetadata.mockRejectedValue(
@@ -438,6 +522,30 @@ describe('leaving the drawer with unsaved edits', () => {
     await waitFor(() => expect(url()).toBe('/documents?document=doc-2'));
   });
 
+  it('asks about an edit to a field that left with its label, and brings it back', async () => {
+    const user = userEvent.setup();
+    const invoice = { id: 't1', name: 'Factura', color: '#000000' };
+    load(metadata({ fields: [generalField, invoiceNumber] }));
+    m.labelService.getDocumentLabels.mockResolvedValue({ data: [invoice] });
+    const section = await openMetadataTab(user, { path: '/documents?document=doc-1' });
+    await user.type(textbox(section, 'Nº factura'), 'F-1');
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    expect(await screen.findByText(/no longer has: Nº factura\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+    // A save answers with the fields as they are now: the label is back.
+    m.metadataService.updateDocumentMetadata.mockResolvedValue({
+      data: metadata({ fields: [generalField, invoiceNumber] }),
+    });
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    expect(await within(section).findByRole('textbox', { name: 'Nº factura' })).toHaveValue('F-1');
+    expect(screen.queryByText(/no longer has/)).not.toBeInTheDocument();
+  });
+
   it('closes at once when the edits were saved', async () => {
     const user = userEvent.setup();
     const section = await edit(user);
@@ -460,13 +568,15 @@ describe('leaving the drawer with unsaved edits', () => {
     expect(reload()).toBe(false);
   });
 
-  it('asks about an unposted comment too', async () => {
+  it('asks about an unposted comment too, from any tab', async () => {
     load(metadata());
     const user = userEvent.setup();
     renderDrawer();
     await screen.findByRole('dialog', { name: 'invoice.pdf' });
     await user.click(screen.getByRole('tab', { name: 'Comments' }));
     await user.type(await screen.findByRole('textbox', { name: 'New comment' }), 'Check page 4');
+    // Another tab only hides it.
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(await question()).toBeInTheDocument();
   });

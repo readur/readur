@@ -2080,7 +2080,8 @@
       "editor": "Editar etiquetas",
       "placeholder": "Buscar o crear etiquetas…",
       "add": "Añadir etiqueta",
-      "done": "Listo"
+      "done": "Listo",
+      "loadFailed": "No se pudieron cargar las etiquetas."
     },
     "pass": {
       "uploaded": "Subida",
@@ -3475,7 +3476,8 @@
       "notSet": "Sin definir",
       "noFields": "Este documento no tiene campos de metadatos personalizados.",
       "fieldsGone": "No se guardó nada porque este documento ya no tiene estos campos: {{fields}}. Tus otros cambios siguen en el formulario.",
-      "noChanges": "No hay cambios que guardar"
+      "noChanges": "No hay cambios que guardar",
+      "hiddenEdits": "Sin guardar, porque este documento ya no tiene estos campos: {{fields}}. Lo que escribiste vuelve con la etiqueta y se pierde al cerrar el documento."
     }
   }
 }

@@ -11,7 +11,6 @@ import type {
 export type {
   CreateMetadataField,
   DocumentMetadataResponse,
-  DocumentMetadataResponse as DocumentMetadata,
   DocumentMetadataValueInput,
   MetadataField,
   MetadataFieldType,

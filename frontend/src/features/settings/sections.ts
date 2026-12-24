@@ -222,8 +222,8 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'settings.sections.metadata',
     fallback: 'Document metadata',
     entries: [
-      e('metadata-general-fields-heading', 'metadata.settings.generalFields', 'General fields'),
-      e('metadata-labels-heading', 'metadata.settings.labels', 'Labels'),
+      e('metadata', 'metadata.settings.generalFields', 'General fields'),
+      e('metadata', 'metadata.settings.labels', 'Labels'),
     ],
   },
   {

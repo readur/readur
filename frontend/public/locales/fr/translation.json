@@ -2080,7 +2080,8 @@
       "editor": "Modifier les étiquettes",
       "placeholder": "Rechercher ou créer des étiquettes…",
       "add": "Ajouter une étiquette",
-      "done": "Terminé"
+      "done": "Terminé",
+      "loadFailed": "Impossible de charger les étiquettes."
     },
     "pass": {
       "uploaded": "Import",
@@ -3475,7 +3476,8 @@
       "notSet": "Non défini",
       "noFields": "Ce document n'a pas de champs de métadonnées personnalisés.",
       "fieldsGone": "Rien n’a été enregistré, car ce document n’a plus ces champs : {{fields}}. Vos autres modifications sont toujours dans le formulaire.",
-      "noChanges": "Aucune modification à enregistrer"
+      "noChanges": "Aucune modification à enregistrer",
+      "hiddenEdits": "Non enregistré, car ce document n’a plus ces champs : {{fields}}. Votre saisie revient avec l’étiquette et est perdue à la fermeture du document."
     }
   }
 }

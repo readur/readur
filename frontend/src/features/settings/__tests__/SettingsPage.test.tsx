@@ -151,6 +151,17 @@ describe('SettingsPage search', () => {
     );
   });
 
+  it('links metadata entries to their section, which has no groups to open', async () => {
+    const user = userEvent.setup();
+    renderSettings(<SettingsPage />);
+    await screen.findByText('general body');
+    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'general fields');
+    expect(within(nav()).getByRole('link', { name: 'General fields' })).toHaveAttribute(
+      'href',
+      '/settings/metadata#metadata',
+    );
+  });
+
   it('is case-insensitive and reports no matches', async () => {
     const user = userEvent.setup();
     renderSettings(<SettingsPage />);
