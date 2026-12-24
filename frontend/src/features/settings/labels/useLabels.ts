@@ -79,7 +79,6 @@ export function useLabels() {
   const deleteLabel = async (id: string) => {
     try {
       await api.delete(`/labels/${id}`);
-      notifyLabelsChanged();
     } catch (err) {
       if (ErrorHelper.isErrorCode(err, ErrorCodes.LABEL_IN_USE)) {
         throw new Error(t('labels.errors.inUse'));
@@ -90,6 +89,8 @@ export function useLabels() {
       }
       toast.show({ title: t('labels.errors.alreadyDeleted'), tone: 'info' });
     }
+    // Also when it was already gone: the sidebar may still list it.
+    notifyLabelsChanged();
     await loader.reload();
   };
 
