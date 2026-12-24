@@ -16,6 +16,7 @@ import {
   presetFrom,
 } from './filterPanels';
 import { describeConditions, groupConditions } from './metadataFilter';
+import type { MetadataFieldsLoader } from './MetadataFieldsState';
 import { MetadataPanel } from './MetadataPanel';
 import { TYPE_GROUP_LABELS } from './mime';
 import { SORT_FIELDS, UPLOADED, WATCHED, hasFilters, type LibraryQuery, type QueryPatch, type SortField } from './urlState';
@@ -30,13 +31,15 @@ export const SORT_LABELS: Record<SortField, { key: string; fallback: string }> =
   mime_type: { key: 'library.columns.type', fallback: 'Type' },
 };
 
+const NO_FIELDS: MetadataField[] = [];
+
 interface FilterStripProps {
   query: LibraryQuery;
   update: (patch: QueryPatch) => void;
   clearFilters: () => void;
   labels: LabelData[];
   sources: LibrarySource[];
-  metadataFields: MetadataField[];
+  metadataFields: MetadataFieldsLoader;
   metadataFacets: MetadataFieldFacet[];
   /** The search field (and its help), at the start of the strip. */
   search?: ReactNode;
@@ -66,9 +69,10 @@ export function FilterStrip({
 
   const typeNames = query.types.map((g) => t(TYPE_GROUP_LABELS[g].key, TYPE_GROUP_LABELS[g].fallback));
   const labelNames = query.labels.map((id) => labels.find((l) => l.id === id)?.name ?? '…');
-  const fieldNames = useMemo(() => distinctFieldLabels(metadataFields, labels), [metadataFields, labels]);
+  const fields = metadataFields.data ?? NO_FIELDS;
+  const fieldNames = useMemo(() => distinctFieldLabels(fields, labels), [fields, labels]);
   const metadataTexts = groupConditions(query.metadata).map((group) =>
-    describeConditions(group, metadataFields, fieldNames, i18n.language, t),
+    describeConditions(group, fields, fieldNames, i18n.language, t),
   );
   const sourceNames = query.sources.map((id) =>
     id === UPLOADED

@@ -2406,6 +2406,8 @@
       "isNotValue": "N’est pas {{value}}",
       "is": "Est",
       "isNot": "N’est pas",
+      "loadingMetadataFields": "Chargement des champs de métadonnées",
+      "metadataFieldsFailed": "Impossible de charger les champs de métadonnées",
       "condition": {
         "contains": "{{field}} contient {{value}}",
         "is": "{{field}} : {{value}}",
@@ -2417,7 +2419,8 @@
         "from": "{{field}} à partir de {{value}}",
         "dateFrom": "{{field}} à partir du {{value}}",
         "upTo": "{{field}} jusqu’à {{value}}",
-        "dateUpTo": "{{field}} jusqu’au {{value}}"
+        "dateUpTo": "{{field}} jusqu’au {{value}}",
+        "unreadable": "Filtre illisible"
       }
     },
     "help": {

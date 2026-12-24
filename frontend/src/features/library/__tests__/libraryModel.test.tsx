@@ -68,7 +68,8 @@ describe('URL state', () => {
   test('metadata conditions count as a filter, and clearing the filters drops them', () => {
     expect(hasFilters(parse(''))).toBe(false);
     expect(hasFilters(parse(META))).toBe(true);
-    expect(hasFilters(parse('meta=[broken'))).toBe(false);
+    // A damaged filter is still one: it must not show every document as if unfiltered.
+    expect(hasFilters(parse('meta=[broken'))).toBe(true);
     expect(toParams({ ...parse(META), ...NO_FILTERS }).toString()).toBe('');
   });
 });

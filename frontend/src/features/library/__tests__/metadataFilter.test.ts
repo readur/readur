@@ -7,6 +7,7 @@ import { distinctFieldLabels } from '../../metadata/metadataData';
 import {
   MAX_CONDITION_CHARS,
   MAX_METADATA_CONDITIONS,
+  UNREADABLE_CONDITION,
   addConditions,
   describeConditions,
   groupConditions,
@@ -57,34 +58,56 @@ describe('conditions in the URL', () => {
     ['lte', true],
     ['empty', 'ACME'],
     ['like', 'a'],
-  ])('%s %s would be refused by the API, so it is dropped alone', (op, value) => {
-    const good = { field_id: FIELDS.paid.id, op: 'empty' };
-    expect(parse([{ field_id: id, op, value }, good])).toEqual([good]);
-  });
+  ])(
+    '%s %s would be refused by the API, so a filter that matches nothing replaces it',
+    (op, value) => {
+      const good = { field_id: FIELDS.paid.id, op: 'empty' };
+      expect(parse([good, { field_id: id, op, value }])).toEqual([UNREADABLE_CONDITION, good]);
+    },
+  );
 
-  test('drops unknown keys, bad ids and anything that is not a list', () => {
-    expect(parse([{ field_id: 'currency', op: 'empty' }])).toEqual([]);
-    expect(parse([{ field_id: id, op: 'eq', value: 'a', values: ['a'] }])).toEqual([]);
-    expect(parse([null, 1, 'a', []])).toEqual([]);
-    expect(parse({ field_id: id, op: 'empty' })).toEqual([]);
-    for (const text of [null, '', 'null', '[{']) expect(parseConditions(text)).toEqual([]);
+  test('unknown keys, bad ids and anything that is not a list match nothing', () => {
+    for (const items of [
+      [{ field_id: 'currency', op: 'empty' }],
+      [{ field_id: id, op: 'eq', value: 'a', values: ['a'] }],
+      [null, 1, 'a', []],
+      { field_id: id, op: 'empty' },
+      null,
+    ]) {
+      expect(parse(items)).toEqual([UNREADABLE_CONDITION]);
+    }
     // JSON has no such number; it would come back as null.
-    expect(parseConditions(`[{"field_id":"${id}","op":"gte","value":1e999}]`)).toEqual([]);
+    const tooLarge = `[{"field_id":"${id}","op":"gte","value":1e999}]`;
+    for (const text of ['', '[{', tooLarge]) {
+      expect(parseConditions(text)).toEqual([UNREADABLE_CONDITION]);
+    }
+    expect(parseConditions(null)).toEqual([]);
+    expect(parse([])).toEqual([]);
   });
 
-  test('keeps at most ten conditions, each once', () => {
+  test('an 11th condition is lost, so the rest must not match on their own', () => {
     const many = Array.from({ length: MAX_METADATA_CONDITIONS + 1 }, (_, i) => ({
       field_id: id,
       op: 'contains',
       value: `v${i}`,
     }));
-    expect(parse(many)).toEqual(many.slice(0, MAX_METADATA_CONDITIONS));
-    expect(parse([many[0], many[0]])).toEqual([many[0]]);
+    expect(parse(many.slice(1))).toEqual(many.slice(1));
+    expect(parse(many)).toEqual([
+      UNREADABLE_CONDITION,
+      ...many.slice(0, MAX_METADATA_CONDITIONS - 1),
+    ]);
+  });
+
+  test('repeats lose nothing, and the stand-in appears once when the link is saved again', () => {
+    const good = { field_id: id, op: 'contains', value: 'ACME' };
+    expect(parse(Array(11).fill(good))).toEqual([good]);
+    expect(parse([UNREADABLE_CONDITION, good])).toEqual([UNREADABLE_CONDITION, good]);
+    expect(parse([good, UNREADABLE_CONDITION, 'x'])).toEqual([UNREADABLE_CONDITION, good]);
   });
 });
 
 describe('adding a condition', () => {
-  const { currency, amount, supplier } = FIELDS;
+  const { currency, amount, dated, supplier } = FIELDS;
 
   test('replaces what can no longer hold for the field, and leaves other fields alone', () => {
     const other = condition(supplier, 'contains', 'ACME');
@@ -96,10 +119,21 @@ describe('adding a condition', () => {
     ]) {
       expect(addConditions([earlier, other], [isUsd])).toEqual([other, isUsd]);
     }
-    const range = [condition(amount, 'gte', 1), condition(amount, 'lte', 5)];
-    expect(addConditions(range, [condition(amount, 'gte', 3)])).toEqual([
-      condition(amount, 'gte', 3),
-    ]);
+  });
+
+  test('a new end keeps the other end, unless they would cross', () => {
+    const [from1, to5] = [condition(amount, 'gte', 1), condition(amount, 'lte', 5)];
+    const from = (value: number) => condition(amount, 'gte', value);
+    const to = (value: number) => condition(amount, 'lte', value);
+    expect(addConditions([from1, to5], [from(3)])).toEqual([to5, from(3)]);
+    expect(addConditions([from1], [to(1)])).toEqual([from1, to(1)]);
+    expect(addConditions([from1, to5], [from(6)])).toEqual([from(6)]);
+    expect(addConditions([from1, to5], [to(0)])).toEqual([to(0)]);
+    expect(addConditions([from1, to5], [from(2), to(9)])).toEqual([from(2), to(9)]);
+    const until = condition(dated, 'lte', '2026-09-30');
+    const since = condition(dated, 'gte', '2026-07-01');
+    expect(addConditions([until], [since])).toEqual([until, since]);
+    expect(addConditions([condition(amount, 'eq', 3)], [from(1)])).toEqual([from(1)]);
   });
 
   test('"contains" and "is not" add up, without repeating one', () => {
@@ -155,6 +189,7 @@ describe('conditions in words', () => {
       'Paid: No',
       'Dated has no value',
     ]);
+    expect(say('en', UNREADABLE_CONDITION)).toEqual(['Unreadable filter']);
     expect(say('de', condition(amount, 'lte', 1234.5), condition(paid, 'ne', true))).toEqual([
       'Amount bis 1.234,5',
       'Paid: Nein oder nicht festgelegt',

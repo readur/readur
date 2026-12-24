@@ -2406,6 +2406,8 @@
       "isNotValue": "Ist nicht {{value}}",
       "is": "Ist",
       "isNot": "Ist nicht",
+      "loadingMetadataFields": "Metadatenfelder werden geladen",
+      "metadataFieldsFailed": "Die Metadatenfelder konnten nicht geladen werden",
       "condition": {
         "contains": "{{field}} enthält {{value}}",
         "is": "{{field}}: {{value}}",
@@ -2417,7 +2419,8 @@
         "from": "{{field}} ab {{value}}",
         "dateFrom": "{{field}} ab {{value}}",
         "upTo": "{{field}} bis {{value}}",
-        "dateUpTo": "{{field}} bis {{value}}"
+        "dateUpTo": "{{field}} bis {{value}}",
+        "unreadable": "Unlesbarer Filter"
       }
     },
     "help": {

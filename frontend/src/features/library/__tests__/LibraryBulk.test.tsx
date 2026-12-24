@@ -2,7 +2,8 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentUrl, renderLibrary, settle } from './libraryTestUtils';
-import { documentService, labelService, listResponse, DOCS, retryModal, setupLibraryMocks } from './serviceMocks';
+import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
+import { DOCS, FIELDS, doc, documentService, labelService, listResponse, retryModal, setupLibraryMocks } from './serviceMocks';
 
 vi.mock('../../../services/api', async () => (await import('./serviceMocks')).apiModule());
 vi.mock('../../../services/api/labels', async () => (await import('./serviceMocks')).labelsModule());
@@ -49,6 +50,25 @@ describe('Library bulk actions', () => {
     await screen.findByRole('rowheader', { name: /lease\.pdf/ });
     await user.click(screen.getByRole('checkbox', { name: 'Select All' }));
     expect(within(bar()).getByText('3')).toBeInTheDocument();
+  });
+
+  test('select all keeps to the rows it was pressed on when a refetch brings others', async () => {
+    const user = userEvent.setup();
+    const unpaid = JSON.stringify([{ field_id: FIELDS.paid.id, op: 'ne', value: true }]);
+    renderLibrary(`/documents?${new URLSearchParams({ meta: unpaid }).toString()}`);
+    await screen.findByRole('rowheader', { name: /lease\.pdf/ });
+    await user.click(screen.getByRole('checkbox', { name: 'Select All' }));
+    documentService.listFiltered.mockResolvedValue(listResponse([DOCS[1], doc('d8', 'other.pdf'), doc('d9', 'next.pdf')]));
+    act(() => void window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT)));
+    await screen.findByRole('rowheader', { name: /other\.pdf/ });
+    expect(within(rowFor(/lease\.pdf/)).getByRole('checkbox')).toBeChecked();
+    expect(within(rowFor(/other\.pdf/)).getByRole('checkbox')).not.toBeChecked();
+    expect(within(rowFor(/next\.pdf/)).getByRole('checkbox')).not.toBeChecked();
+    expect(within(bar()).getByText('1')).toBeInTheDocument();
+    await user.click(within(bar()).getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(documentService.bulkDelete).toHaveBeenCalledWith(['d2']));
+    await settle();
   });
 
   test('Clear empties the selection', async () => {

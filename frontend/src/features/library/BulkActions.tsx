@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { BulkRetryModal } from '../../components/BulkRetryModal';
 import { documentService } from '../../services/api';
 import { labelService } from '../../services/api/labels';
-import type { MetadataField } from '../../types/generated';
 import { BulkActionBar, Button, Dialog, useToast } from '../../ui';
 import { BookmarkBorder, Delete, Download, Label as LabelIcon, Refresh, Tune } from '../../ui/icons';
 import { LabelSelector, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
 import { bulkDeleteResult, toneOf } from '../intake/attention/outcome';
 import { BulkMetadataDialog } from './BulkMetadataDialog';
 import { displayName, type LibraryRow } from './data';
+import type { MetadataFieldsLoader } from './MetadataFieldsState';
 import styles from './Library.module.css';
 
 interface BulkActionsProps {
@@ -17,8 +17,11 @@ interface BulkActionsProps {
   onClear: () => void;
   availableLabels: LabelData[];
   onLabelCreated: (label: LabelData) => void;
-  /** All of the user's metadata fields; without any, the bar offers no metadata action. */
-  metadataFields: MetadataField[];
+  /**
+   * The user's metadata fields. The bar leaves out the metadata action only when there are none;
+   * while they load or after a failure the dialog says so and can try again.
+   */
+  metadataFields: MetadataFieldsLoader;
   /** Refetch the page after a change that affects many rows. */
   onChanged: () => void;
   /** Called with the ids that were deleted. */
@@ -147,7 +150,7 @@ export function BulkActions({
             ? [{ id: 'collection', label: t('library.collection.action', 'Save as collection'), icon: <BookmarkBorder fontSize="small" />, onPress: onSaveCollection }]
             : []),
           { id: 'label', label: t('library.bulk.addLabel', 'Add label'), icon: <LabelIcon fontSize="small" />, onPress: () => setOpen('label') },
-          ...(metadataFields.length > 0
+          ...(metadataFields.data?.length !== 0
             ? [{ id: 'metadata', label: t('library.bulk.editMetadata', 'Edit metadata'), icon: <Tune fontSize="small" />, onPress: () => setOpen('metadata') }]
             : []),
           { id: 'retry', label: t('library.bulk.retry', 'Retry OCR'), icon: <Refresh fontSize="small" />, onPress: () => setOpen('retry') },

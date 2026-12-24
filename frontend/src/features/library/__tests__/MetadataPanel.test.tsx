@@ -5,6 +5,7 @@ import i18n from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MetadataCondition, MetadataField } from '../../../types/generated';
+import { LABELS_CHANGED_EVENT } from '../../labels';
 import { METADATA_CHANGED_EVENT, distinctFieldLabels } from '../../metadata/metadataData';
 import { MetadataPanel } from '../MetadataPanel';
 import {
@@ -25,6 +26,7 @@ import {
   label,
   labelService,
   listResponse,
+  loadedFields,
   metadataFacet,
   metadataField,
   metadataService,
@@ -73,7 +75,7 @@ describe('MetadataPanel', () => {
       <I18nextProvider i18n={i18n}>
         <MetadataPanel
           conditions={conditions}
-          fields={fields}
+          fields={loadedFields(fields)}
           names={distinctFieldLabels(fields, [])}
           facets={FACETS}
           onChange={(next) => {
@@ -304,14 +306,42 @@ describe('Metadata filter on the page', () => {
     await settle();
   });
 
-  test('a bookmark whose field was deleted, or that is damaged, still opens', async () => {
+  test('a bookmark whose field was deleted still opens', async () => {
     renderLibrary(
       `${url([{ field_id: '99999999-9999-4999-8999-999999999999', op: 'eq', value: 'EUR' }])}`,
     );
     await loaded();
     expect(await chip(/^Metadata …: EUR$/)).toBeInTheDocument();
+    await settle();
+  });
+
+  test('a damaged bookmark shows an unreadable filter that can be removed', async () => {
+    const user = userEvent.setup();
     renderLibrary('/documents?meta=%5B%7Bbroken');
+    await user.click(await chip(/^Metadata Unreadable filter$/));
+    await user.click(await screen.findByRole('button', { name: 'Remove “Unreadable filter”' }));
+    await waitFor(() => expect(currentUrl()).toBe('/documents'));
     await waitFor(() => expect(lastListParams().metadata).toBeUndefined());
+    await settle();
+  });
+
+  test('says when the fields load, failed or do not exist, and tries again', async () => {
+    const user = userEvent.setup();
+    let fail!: () => void;
+    metadataService.listFields.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('network')))),
+    );
+    renderLibrary();
+    await loaded();
+    await user.click(await chip(/^Metadata$/));
+    expect(await screen.findByRole('status', { name: 'Loading metadata fields' })).toBeVisible();
+    expect(screen.queryByText(/No metadata fields yet/)).not.toBeInTheDocument();
+    await act(async () => fail());
+    expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
+    metadataService.listFields.mockResolvedValue({ data: [] });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/No metadata fields yet/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Metadata' })).toHaveFocus();
     await settle();
   });
 
@@ -326,6 +356,10 @@ describe('Metadata filter on the page', () => {
     act(() => void window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT)));
     await waitFor(() => expect(searchService.enhancedSearch).toHaveBeenCalledTimes(searches + 1));
     expect(searchService.getTimeline).toHaveBeenCalledTimes(timelines + 1);
+    // Labels decide which documents a label's field applies to.
+    act(() => void window.dispatchEvent(new CustomEvent(LABELS_CHANGED_EVENT)));
+    await waitFor(() => expect(searchService.enhancedSearch).toHaveBeenCalledTimes(searches + 2));
+    expect(searchService.getTimeline).toHaveBeenCalledTimes(timelines + 2);
     await settle();
   });
 

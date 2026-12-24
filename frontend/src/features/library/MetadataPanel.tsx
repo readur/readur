@@ -10,7 +10,7 @@ import type {
 import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
 import { Button, Checkbox, IconButton, Segmented, Select, SelectItem } from '../../ui';
 import { Close } from '../../ui/icons';
-import { readMetadataForm, type MetadataDrafts } from '../metadata/draft';
+import { focusFirstInvalid, readMetadataForm, type MetadataDrafts } from '../metadata/draft';
 import { metadataValueLabel } from '../metadata/metadataData';
 import { MetadataValueInput } from '../metadata/MetadataValueInput';
 import {
@@ -20,11 +20,12 @@ import {
   describeConditions,
   groupConditions,
 } from './metadataFilter';
+import { MetadataFieldsState, type MetadataFieldsLoader } from './MetadataFieldsState';
 import styles from './Library.module.css';
 
 export interface MetadataPanelProps {
   conditions: MetadataCondition[];
-  fields: MetadataField[];
+  fields: MetadataFieldsLoader;
   /** Names for the fields, by id. */
   names: ReadonlyMap<string, string>;
   /** How many documents have each value of the select and yes/no fields. */
@@ -33,11 +34,18 @@ export interface MetadataPanelProps {
 }
 
 /** The metadata conditions in use, each removable, and a way to add one: a field, then its value. */
-export function MetadataPanel({ conditions, fields, names, facets, onChange }: MetadataPanelProps) {
+export function MetadataPanel({
+  conditions,
+  fields: loader,
+  names,
+  facets,
+  onChange,
+}: MetadataPanelProps) {
   const { t, i18n } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
   const [fieldId, setFieldId] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
+  const fields = loader.data ?? [];
   const field = fields.find((f) => f.id === fieldId);
   const isFull = conditions.length >= MAX_METADATA_CONDITIONS;
 
@@ -53,22 +61,17 @@ export function MetadataPanel({ conditions, fields, names, facets, onChange }: M
     onChange(next);
   };
 
+  const retry = () => {
+    // As above: "Try again" goes away once it worked.
+    panel.current?.focus();
+    return loader.reload();
+  };
+
   const apply = (added: MetadataCondition[]) => {
     const next = addConditions(conditions, added);
     if (next.length > MAX_METADATA_CONDITIONS) setRefused(true);
     else commit(next);
   };
-
-  if (fields.length === 0 && conditions.length === 0) {
-    return (
-      <p className={styles.panelEmpty}>
-        {t(
-          'library.filters.noMetadataFields',
-          'No metadata fields yet. You can create them in Settings.',
-        )}
-      </p>
-    );
-  }
 
   return (
     <div
@@ -99,6 +102,7 @@ export function MetadataPanel({ conditions, fields, names, facets, onChange }: M
           })}
         </ul>
       ) : null}
+      {fields.length === 0 ? <MetadataFieldsState loader={{ ...loader, reload: retry }} /> : null}
       {fields.length > 0 && !isFull ? (
         <Select
           label={t('library.filters.addCondition', 'Add a filter')}
@@ -202,9 +206,7 @@ function EntryForm({ field, onApply }: ValueFormProps) {
     const form = e.currentTarget;
     const result = read(form);
     setErrors(result.errors);
-    const invalid = inputs.find(({ id }) => result.errors[id]);
-    if (invalid) (form.elements.namedItem(invalid.id) as HTMLElement | null)?.focus();
-    else onApply(result.added);
+    if (!focusFirstInvalid(form, inputs, result.errors)) onApply(result.added);
   };
 
   return (

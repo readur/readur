@@ -15,13 +15,13 @@ import { LibraryTable } from './LibraryTable';
 import { SearchBox } from './SearchBox';
 import { Segmented } from './Segmented';
 import { useCompactRows } from './useCompactRows';
-import { useFacets, useRows, useSourceName } from './useLibraryData';
+import { useFacets, useLastPage, useRows, useSourceName } from './useLibraryData';
 import { useLibraryDrawer } from './useLibraryDrawer';
 import { useLibraryView, type LibraryView } from './useLibraryView';
 import { NO_FILTERS, PAGE_SIZES, hasFilters, isSearch, parseQuery, useLibraryQuery, withQuery, type LibraryQuery } from './urlState';
 import styles from './Library.module.css';
 
-const EMPTY_SELECTION: Selection = new Set();
+const EMPTY_SELECTION: ReadonlySet<string> = new Set();
 const SEEN_KINDS = ['document'] as const;
 
 /**
@@ -44,13 +44,14 @@ function LibraryBoard() {
   const { query, update, clearFilters } = useLibraryQuery();
   const facets = useFacets();
   const { rows, total, status, reload, patchRow } = useRows(query, facets.mimeTypes, facets.mimeReady);
+  useLastPage({ query, update, status, rows, total });
   const [compact, setCompact] = useCompactRows();
   const [view, setView] = useLibraryView();
   const litVersion = useLitCount('document');
   const sourceName = useSourceName(facets.sources);
 
   // Selection belongs to what is on screen: any change of page, filter or layout clears it.
-  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [selection, setSelection] = useState(EMPTY_SELECTION);
   const viewKey = JSON.stringify(query) + view;
   useEffect(() => setSelection(EMPTY_SELECTION), [viewKey]);
 
@@ -59,14 +60,14 @@ function LibraryBoard() {
   const open = drawer.open;
   const closeIfDeleted = drawer.closeIfOpen;
 
-  const selectedIds = useMemo(
-    () => (selection === 'all' ? new Set(rows.map((r) => r.id)) : (selection as Set<string>)),
-    [selection, rows],
-  );
-  const selectedRows = rows.filter((r) => selectedIds.has(r.id));
+  const selectedRows = useMemo(() => rows.filter((r) => selection.has(r.id)), [rows, selection]);
+  const selectedIds = useMemo(() => new Set(selectedRows.map((r) => r.id)), [selectedRows]);
+  // "Select all" means the rows shown when it was pressed, not whatever a later refetch brings.
+  const select = (keys: Selection) =>
+    setSelection(keys === 'all' ? new Set(rows.map((r) => r.id)) : (keys as Set<string>));
   const toggle = useCallback((id: string, on: boolean) => {
     setSelection((prev) => {
-      const next = new Set(prev === 'all' ? [] : (prev as Set<string>));
+      const next = new Set(prev);
       if (on) next.add(id);
       else next.delete(id);
       return next;
@@ -153,8 +154,8 @@ function LibraryBoard() {
           rows={shownRows}
           sort={{ column: query.sort, direction: query.order === 'asc' ? 'ascending' : 'descending' }}
           onSortChange={(field, order) => update({ sort: field, order })}
-          selectedKeys={selection}
-          onSelectionChange={setSelection}
+          selectedKeys={selectedIds}
+          onSelectionChange={select}
           onOpen={open}
           sourceName={sourceName}
           showSnippets={false}

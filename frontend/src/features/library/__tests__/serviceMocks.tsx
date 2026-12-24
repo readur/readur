@@ -18,6 +18,7 @@ import type {
   MetadataFieldType,
 } from '../../../types/generated';
 import { acknowledgeAll, flushLit } from '../../board/litStore';
+import type { MetadataFieldsLoader } from '../MetadataFieldsState';
 import { resetThumbnailLoader } from '../../document/thumbnailLoader';
 
 export const documentService = {
@@ -133,6 +134,18 @@ export const FIELDS = {
   ]),
   paid: metadataField('55555555-5555-4555-8555-555555555555', 'Paid', 'boolean'),
 };
+
+/** The page's metadata fields once they are read; override to test the other states. */
+export const loadedFields = (
+  data: MetadataField[],
+  state: Partial<MetadataFieldsLoader> = {},
+): MetadataFieldsLoader => ({
+  data,
+  error: null,
+  isLoading: false,
+  reload: async () => undefined,
+  ...state,
+});
 
 export const metadataFacet = (
   field: MetadataField,
