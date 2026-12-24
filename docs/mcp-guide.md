@@ -80,7 +80,7 @@ Point the client at `https://readur.example.com/api/mcp` using the Streamable HT
 
 ## Available tools
 
-Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more.
+Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more. A call with an argument the tool does not have is refused, and the error names the argument.
 
 ### Account and server
 
