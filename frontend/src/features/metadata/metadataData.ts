@@ -97,11 +97,11 @@ export function metadataErrorMessage(error: unknown, t: TFunction, fallback: str
     [ErrorCodes.METADATA_LABEL_NOT_FOUND]: t('metadata.errors.labelNotFound', 'Label not found'),
     [ErrorCodes.METADATA_FIELD_NOT_FOUND]: t(
       'metadata.errors.fieldNotFound',
-      'Metadata field not found',
+      'This metadata field no longer exists.',
     ),
     [ErrorCodes.METADATA_DOCUMENT_NOT_FOUND]: t(
       'metadata.errors.documentNotFound',
-      'Document not found',
+      'A document is not yours or no longer exists. You can only change the metadata of your own documents.',
     ),
     [ErrorCodes.METADATA_DUPLICATE_FIELD_NAME]: t(
       'metadata.errors.duplicateField',
@@ -137,11 +137,15 @@ export function metadataErrorMessage(error: unknown, t: TFunction, fallback: str
     ),
     [ErrorCodes.METADATA_FIELD_NOT_APPLICABLE]: t(
       'metadata.errors.fieldNotApplicable',
-      "A metadata field does not apply to the document's labels",
+      'This field belongs to a label, and a document does not have that label.',
     ),
     [ErrorCodes.METADATA_TOO_MANY_VALUES]: t(
       'metadata.errors.tooManyValues',
       'Too many metadata values',
+    ),
+    [ErrorCodes.METADATA_TOO_MANY_DOCUMENTS]: t(
+      'metadata.errors.tooManyDocuments',
+      'Too many documents at once. Select fewer and try again.',
     ),
     [ErrorCodes.METADATA_INTERNAL_ERROR]: t(
       'metadata.errors.server',

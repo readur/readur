@@ -2321,7 +2321,30 @@
       "labelled_one": "Labels added to 1 document",
       "retry": "Retry OCR",
       "deleteNone": "No documents were deleted",
-      "deletedSome": "{{deleted}} of {{requested}} documents deleted"
+      "deletedSome": "{{deleted}} of {{requested}} documents deleted",
+      "editMetadata": "Edit metadata",
+      "metadataTitle": "Edit metadata of {{count}} documents",
+      "metadataTitle_one": "Edit metadata of 1 document",
+      "metadataField": "Field",
+      "metadataFieldPlaceholder": "Choose a field",
+      "metadataNoFields": "No field applies to all of them",
+      "metadataFieldsHidden": "A label’s fields are offered only when every selected document has that label.",
+      "metadataOperation": "Change",
+      "metadataSet": "Set a value",
+      "metadataClear": "Clear the value",
+      "metadataSetHint": "Replaces the value of documents that already have one.",
+      "metadataClearHint": "Removes the value from every selected document.",
+      "metadataValue": "Value",
+      "metadataValueRequired": "Enter a value. To remove the current one, choose “Clear the value”.",
+      "metadataApply": "Apply",
+      "metadataSetOn": "Set {{name}} on {{count}} documents",
+      "metadataSetOn_one": "Set {{name}} on 1 document",
+      "metadataClearOn": "Clear {{name}} on {{count}} documents",
+      "metadataClearOn_one": "Clear {{name}} on 1 document",
+      "metadataWasSet": "{{name}} set on {{count}} documents",
+      "metadataWasSet_one": "{{name}} set on 1 document",
+      "metadataWasCleared": "{{name}} cleared on {{count}} documents",
+      "metadataWasCleared_one": "{{name}} cleared on 1 document"
     },
     "cancel": "Cancel",
     "columns": {
@@ -3386,8 +3409,8 @@
       "textTooLong": "Use at most {{max}} characters."
     },
     "errors": {
-      "fieldNotFound": "Metadata field not found",
-      "documentNotFound": "Document not found",
+      "fieldNotFound": "This metadata field no longer exists.",
+      "documentNotFound": "A document is not yours or no longer exists. You can only change the metadata of your own documents.",
       "duplicateField": "A metadata field with this name already exists",
       "invalidFieldName": "Invalid metadata field name",
       "descriptionTooLong": "Descriptions can be at most 1000 characters.",
@@ -3396,7 +3419,7 @@
       "maxFields": "Maximum number of metadata fields reached",
       "invalidValue": "Invalid metadata value",
       "duplicateFieldValue": "A metadata field is listed more than once",
-      "fieldNotApplicable": "A metadata field does not apply to the document's labels",
+      "fieldNotApplicable": "This field belongs to a label, and a document does not have that label.",
       "tooManyValues": "Too many metadata values",
       "server": "Server error. Please try again later.",
       "sessionExpired": "Your session expired. Please sign in again.",
@@ -3406,7 +3429,8 @@
       "saveFailed": "Could not save",
       "deleteFailed": "Could not delete",
       "invalidData": "Received invalid data format from server",
-      "labelNotFound": "Label not found"
+      "labelNotFound": "Label not found",
+      "tooManyDocuments": "Too many documents at once. Select fewer and try again."
     },
     "delete": {
       "fieldTitle": "Delete metadata field",

@@ -2321,7 +2321,30 @@
       "labelled_one": "Etiquetas añadidas a 1 documento",
       "retry": "Reintentar OCR",
       "deleteNone": "No se eliminó ningún documento",
-      "deletedSome": "{{deleted}} de {{requested}} documentos eliminados"
+      "deletedSome": "{{deleted}} de {{requested}} documentos eliminados",
+      "editMetadata": "Editar metadatos",
+      "metadataTitle": "Editar los metadatos de {{count}} documentos",
+      "metadataTitle_one": "Editar los metadatos de 1 documento",
+      "metadataField": "Campo",
+      "metadataFieldPlaceholder": "Elige un campo",
+      "metadataNoFields": "Ningún campo se aplica a todos",
+      "metadataFieldsHidden": "Los campos de una etiqueta solo se ofrecen si todos los documentos seleccionados llevan esa etiqueta.",
+      "metadataOperation": "Cambio",
+      "metadataSet": "Asignar un valor",
+      "metadataClear": "Borrar el valor",
+      "metadataSetHint": "Sustituye el valor de los documentos que ya tienen uno.",
+      "metadataClearHint": "Quita el valor de todos los documentos seleccionados.",
+      "metadataValue": "Valor",
+      "metadataValueRequired": "Escribe un valor. Para quitar el actual, elige «Borrar el valor».",
+      "metadataApply": "Aplicar",
+      "metadataSetOn": "Asignar «{{name}}» en {{count}} documentos",
+      "metadataSetOn_one": "Asignar «{{name}}» en 1 documento",
+      "metadataClearOn": "Borrar «{{name}}» en {{count}} documentos",
+      "metadataClearOn_one": "Borrar «{{name}}» en 1 documento",
+      "metadataWasSet": "«{{name}}» asignado en {{count}} documentos",
+      "metadataWasSet_one": "«{{name}}» asignado en 1 documento",
+      "metadataWasCleared": "«{{name}}» borrado en {{count}} documentos",
+      "metadataWasCleared_one": "«{{name}}» borrado en 1 documento"
     },
     "cancel": "Cancelar",
     "columns": {
@@ -3386,8 +3409,8 @@
       "textTooLong": "Usa como máximo {{max}} caracteres."
     },
     "errors": {
-      "fieldNotFound": "Campo de metadatos no encontrado",
-      "documentNotFound": "Documento no encontrado",
+      "fieldNotFound": "Este campo de metadatos ya no existe.",
+      "documentNotFound": "Un documento no es tuyo o ya no existe. Solo puedes cambiar los metadatos de tus propios documentos.",
       "duplicateField": "Ya existe un campo de metadatos con este nombre",
       "invalidFieldName": "Nombre de campo de metadatos no válido",
       "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
@@ -3396,7 +3419,7 @@
       "maxFields": "Se alcanzó el máximo de campos de metadatos",
       "invalidValue": "Valor de metadatos no válido",
       "duplicateFieldValue": "Un campo de metadatos aparece más de una vez",
-      "fieldNotApplicable": "Un campo de metadatos no se aplica a las etiquetas del documento",
+      "fieldNotApplicable": "Este campo pertenece a una etiqueta que un documento no lleva.",
       "tooManyValues": "Demasiados valores de metadatos",
       "server": "Error del servidor. Inténtalo de nuevo más tarde.",
       "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
@@ -3406,7 +3429,8 @@
       "saveFailed": "No se pudo guardar",
       "deleteFailed": "No se pudo eliminar",
       "invalidData": "Se recibió un formato de datos no válido del servidor",
-      "labelNotFound": "Etiqueta no encontrada"
+      "labelNotFound": "Etiqueta no encontrada",
+      "tooManyDocuments": "Demasiados documentos a la vez. Selecciona menos e inténtalo de nuevo."
     },
     "delete": {
       "fieldTitle": "Eliminar campo de metadatos",
