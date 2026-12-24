@@ -25,7 +25,8 @@ export function useLibraryDrawer(
     const next = rows.map((r) => r.id);
     const place = openId === null ? -1 : lastIds.current.indexOf(openId);
     if (place >= 0 && !next.includes(openId)) next.splice(place, 0, openId);
-    lastIds.current = next;
+    // A failed or running load has no rows; the places are still those of the rows before it.
+    if (rows.length > 0) lastIds.current = next;
     return next;
   }, [rows, openId]);
   const list = useMemo<DocumentListProvider>(
