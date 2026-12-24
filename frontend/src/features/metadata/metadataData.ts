@@ -121,7 +121,7 @@ export function metadataErrorMessage(error: unknown, t: TFunction, fallback: str
     ),
     [ErrorCodes.METADATA_OPTION_IN_USE]: t(
       'metadata.errors.optionInUse',
-      'A select option is still used by document values',
+      "Documents still use an option you removed or renamed. This includes documents that no longer carry the field's label. Change their values first.",
     ),
     [ErrorCodes.METADATA_MAX_FIELDS_REACHED]: t(
       'metadata.errors.maxFields',

@@ -157,7 +157,7 @@ describe('conditions in words', () => {
     ]);
     expect(say('de', condition(amount, 'lte', 1234.5), condition(paid, 'ne', true))).toEqual([
       'Amount bis 1.234,5',
-      'Paid: Nein oder nicht festgelegt',
+      'Paid: Nein oder nicht gesetzt',
     ]);
   });
 

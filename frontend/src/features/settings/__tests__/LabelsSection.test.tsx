@@ -331,7 +331,7 @@ describe('LabelsSection: delete', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete label Personal Project' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete Label' });
     expect(
-      within(dialog).getByText(/This label is currently used by 3 document\(s\)/),
+      within(dialog).getByText(/This label is currently used by 3 documents\./),
     ).toBeInTheDocument();
   });
 

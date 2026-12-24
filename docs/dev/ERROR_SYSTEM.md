@@ -48,7 +48,7 @@ Categories (`ErrorCategory`): `PdfProcessing`, `OcrProcessing`, `Database`, `Net
 
 ## Response bodies
 
-`AppError` types:
+Every error has the same body (`ApiErrorBody` in `src/errors/mod.rs`):
 
 ```json
 {
@@ -60,19 +60,7 @@ Categories (`ErrorCategory`): `PdfProcessing`, `OcrProcessing`, `Database`, `Net
 
 `error` is `user_message()`, which never contains internal details for server-side failures (for example `ApiError::InternalServerError` always says `An internal error occurred`).
 
-`DocumentError` has its own `IntoResponse` with a different shape: the code is in `error_code`, and a timestamp and a random request ID are added:
-
-```json
-{
-  "error": "Document not found",
-  "status": 404,
-  "error_code": "UPLOAD_NOT_FOUND",
-  "timestamp": "2026-03-01T10:00:00+00:00",
-  "request_id": "6f1c2a52-3d1e-4c8e-9a3b-0f8b2c6d7e41"
-}
-```
-
-Its server-side variants take a `&'static str`, so a raw database or storage error cannot be formatted into the message; log the underlying error where it is caught.
+`DocumentError` has its own `IntoResponse`, which does not go through the error manager. Its server-side variants take a `&'static str`, so a raw database or storage error cannot be formatted into the message; log the underlying error where it is caught.
 
 ## Using an error type in a handler
 
