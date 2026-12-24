@@ -34,7 +34,8 @@ export function parseDecimal(raw: string): DecimalResult {
   }
 
   const digits = integer.replace(/\D/g, '');
-  if ((digits + fraction).replace(/^0+/, '').length > MAX_DIGITS) {
+  // Zeros at the end of a fraction change nothing.
+  if ((digits + fraction.replace(/0+$/, '')).replace(/^0+/, '').length > MAX_DIGITS) {
     return { ok: false, reason: 'tooManyDigits' };
   }
   const value = sign * Number(`${digits || '0'}.${fraction || '0'}`);
