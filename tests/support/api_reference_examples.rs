@@ -265,6 +265,45 @@ impl Setup {
     }
 }
 
+/// `setup` for the examples about custom metadata.
+async fn metadata_setup(heading: &str, fx: &Fixture) -> Setup {
+    use Who::*;
+    match heading {
+        "Create a Metadata Field" => Setup::new(Alice)
+            .subst(DOC_LABEL_ID, fx.label().await)
+            .schema::<CreateMetadataField>(""),
+        "Set a Document's Metadata" => {
+            let document = fx.document().await;
+            Setup::new(Alice)
+                .subst("{document_id}", document)
+                .subst(DOC_SUPPLIER_FIELD_ID, fx.supplier_field().await)
+                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&[document]).await)
+                .schema::<UpdateDocumentMetadataRequest>("")
+                .schema::<DocumentMetadataValueInput>("/values/0")
+        }
+        "Change Metadata on Several Documents" => {
+            let documents = [fx.document().await, fx.document().await];
+            Setup::new(Alice)
+                .subst(DOC_DOCUMENT_ID, documents[0])
+                .subst(DOC_SECOND_DOCUMENT_ID, documents[1])
+                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&documents).await)
+                .schema::<BulkUpdateDocumentMetadataRequest>("")
+                .schema::<DocumentMetadataValueInput>("/values/0")
+        }
+        "Filter Documents by Metadata" => {
+            let supplier = fx.supplier_field().await;
+            // The filter must leave the second document out.
+            for name in ["Example Supplies Ltd", "Sample Stationery"] {
+                let uri = format!("/api/metadata/documents/{}", fx.document().await);
+                let values = json!({"values": [{"field_id": supplier, "value": name}]});
+                fx.call(Alice, "PATCH", &uri, values).await;
+            }
+            Setup::new(Alice).subst(DOC_SUPPLIER_FIELD_ID, supplier)
+        }
+        other => unreachable!("no metadata example {other:?}"),
+    }
+}
+
 /// The setup of the example under `heading`, after preparing the server for it.
 pub async fn setup(heading: &str, fx: &Fixture) -> Setup {
     use Who::*;
@@ -324,37 +363,10 @@ pub async fn setup(heading: &str, fx: &Fixture) -> Setup {
             .subst("{document_id}", fx.document().await)
             .subst(DOC_LABEL_ID, fx.label().await)
             .schema::<LabelAssignment>(""),
-        "Create a Metadata Field" => Setup::new(Alice)
-            .subst(DOC_LABEL_ID, fx.label().await)
-            .schema::<CreateMetadataField>(""),
-        "Set a Document's Metadata" => {
-            let document = fx.document().await;
-            Setup::new(Alice)
-                .subst("{document_id}", document)
-                .subst(DOC_SUPPLIER_FIELD_ID, fx.supplier_field().await)
-                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&[document]).await)
-                .schema::<UpdateDocumentMetadataRequest>("")
-                .schema::<DocumentMetadataValueInput>("/values/0")
-        }
-        "Change Metadata on Several Documents" => {
-            let documents = [fx.document().await, fx.document().await];
-            Setup::new(Alice)
-                .subst(DOC_DOCUMENT_ID, documents[0])
-                .subst(DOC_SECOND_DOCUMENT_ID, documents[1])
-                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&documents).await)
-                .schema::<BulkUpdateDocumentMetadataRequest>("")
-                .schema::<DocumentMetadataValueInput>("/values/0")
-        }
-        "Filter Documents by Metadata" => {
-            let supplier = fx.supplier_field().await;
-            // The filter must leave the second document out.
-            for name in ["Example Supplies Ltd", "Sample Stationery"] {
-                let uri = format!("/api/metadata/documents/{}", fx.document().await);
-                let values = json!({"values": [{"field_id": supplier, "value": name}]});
-                fx.call(Alice, "PATCH", &uri, values).await;
-            }
-            Setup::new(Alice).subst(DOC_SUPPLIER_FIELD_ID, supplier)
-        }
+        "Create a Metadata Field"
+        | "Set a Document's Metadata"
+        | "Change Metadata on Several Documents"
+        | "Filter Documents by Metadata" => metadata_setup(heading, fx).await,
         "Notification Summary" => {
             let notification = CreateNotification {
                 notification_type: "success".to_string(),
