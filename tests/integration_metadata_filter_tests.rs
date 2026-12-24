@@ -3,16 +3,15 @@
 
 use std::collections::BTreeSet;
 
-use axum::{
-    body::Body,
-    http::{Request, StatusCode},
-};
-use chrono::NaiveDate;
+use axum::http::StatusCode;
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
 
-use readur::test_utils::{document_helpers::create_test_document, TestContext, TestUser};
+use readur::test_utils::TestContext;
+
+#[path = "support/metadata.rs"]
+mod support;
+use support::*;
 
 /// The endpoints that take document filters.
 const FILTERED: [&str; 4] = [
@@ -24,115 +23,20 @@ const FILTERED: [&str; 4] = [
 
 type Ids = BTreeSet<Uuid>;
 
-async fn get(ctx: &TestContext, token: &str, uri: &str) -> (StatusCode, Value) {
-    let request = Request::builder()
-        .uri(uri)
-        .header("authorization", format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap();
-    let response = ctx.app().clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+fn currencies() -> Option<Vec<&'static str>> {
+    Some(vec!["EUR", "USD"])
 }
 
-async fn login(ctx: &TestContext, user: &TestUser) -> (Uuid, String) {
-    let token = ctx
-        .auth_helper()
-        .login_user(&user.username, &user.password)
-        .await;
-    (user.user_response.id, token)
-}
-
-async fn new_user(ctx: &TestContext) -> (Uuid, String) {
-    login(ctx, &ctx.auth_helper().create_test_user().await).await
-}
-
-async fn new_admin(ctx: &TestContext) -> (Uuid, String) {
-    login(ctx, &ctx.auth_helper().create_admin_user().await).await
-}
-
-async fn new_document(ctx: &TestContext, user_id: Uuid) -> Uuid {
-    let mut document = create_test_document(user_id);
-    document.file_hash = Some(format!("{:064x}", Uuid::new_v4().as_u128()));
-    ctx.state().db.create_document(document).await.unwrap().id
-}
-
-async fn new_label(ctx: &TestContext, user_id: Uuid, name: &str) -> Uuid {
-    sqlx::query_scalar(
-        "INSERT INTO labels (user_id, name, color) VALUES ($1, $2, '#0969da') RETURNING id",
-    )
-    .bind(user_id)
-    .bind(name)
-    .fetch_one(&ctx.state().db.pool)
-    .await
-    .unwrap()
-}
-
-async fn add_label(ctx: &TestContext, document_id: Uuid, label_id: Uuid) {
-    sqlx::query("INSERT INTO document_labels (document_id, label_id) VALUES ($1, $2)")
-        .bind(document_id)
-        .bind(label_id)
-        .execute(&ctx.state().db.pool)
-        .await
-        .unwrap();
-}
-
-async fn new_field(
+async fn set_value(
     ctx: &TestContext,
-    user_id: Uuid,
-    label_id: Option<Uuid>,
-    name: &str,
-    field_type: &str,
-) -> Uuid {
-    sqlx::query_scalar(
-        "INSERT INTO metadata_fields (user_id, label_id, name, field_type, options) \
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    )
-    .bind(user_id)
-    .bind(label_id)
-    .bind(name)
-    .bind(field_type)
-    .bind((field_type == "select").then(|| json!(["EUR", "USD"])))
-    .fetch_one(&ctx.state().db.pool)
-    .await
-    .unwrap()
-}
-
-/// Stores a value in the column of its field's type, as the API would.
-async fn set_value(ctx: &TestContext, document_id: Uuid, field_id: Uuid, value: Value) {
-    let pool = &ctx.state().db.pool;
-    let field_type: String =
-        sqlx::query_scalar("SELECT field_type FROM metadata_fields WHERE id = $1")
-            .bind(field_id)
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let is_date = field_type == "date";
-    sqlx::query(
-        "INSERT INTO document_metadata \
-             (document_id, field_id, value_text, value_number, value_date, value_boolean) \
-         VALUES ($1, $2, $3, $4::text::numeric, $5, $6)",
-    )
-    .bind(document_id)
-    .bind(field_id)
-    .bind(value.as_str().filter(|_| !is_date))
-    .bind(value.as_number().map(ToString::to_string))
-    .bind(
-        value
-            .as_str()
-            .filter(|_| is_date)
-            .map(|date| date.parse::<NaiveDate>().unwrap()),
-    )
-    .bind(value.as_bool())
-    .execute(pool)
-    .await
-    .unwrap();
+    token: &str,
+    document_id: Uuid,
+    field_id: Uuid,
+    value: Value,
+) {
+    let values = json!([{ "field_id": field_id, "value": value }]);
+    let (status, body) = set_metadata(ctx, token, document_id, values).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 fn is(field_id: Uuid, op: &str, value: impl Into<Value>) -> Value {
@@ -162,7 +66,7 @@ async fn matching(ctx: &TestContext, token: &str, conditions: Value) -> Ids {
     let mut found: Option<Ids> = None;
     for path in FILTERED {
         let uri = format!("{path}?{}", query(&conditions));
-        let (status, body) = get(ctx, token, &uri).await;
+        let (status, body) = call(ctx, "GET", &uri, None, Some(token)).await;
         assert_eq!(status, StatusCode::OK, "{path} {conditions}: {body}");
         let total = match path {
             "/api/documents" => body["pagination"]["total"].as_u64(),
@@ -188,22 +92,21 @@ async fn matching(ctx: &TestContext, token: &str, conditions: Value) -> Ids {
 #[tokio::test]
 async fn conditions_match_by_type_and_combine_on_every_endpoint() {
     let ctx = TestContext::new().await;
-    let (user, token) = new_user(&ctx).await;
-    let invoice = new_label(&ctx, user, "Invoice").await;
-    let supplier = new_field(&ctx, user, None, "Supplier", "text").await;
-    let currency = new_field(&ctx, user, None, "Currency", "select").await;
-    let amount = new_field(&ctx, user, Some(invoice), "Amount", "number").await;
-    let dated = new_field(&ctx, user, Some(invoice), "Dated", "date").await;
-    let paid = new_field(&ctx, user, Some(invoice), "Paid", "boolean").await;
+    let (user, token) = create_user_and_token(&ctx).await;
+    let invoice = create_label(&ctx, &token, "Invoice").await;
+    let supplier = create_field(&ctx, &token, None, "Supplier", "text", None).await;
+    let currency = create_field(&ctx, &token, None, "Currency", "select", currencies()).await;
+    let amount = create_field(&ctx, &token, Some(invoice), "Amount", "number", None).await;
+    let dated = create_field(&ctx, &token, Some(invoice), "Dated", "date", None).await;
+    let paid = create_field(&ctx, &token, Some(invoice), "Paid", "boolean", None).await;
 
-    let first = new_document(&ctx, user).await;
-    let second = new_document(&ctx, user).await;
-    let third = new_document(&ctx, user).await;
-    let bare = new_document(&ctx, user).await;
-    // Carries no label, so the values of the label's fields are hidden.
-    let unlabelled = new_document(&ctx, user).await;
-    for document in [first, second, third, bare] {
-        add_label(&ctx, document, invoice).await;
+    let first = create_document(&ctx, user).await;
+    let second = create_document(&ctx, user).await;
+    let third = create_document(&ctx, user).await;
+    let bare = create_document(&ctx, user).await;
+    let unlabelled = create_document(&ctx, user).await;
+    for document in [first, second, third, bare, unlabelled] {
+        set_labels(&ctx, &token, document, &[invoice]).await;
     }
     for (document, field, value) in [
         (first, supplier, json!("ACME Corp")),
@@ -225,8 +128,10 @@ async fn conditions_match_by_type_and_combine_on_every_endpoint() {
         (unlabelled, dated, json!("2026-08-01")),
         (unlabelled, paid, json!(true)),
     ] {
-        set_value(&ctx, document, field, value).await;
+        set_value(&ctx, &token, document, field, value).await;
     }
+    // Hides the values of the label's fields.
+    set_labels(&ctx, &token, unlabelled, &[]).await;
 
     for (conditions, expected) in [
         // Text: any case, and no character is a wildcard.
@@ -304,7 +209,7 @@ async fn conditions_match_by_type_and_combine_on_every_endpoint() {
 #[tokio::test]
 async fn malformed_and_oversized_conditions_are_bad_requests() {
     let ctx = TestContext::new().await;
-    let (_, token) = new_user(&ctx).await;
+    let (_, token) = create_user_and_token(&ctx).await;
     let field = Uuid::new_v4();
 
     let mut bad: Vec<String> = [
@@ -328,11 +233,19 @@ async fn malformed_and_oversized_conditions_are_bad_requests() {
 
     for path in FILTERED {
         for query in &bad {
-            let (status, body) = get(&ctx, &token, &format!("{path}?{query}")).await;
+            let (status, body) =
+                call(&ctx, "GET", &format!("{path}?{query}"), None, Some(&token)).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{path}?{query}: {body}");
         }
         let longest = query(&json!([is(field, "contains", "x".repeat(255))]));
-        let (status, body) = get(&ctx, &token, &format!("{path}?{longest}")).await;
+        let (status, body) = call(
+            &ctx,
+            "GET",
+            &format!("{path}?{longest}"),
+            None,
+            Some(&token),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
     }
 }
@@ -340,15 +253,15 @@ async fn malformed_and_oversized_conditions_are_bad_requests() {
 #[tokio::test]
 async fn a_field_only_applies_to_documents_of_its_owner() {
     let ctx = TestContext::new().await;
-    let (owner, owner_token) = new_user(&ctx).await;
-    let (other, other_token) = new_user(&ctx).await;
-    let (admin, admin_token) = new_admin(&ctx).await;
-    let currency = new_field(&ctx, owner, None, "Currency", "select").await;
-    let priced = new_document(&ctx, owner).await;
-    let unpriced = new_document(&ctx, owner).await;
-    new_document(&ctx, other).await;
-    new_document(&ctx, admin).await;
-    set_value(&ctx, priced, currency, json!("EUR")).await;
+    let (owner, owner_token) = create_user_and_token(&ctx).await;
+    let (other, other_token) = create_user_and_token(&ctx).await;
+    let (admin, admin_token) = create_admin_and_token(&ctx).await;
+    let currency = create_field(&ctx, &owner_token, None, "Currency", "select", currencies()).await;
+    let priced = create_document(&ctx, owner).await;
+    let unpriced = create_document(&ctx, owner).await;
+    create_document(&ctx, other).await;
+    create_document(&ctx, admin).await;
+    set_value(&ctx, &owner_token, priced, currency, json!("EUR")).await;
 
     for (condition, expected) in [
         (is(currency, "eq", "EUR"), vec![priced]),
@@ -367,19 +280,20 @@ async fn a_field_only_applies_to_documents_of_its_owner() {
 #[tokio::test]
 async fn facets_list_the_callers_visible_values_only() {
     let ctx = TestContext::new().await;
-    let (user, token) = new_user(&ctx).await;
-    let (_, other_token) = new_user(&ctx).await;
-    let (admin, admin_token) = new_admin(&ctx).await;
-    let invoice = new_label(&ctx, user, "Invoice").await;
-    let currency = new_field(&ctx, user, None, "Currency", "select").await;
-    let paid = new_field(&ctx, user, Some(invoice), "Paid", "boolean").await;
-    let supplier = new_field(&ctx, user, None, "Supplier", "text").await;
+    let (user, token) = create_user_and_token(&ctx).await;
+    let (_, other_token) = create_user_and_token(&ctx).await;
+    let (admin, admin_token) = create_admin_and_token(&ctx).await;
+    let invoice = create_label(&ctx, &token, "Invoice").await;
+    let currency = create_field(&ctx, &token, None, "Currency", "select", currencies()).await;
+    let paid = create_field(&ctx, &token, Some(invoice), "Paid", "boolean", None).await;
+    let supplier = create_field(&ctx, &token, None, "Supplier", "text", None).await;
 
-    let first = new_document(&ctx, user).await;
-    let second = new_document(&ctx, user).await;
-    let unlabelled = new_document(&ctx, user).await;
-    add_label(&ctx, first, invoice).await;
-    add_label(&ctx, second, invoice).await;
+    let first = create_document(&ctx, user).await;
+    let second = create_document(&ctx, user).await;
+    let unlabelled = create_document(&ctx, user).await;
+    for document in [first, second, unlabelled] {
+        set_labels(&ctx, &token, document, &[invoice]).await;
+    }
     for (document, field, value) in [
         (first, currency, json!("EUR")),
         (first, paid, json!(true)),
@@ -389,16 +303,18 @@ async fn facets_list_the_callers_visible_values_only() {
         (unlabelled, currency, json!("EUR")),
         (unlabelled, paid, json!(true)),
     ] {
-        set_value(&ctx, document, field, value).await;
+        set_value(&ctx, &token, document, field, value).await;
     }
-    let status_field = new_field(&ctx, admin, None, "Reviewed", "boolean").await;
-    let reviewed = new_document(&ctx, admin).await;
-    set_value(&ctx, reviewed, status_field, json!(true)).await;
+    // Hides the values of the label's fields.
+    set_labels(&ctx, &token, unlabelled, &[]).await;
+    let status_field = create_field(&ctx, &admin_token, None, "Reviewed", "boolean", None).await;
+    let reviewed = create_document(&ctx, admin).await;
+    set_value(&ctx, &admin_token, reviewed, status_field, json!(true)).await;
 
     let fields = |token: String| {
         let ctx = &ctx;
         async move {
-            let (status, body) = get(ctx, &token, "/api/search/facets").await;
+            let (status, body) = call(ctx, "GET", "/api/search/facets", None, Some(&token)).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             body["metadata_fields"].clone()
         }
@@ -442,15 +358,15 @@ async fn facets_list_the_callers_visible_values_only() {
 #[tokio::test]
 async fn mcp_tools_take_the_same_conditions() {
     let ctx = TestContext::new().await;
-    let (user, token) = new_user(&ctx).await;
-    let invoice = new_label(&ctx, user, "Invoice").await;
-    let amount = new_field(&ctx, user, None, "Amount", "number").await;
-    let paid = new_field(&ctx, user, None, "Paid", "boolean").await;
-    let small = new_document(&ctx, user).await;
-    let large = new_document(&ctx, user).await;
-    set_value(&ctx, small, amount, json!(12.5)).await;
-    set_value(&ctx, large, amount, json!(1200)).await;
-    add_label(&ctx, large, invoice).await;
+    let (user, token) = create_user_and_token(&ctx).await;
+    let invoice = create_label(&ctx, &token, "Invoice").await;
+    let amount = create_field(&ctx, &token, None, "Amount", "number", None).await;
+    let paid = create_field(&ctx, &token, None, "Paid", "boolean", None).await;
+    let small = create_document(&ctx, user).await;
+    let large = create_document(&ctx, user).await;
+    set_value(&ctx, &token, small, amount, json!(12.5)).await;
+    set_value(&ctx, &token, large, amount, json!(1200)).await;
+    set_labels(&ctx, &token, large, &[invoice]).await;
 
     let found = json!([is(amount, "gte", 1000), is(paid, "ne", true)]);
     for tool in ["list_documents", "search_documents", "enhanced_search"] {

@@ -1,8 +1,5 @@
-use std::collections::HashMap;
-
 use axum::http::StatusCode;
 use serde_json::{json, Value};
-use uuid::Uuid;
 
 use readur::test_utils::TestContext;
 
@@ -194,11 +191,7 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(error["code"], "METADATA_DOCUMENT_NOT_FOUND");
 
     // Administrators read the owner's fields and values but cannot edit them.
-    let admin = ctx.auth_helper().create_admin_user().await;
-    let admin_token = ctx
-        .auth_helper()
-        .login_user(&admin.username, &admin.password)
-        .await;
+    let (_, admin_token) = create_admin_and_token(&ctx).await;
     let (status, metadata) = call(
         &ctx,
         "GET",
@@ -486,11 +479,7 @@ async fn mcp_metadata_tools_list_read_and_change_values() {
         .await;
     assert_eq!(foreign["isError"], json!(true), "{foreign}");
 
-    let admin = ctx.auth_helper().create_admin_user().await;
-    let admin_token = ctx
-        .auth_helper()
-        .login_user(&admin.username, &admin.password)
-        .await;
+    let (_, admin_token) = create_admin_and_token(&ctx).await;
     let admin_read = ctx
         .mcp_call_tool(
             &admin_token,

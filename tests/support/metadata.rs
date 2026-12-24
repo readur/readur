@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use readur::test_utils::{document_helpers::create_test_document, TestContext};
+use readur::test_utils::{document_helpers::create_test_document, TestContext, TestUser};
 
 pub async fn call(
     ctx: &TestContext,
@@ -47,13 +47,20 @@ pub async fn call(
     )
 }
 
+async fn login(ctx: &TestContext, user: TestUser) -> (Uuid, String) {
+    let token = ctx
+        .auth_helper()
+        .login_user(&user.username, &user.password)
+        .await;
+    (user.user_response.id, token)
+}
+
 pub async fn create_user_and_token(ctx: &TestContext) -> (Uuid, String) {
-    let auth = ctx.auth_helper();
-    let user = auth.create_test_user().await;
-    (
-        user.user_response.id,
-        auth.login_user(&user.username, &user.password).await,
-    )
+    login(ctx, ctx.auth_helper().create_test_user().await).await
+}
+
+pub async fn create_admin_and_token(ctx: &TestContext) -> (Uuid, String) {
+    login(ctx, ctx.auth_helper().create_admin_user().await).await
 }
 
 pub async fn create_document(ctx: &TestContext, user_id: Uuid) -> Uuid {
