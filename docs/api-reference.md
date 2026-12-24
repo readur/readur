@@ -83,7 +83,7 @@ Every failed request answers with a 4xx or 5xx status and the same JSON object, 
 | `code` | string | A stable code for programs, in UPPER_SNAKE_CASE |
 | `status` | integer | The HTTP status, repeated |
 
-Where an endpoint knows more than the status, `code` says so: `API_KEY_NOT_FOUND`, `USER_NOT_FOUND_BY_ID`, `LABEL_DUPLICATE_NAME`, `SOURCE_DUPLICATE_NAME`, `INVALID_QUERY`, `UPLOAD_TOO_LARGE` and so on; the per-area tables are under [Shared Links](#shared-links-error-codes), [API Keys](#api-keys-error-codes) and [Comments](#comments-error-codes). Otherwise `code` is the status's reason phrase in UPPER_SNAKE_CASE: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `NOT_IMPLEMENTED`, `SERVICE_UNAVAILABLE`. Branch on `status` and `code`, not on the wording of `error`. The OpenAPI document describes the object as the `ApiErrorBody` schema.
+Where an endpoint knows more than the status, `code` says so: `API_KEY_NOT_FOUND`, `USER_NOT_FOUND_BY_ID`, `LABEL_DUPLICATE_NAME`, `SOURCE_DUPLICATE_NAME`, `INVALID_QUERY`, `UPLOAD_TOO_LARGE` and so on; the per-area tables are under [Shared Links](#shared-links-error-codes), [API Keys](#api-keys-error-codes), [Document Metadata](#document-metadata-error-codes) and [Comments](#comments-error-codes). Otherwise `code` is the status's reason phrase in UPPER_SNAKE_CASE: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `NOT_IMPLEMENTED`, `SERVICE_UNAVAILABLE`. Branch on `status` and `code`, not on the wording of `error`. The OpenAPI document describes the object as the `ApiErrorBody` schema.
 
 A request body that is not valid JSON gets `400 Bad Request`, and one that lacks a required field or has a field of the wrong type `422 Unprocessable Entity`, before the endpoint runs; `error` then explains what is wrong with the body (see [Invalid Request Body](#invalid-request-body)).
 
@@ -473,7 +473,7 @@ Administrators see and manage every user's documents; regular users only their o
 
 The two cleanup endpoints act on the caller's own documents, administrators included; an administrator passes `?all_users=true` to act on every user's. The failed-OCR cleanup deletes when called without a body; with `{"preview_only": true}` it deletes nothing and answers with `preview: true`, `matched_count` (also `total_found`), every matched id in `document_ids`, the first 10 matches in `documents` and a `message`. Its body accepts only `preview_only`: an unknown field gets `422 Unprocessable Entity` and invalid JSON `400 Bad Request`, and neither deletes anything.
 
-`POST /api/documents/bulk/delete`, `POST /api/documents/ocr/retry/bulk` (in `specific` mode), `PUT /api/labels/documents/{document_id}`, `POST /api/labels/bulk/documents` and `DELETE /api/ignored/files/bulk/delete` accept at most 1000 IDs per list; a longer list gets `400 Bad Request`.
+`POST /api/documents/bulk/delete`, `POST /api/documents/ocr/retry/bulk` (in `specific` mode), `PUT /api/labels/documents/{document_id}`, `POST /api/labels/bulk/documents`, `POST /api/metadata/bulk/documents` and `DELETE /api/ignored/files/bulk/delete` accept at most 1000 IDs per list; a longer list gets `400 Bad Request`.
 
 #### Document List Parameters
 
@@ -686,7 +686,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `GET /api/search` | user | Simple-mode search, newest first by default, without ranking or snippets |
 | `GET /api/search/enhanced` | user | Search in any mode, ranked by relevance, with highlighted snippets |
 | `GET /api/search/timeline` | user | The number of matching documents per month, for the same parameters as a search |
-| `GET /api/search/facets` | user | The caller's MIME types, label names and filterable metadata field values, with document counts |
+| `GET /api/search/facets` | user | The caller's MIME types, label names and values of `select` and `boolean` metadata fields, with document counts |
 
 #### Search Parameters
 
@@ -810,7 +810,7 @@ The number of documents matching the search per UTC creation month, over all mat
 GET /api/search/facets
 ```
 
-The MIME types of the caller's documents and the names of all their labels, each with a document count (most used first, then by name), for building filters. Unused labels, such as the default labels every new account starts with, have a count of 0. Also lists the values in use for the caller's `select` and `boolean` metadata fields (general fields and label-scoped fields whose label the document carries; free-form fields are omitted). Takes no parameters.
+The MIME types of the caller's documents and the names of all their labels, each with a document count (most used first, then by name), for building filters. Unused labels, such as the default labels every new account starts with, have a count of 0. Also lists the values in use of the caller's `select` and `boolean` [metadata fields](#document-metadata), with document counts; a label's field counts only on documents that carry the label. Fields without a value in use, and `text`, `number` and `date` fields, are left out. Takes no parameters.
 
 **Response:** `200 OK`
 ```json
@@ -831,7 +831,7 @@ The MIME types of the caller's documents and the names of all their labels, each
 }
 ```
 
-`metadata_fields` entries have `field_id`, `field_name`, `field_type`, `label_id` and `label_name` (both null for a general field) and `values` (each `{ "value", "count" }`; booleans use `"true"`/`"false"`). The caller's account in this example has no filterable metadata values yet.
+`metadata_fields` entries have `field_id`, `field_name`, `field_type`, `label_id` and `label_name` (both null for a general field) and `values` (each `{ "value", "count" }`; booleans use `"true"`/`"false"`). The account in this example has none.
 
 ### Labels
 
@@ -843,7 +843,7 @@ Labels belong to the user who creates them. Every new account starts with a few 
 | `POST /api/labels` | user | Create a label |
 | `GET /api/labels/{id}` | user | One label |
 | `PUT /api/labels/{id}` | user | Change a label's `name`, `description`, `color`, `background_color` or `icon` (send only what changes) |
-| `DELETE /api/labels/{id}` | user | Delete a label and remove it from every document |
+| `DELETE /api/labels/{id}` | user | Delete a label and remove it from every document. Its [metadata fields](#document-metadata) and their values are deleted too |
 | `GET /api/labels/documents/{document_id}` | user | A document's labels |
 | `PUT /api/labels/documents/{document_id}` | user | Replace a document's labels |
 | `POST /api/labels/documents/{document_id}/labels/{label_id}` | user | Add one label to a document |
@@ -926,26 +926,165 @@ The list replaces the document's labels: labels not listed are removed, and an e
 
 ### Document Metadata
 
-Metadata fields belong to the user who creates them. A field is either general (`label_id` null) or attached to one of the user's labels; a document's applicable fields are the general fields plus those of every label it carries. Only the owner of a document can change its labels and metadata values; administrators can read them. A select field has between 1 and 100 unique options; text values are at most 2000 characters; numbers have at most 15 digits before the decimal point; a user may own 200 metadata fields. Deleting a label removes its fields and their values; removing a label from a document hides its fields and values until the label is attached again.
+A metadata field holds one detail about a document, such as a supplier, an amount or whether an invoice is paid. Fields belong to the user who creates them. A field is either general (`label_id` is null) and applies to all of the user's documents, or belongs to one of the user's labels and applies only to documents that carry that label.
+
+Only the owner of a document can change its values; administrators can read them. Removing a label from a document hides the values of that label's fields until the label is added again. Deleting a label deletes its fields and all their values.
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
-| `GET /api/metadata/fields` | user | The user's metadata fields: general fields first, then label-specific fields |
-| `POST /api/metadata/fields` | user | Create a field with `field_type` `text`, `number`, `date`, `boolean` or `select`; omit `label_id` for a general field |
+| `GET /api/metadata/fields` | user | The user's metadata fields: general fields first, then label fields |
+| `POST /api/metadata/fields` | user | Create a field |
 | `GET /api/metadata/fields/{id}` | user | One metadata field |
-| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options`; the type and scope are immutable |
-| `DELETE /api/metadata/fields/{id}` | user | Delete a field and its document values |
-| `GET /api/metadata/documents/{document_id}` | user | The document's applicable fields (general plus its labels' fields) and values |
-| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed metadata values of the document, all or nothing; fields not listed keep theirs |
-| `POST /api/metadata/bulk/documents` | user | Make the same changes on up to 1000 of the user's documents, all or nothing |
+| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change |
+| `DELETE /api/metadata/fields/{id}` | user | Delete a field and its values on every document |
+| `GET /api/metadata/documents/{document_id}` | user | The fields that apply to the document, and its values |
+| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document |
+| `POST /api/metadata/bulk/documents` | user | Make the same changes on several documents |
 
-Both ways to change values take a required `values` list of `field_id` and `value` pairs. Values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`; `null` clears the field. Each field may be listed once. An empty list changes nothing. If anything in a request is refused, none of it is saved.
+#### Metadata Fields and Values
 
-`400 Bad Request` answers a value that does not fit its field (`METADATA_INVALID_VALUE`), a value for a label's field when a document does not carry that label (`METADATA_FIELD_NOT_APPLICABLE`; clearing with `null` is always allowed), a field listed twice (`METADATA_DUPLICATE_FIELD_VALUE`), and more than 200 values (`METADATA_TOO_MANY_VALUES`) or 1000 documents (`METADATA_TOO_MANY_DOCUMENTS`). `404 Not Found` answers an unknown or foreign document (`METADATA_DOCUMENT_NOT_FOUND`), field (`METADATA_FIELD_NOT_FOUND`) or label (`METADATA_LABEL_NOT_FOUND`). `409 Conflict` answers a field name already used in the same scope (`METADATA_DUPLICATE_FIELD_NAME`), a user's 201st field (`METADATA_MAX_FIELDS_REACHED`) and removing a select option that documents still use (`METADATA_OPTION_IN_USE`; the message counts them, including those that no longer carry the field's label).
+| `field_type` | Value in JSON | Accepted values |
+|--------------|---------------|-----------------|
+| `text` | string | 1 to 2000 characters, not only spaces |
+| `number` | number | At most 15 digits before the decimal point. Beyond 15 significant digits in total, a number may be rounded |
+| `date` | string | A calendar date written `YYYY-MM-DD`, with a year from 0001 to 9999 |
+| `boolean` | boolean | `true` or `false` |
+| `select` | string | Exactly one of the field's `options` |
+
+- A user may own 200 fields.
+- A field name has 1 to 255 characters. It must be unique among the user's general fields, or among the fields of the same label; upper and lower case count as different.
+- A description has at most 1000 characters.
+- A `select` field has 1 to 100 different options of 1 to 255 characters each, without line breaks or spaces at either end. No other type may have `options`.
+- `PUT` replaces the whole option list. An option that a document still uses cannot be removed or renamed.
+
+#### Create a Metadata Field
+
+```http
+POST /api/metadata/fields
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Request body:**
+```json
+{
+  "name": "Currency",
+  "description": "Currency of the invoice total",
+  "field_type": "select",
+  "options": ["EUR", "USD"],
+  "label_id": "6f1c2a8e-3b7d-4c1e-9a2f-0d4b5e6f7a8b"
+}
+```
+
+`name` and `field_type` are required. Leave out `label_id` for a general field.
+
+**Response:** `201 Created`
+```json
+{
+  "id": "c27b9f40-5e18-4a6d-93c2-8b7a6d5e4f31",
+  "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+  "label_id": "6f1c2a8e-3b7d-4c1e-9a2f-0d4b5e6f7a8b",
+  "name": "Currency",
+  "description": "Currency of the invoice total",
+  "field_type": "select",
+  "options": ["EUR", "USD"],
+  "created_at": "2026-04-21T12:34:56Z",
+  "updated_at": "2026-04-21T12:34:56Z"
+}
+```
+
+#### Set a Document's Metadata
+
+```http
+PATCH /api/metadata/documents/{document_id}
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Request body:** only the values to change. `null` clears a value, and fields that are not listed keep theirs.
+```json
+{
+  "values": [
+    { "field_id": "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a", "value": "Example Supplies Ltd" },
+    { "field_id": "a4c81e7f-2b90-4d36-8f15-7e6d5c4b3a29", "value": false }
+  ]
+}
+```
+
+The request changes everything it lists or, if any part is refused, nothing. It may list up to 200 fields, each once. A label's field can only be set while the document carries the label; it can always be cleared. An empty `values` list changes nothing, and a missing one is a `422 Unprocessable Entity`, as is any key other than those shown.
+
+**Response:** `200 OK` with the fields that apply to the document and the values that are set, as `GET /api/metadata/documents/{document_id}` returns them. In this example, Paid belongs to the document's label "Invoices":
+```json
+{
+  "document_id": "550e8400-e29b-41d4-a716-446655440000",
+  "fields": [
+    {
+      "id": "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a",
+      "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "label_id": null,
+      "name": "Supplier",
+      "description": null,
+      "field_type": "text",
+      "options": null,
+      "created_at": "2026-04-21T12:34:56Z",
+      "updated_at": "2026-04-21T12:34:56Z"
+    },
+    {
+      "id": "a4c81e7f-2b90-4d36-8f15-7e6d5c4b3a29",
+      "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "label_id": "6f1c2a8e-3b7d-4c1e-9a2f-0d4b5e6f7a8b",
+      "name": "Paid",
+      "description": null,
+      "field_type": "boolean",
+      "options": null,
+      "created_at": "2026-04-21T12:34:56Z",
+      "updated_at": "2026-04-21T12:34:56Z"
+    }
+  ],
+  "values": [
+    { "field_id": "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a", "value": "Example Supplies Ltd" },
+    { "field_id": "a4c81e7f-2b90-4d36-8f15-7e6d5c4b3a29", "value": false }
+  ]
+}
+```
+
+#### Change Metadata on Several Documents
+
+This marks two invoices as paid:
+
+```http
+POST /api/metadata/bulk/documents
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Request body:**
+```json
+{
+  "document_ids": [
+    "550e8400-e29b-41d4-a716-446655440000",
+    "7d0c9a1e-2f3b-4c5d-8e6f-a1b2c3d4e5f6"
+  ],
+  "values": [
+    { "field_id": "a4c81e7f-2b90-4d36-8f15-7e6d5c4b3a29", "value": true }
+  ]
+}
+```
+
+`values` follows the rules of [Set a Document's Metadata](#set-a-documents-metadata). `document_ids` names at most 1000 documents, all owned by the caller. If a value is refused for one document, for example because it lacks the field's label, no document changes.
+
+**Response:** `200 OK`
+```json
+{
+  "documents_updated": 2
+}
+```
+
+A document listed twice counts once. With an empty `values` or `document_ids` list the count is 0.
 
 #### Metadata Conditions
 
-`GET /api/documents` and the searches filter by custom metadata with one `metadata` parameter: a URL-encoded JSON array of at most 10 conditions, which a document must all meet. This finds unpaid invoices of the third quarter over 1000:
+The `metadata` parameter of `GET /api/documents`, `GET /api/search`, `GET /api/search/enhanced` and `GET /api/search/timeline` filters by metadata values. It is a URL-encoded JSON array of at most 10 conditions, and a document must meet all of them. This finds the invoices of the third quarter of at least 1000 that are not marked as paid; `dated`, `amount` and `paid` are field IDs:
 
 ```javascript
 const conditions = [
@@ -966,38 +1105,75 @@ const url = '/api/documents?metadata=' + encodeURIComponent(JSON.stringify(condi
 | `lte` | number or `YYYY-MM-DD` date | is `value` or less |
 | `empty` | none | is not set |
 
-`value` has the JSON type of the field: a string for `text` and `select`, a `YYYY-MM-DD` string for `date`, a number for `number`, a boolean for `boolean`. A value of another type equals nothing, so `eq`, `contains`, `gte` and `lte` find no documents and `ne` finds every document the field applies to. Text is 1 to 255 characters.
+`value` has the JSON type of the field (see [Metadata Fields and Values](#metadata-fields-and-values)); a string has 1 to 255 characters and may not be only spaces. A value of another type equals nothing: `eq`, `contains`, `gte` and `lte` then find no documents, and `ne` finds every document the field applies to.
 
-Values of a label's field count only while the document carries that label. `ne` and `empty` find only documents the field applies to: those of the field's owner and, for a label's field, those carrying the label. An administrator can use any user's fields. A field that does not exist matches nothing, while malformed JSON, an unknown `op`, a `value` the `op` cannot use or an 11th condition gets `400 Bad Request`.
+A label's field is only looked at on documents that carry the label. So `ne` and `empty` on such a field do not find documents without the label. An administrator can use any user's fields, and finds only documents of the field's owner. A field that does not exist matches nothing. Malformed JSON, an unknown `op` or key, a `value` that does not suit the `op`, or more than 10 conditions get `400 Bad Request`.
 
-`GET /api/search/facets` lists the values in use of the caller's own `select` and `boolean` fields, with the label each field belongs to.
+[Search Facets](#search-facets) lists the values in use of `select` and `boolean` fields.
 
-#### Change Metadata on Several Documents
+#### Filter Documents by Metadata
+
+The documents whose Supplier contains "supplies", which is the condition `[{"field_id":"3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a","op":"contains","value":"supplies"}]`:
 
 ```http
-POST /api/metadata/bulk/documents
+GET /api/documents?metadata=%5B%7B%22field_id%22%3A%223d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a%22%2C%22op%22%3A%22contains%22%2C%22value%22%3A%22supplies%22%7D%5D
 Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Request body:**
-```json
-{
-  "document_ids": ["550e8400-e29b-41d4-a716-446655440000"],
-  "values": [
-    { "field_id": "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a", "value": "ACME" }
-  ]
-}
 ```
 
 **Response:** `200 OK`
 ```json
 {
-  "documents_updated": 1
+  "documents": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "filename": "invoice-2024-03.pdf",
+      "original_filename": "invoice-2024-03.pdf",
+      "file_path": null,
+      "file_size": 48213,
+      "mime_type": "application/pdf",
+      "tags": [],
+      "labels": [],
+      "created_at": "2024-03-10T09:00:00Z",
+      "updated_at": "2024-03-10T09:00:00Z",
+      "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "file_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "has_ocr_text": true,
+      "ocr_confidence": 95.5,
+      "ocr_word_count": 6,
+      "ocr_processing_time_ms": 840,
+      "ocr_status": "completed"
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "limit": 25,
+    "offset": 0,
+    "has_more": false
+  }
 }
 ```
 
-A document listed twice counts once.
+Documents do not include their metadata values; read those with `GET /api/metadata/documents/{document_id}`.
+
+#### Document Metadata Error Codes
+
+| Code | HTTP Status | Meaning |
+|------|-------------|---------|
+| `METADATA_LABEL_NOT_FOUND` | 404 | The label for a new field does not exist or belongs to another user |
+| `METADATA_FIELD_NOT_FOUND` | 404 | The field does not exist or belongs to another user |
+| `METADATA_DOCUMENT_NOT_FOUND` | 404 | A document does not exist, or the caller may not read it or, for a change, does not own it |
+| `METADATA_DUPLICATE_FIELD_NAME` | 409 | The user already has a general field, or a field of the same label, with this name |
+| `METADATA_INVALID_FIELD_NAME` | 400 | The name is empty or too long |
+| `METADATA_DESCRIPTION_TOO_LONG` | 400 | The description is longer than 1000 characters |
+| `METADATA_INVALID_OPTIONS` | 400 | The options are missing, break a rule above, or were sent for a field that is not a `select` |
+| `METADATA_OPTION_IN_USE` | 409 | An option to be removed is still used. The message counts the documents using it, and how many of them no longer carry the field's label |
+| `METADATA_MAX_FIELDS_REACHED` | 409 | The user already owns 200 fields |
+| `METADATA_INVALID_VALUE` | 400 | A value does not fit its field |
+| `METADATA_DUPLICATE_FIELD_VALUE` | 400 | A request lists the same field twice |
+| `METADATA_FIELD_NOT_APPLICABLE` | 400 | A document does not carry the label of a field to be set. The message names the field and counts the documents |
+| `METADATA_TOO_MANY_VALUES` | 400 | A request lists more than 200 values |
+| `METADATA_TOO_MANY_DOCUMENTS` | 400 | A bulk request names more than 1000 documents |
+| `METADATA_INTERNAL_ERROR` | 500 | An unexpected server error |
 
 ### Comment Endpoints
 
@@ -1632,6 +1808,7 @@ async function search(token: string, query: string) {
 - Request bodies to `/api/auth/*`, the API key endpoints `/api/auth/keys` included, may be at most 64 KiB; a larger one gets `413 Payload Too Large`.
 - A list page holds at most 100 documents (`GET /api/documents`) or 200 items (other lists); see [Pagination](#pagination). A bulk request names at most 1000 IDs.
 - Each user may own 1000 labels.
+- Each user may own 200 metadata fields; [Metadata Fields and Values](#metadata-fields-and-values) has the limits of fields and values.
 - A search page holds at most 1000 results (`limit`), and `GET /api/search` refuses queries matching more than 10000 documents (`413`, `SEARCH_TOO_MANY_RESULTS`).
 - Each user may hold 20 active API keys.
 - The API has no version prefix; changes are listed in the release notes.

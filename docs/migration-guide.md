@@ -173,4 +173,66 @@ Readur has no importer for other document management systems. Existing files com
 - **Sources:** let Readur sync a WebDAV share, a local folder or an S3 bucket (see the [Sources Guide](sources-guide.md)).
 - **`batch_ingest`:** a developer tool in the source tree that imports a whole directory for one user: `cargo run --release --bin batch_ingest -- /path/to/files --user-id <UUID>` (add `--monitor` to follow progress). It reads the same environment as the server (see [CLI Tools](administration/cli-tools.md)).
 
-Metadata from another system (tags, folders, custom fields) is not imported. Labels can be created and assigned afterwards in the interface or through the API.
+### Bringing Tags and Custom Fields
+
+There is still no importer for tags, folders or custom fields: no tool reads another system's database or export file. You can carry them over yourself with a script that calls the API. This outline moves one invoice; it needs `curl`, `jq` and a personal [API key](user-guide.md#api-keys).
+
+1. Create the labels and the metadata fields, once. A field with a `label_id` applies only to documents with that label; without one it applies to all your documents.
+
+   ```bash
+   BASE=https://readur.example.com
+   TOKEN=readur_pat_YOUR_KEY_HERE
+
+   INVOICES=$(curl -s -X POST "$BASE/api/labels" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name": "Invoices", "color": "#0969da"}' | jq -r .id)
+
+   SUPPLIER=$(curl -s -X POST "$BASE/api/metadata/fields" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name": "Supplier", "field_type": "text"}' | jq -r .id)
+
+   AMOUNT=$(curl -s -X POST "$BASE/api/metadata/fields" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name": "Amount", "field_type": "number", "label_id": "'"$INVOICES"'"}' | jq -r .id)
+
+   DATED=$(curl -s -X POST "$BASE/api/metadata/fields" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name": "Invoice date", "field_type": "date", "label_id": "'"$INVOICES"'"}' | jq -r .id)
+   ```
+
+2. Upload each file with its label, and keep the ID of the new document:
+
+   ```bash
+   DOCUMENT=$(curl -s -X POST "$BASE/api/documents" \
+     -H "Authorization: Bearer $TOKEN" \
+     -F "file=@invoice-1001.pdf" \
+     -F "label_ids=$INVOICES" | jq -r .id)
+   ```
+
+   For documents that are already in Readur, add the label instead:
+
+   ```bash
+   curl -X POST "$BASE/api/labels/documents/$DOCUMENT/labels/$INVOICES" \
+     -H "Authorization: Bearer $TOKEN"
+   ```
+
+3. Set the values. The document must have the label by now, or the label's fields are refused. Numbers use a decimal point and no quotes, dates are `YYYY-MM-DD`:
+
+   ```bash
+   curl -X PATCH "$BASE/api/metadata/documents/$DOCUMENT" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"values": [
+           {"field_id": "'"$SUPPLIER"'", "value": "Example Supplies Ltd"},
+           {"field_id": "'"$AMOUNT"'", "value": 1234.56},
+           {"field_id": "'"$DATED"'", "value": "2026-08-14"}
+         ]}'
+   ```
+
+Repeat steps 2 and 3 for each document. You need not wait for OCR. Save the new document IDs as you go, so that you can continue after an interruption: uploading a file again gets `409 Conflict`, with the ID of the existing document at the end of the `error` text, and does not add the label. Creating a label or field again also gets `409 Conflict`; read the existing IDs with `GET /api/labels` and `GET /api/metadata/fields`. Setting the same values again is harmless.
+
+A real script should check the status of every response, and the `warnings` of each upload, which say when a label could not be attached. The [API Reference](api-reference.md#document-metadata) has the value formats, the limits, the error codes and the request that sets one value on many documents.

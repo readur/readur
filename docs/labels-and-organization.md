@@ -109,6 +109,23 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 4. **Confirm Merge**: All documents transfer to target label
 5. **Source Label Deletion**: Original label is removed after merge
 
+### Metadata Fields of a Label
+
+A label can have metadata fields: details that only documents with this label need, such as an amount and a due date for "Invoices". Define them under **Settings → Document metadata**; the [User Guide](user-guide.md#document-metadata) explains how to fill them in and filter by them.
+
+- A document has the fields of every label it carries, plus your general fields.
+- Fields of different labels are separate, even with the same name. An "Amount" on "Invoices" and an "Amount" on "Contracts" each keep their own value on a document that carries both labels.
+- A field cannot be moved to another label.
+
+Taking a label off a document and deleting the label have different effects:
+
+| Action | What happens to the metadata |
+|--------|------------------------------|
+| Remove the label from a document | The document no longer shows the label's fields, and filters on them no longer find it. The values are kept and come back when you add the label again |
+| Delete the label | The label's fields are deleted, with their values on every document. This cannot be undone: a new label with the same name starts without fields |
+
+Kept values still count as used: an option of a select field cannot be removed or renamed while a document has it, even if that document no longer carries the label. Add the label to that document again to change or clear the value.
+
 ### Deleting Labels
 
 #### Individual Label Deletion
@@ -117,7 +134,7 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 2. **Select Label**: Find the label to delete
 3. **Delete Action**: Click delete button or menu option
 4. **Confirm Deletion**: Confirm removal (this cannot be undone)
-5. **Document Update**: Label is removed from all associated documents
+5. **Document Update**: Label is removed from all associated documents, and its [metadata fields](#metadata-fields-of-a-label) are deleted with their values
 
 #### Bulk Label Cleanup
 
