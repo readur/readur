@@ -44,7 +44,7 @@ export function createApiMock() {
     },
     metadataService: {
       getDocumentMetadata: vi.fn(),
-      setDocumentMetadata: vi.fn(),
+      updateDocumentMetadata: vi.fn(),
     },
     sourcesService: {
       list: vi.fn(),
@@ -77,7 +77,7 @@ export function primeApi(m: ApiMock) {
   m.metadataService.getDocumentMetadata.mockResolvedValue({
     data: { document_id: 'doc-1', fields: [], values: [] },
   });
-  m.metadataService.setDocumentMetadata.mockResolvedValue({
+  m.metadataService.updateDocumentMetadata.mockResolvedValue({
     data: { document_id: 'doc-1', fields: [], values: [] },
   });
   m.sharedLinksService.listByDocument.mockResolvedValue({ data: [] });

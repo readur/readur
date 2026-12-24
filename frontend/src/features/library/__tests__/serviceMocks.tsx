@@ -43,8 +43,9 @@ export const labelService = {
   bulkAssign: vi.fn(),
 };
 export const metadataService = {
+  listFields: vi.fn(),
   getDocumentMetadata: vi.fn(),
-  setDocumentMetadata: vi.fn(),
+  updateDocumentMetadata: vi.fn(),
 };
 export const retryModal = vi.fn();
 
@@ -246,7 +247,8 @@ export function setupLibraryMocks() {
   metadataService.getDocumentMetadata.mockResolvedValue({
     data: { document_id: 'd1', fields: [], values: [] },
   });
-  metadataService.setDocumentMetadata.mockResolvedValue({
+  metadataService.listFields.mockResolvedValue({ data: [] });
+  metadataService.updateDocumentMetadata.mockResolvedValue({
     data: { document_id: 'd1', fields: [], values: [] },
   });
   apiClient.get.mockImplementation((url: string) =>

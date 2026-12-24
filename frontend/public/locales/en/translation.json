@@ -2045,6 +2045,12 @@
       "confirm": "Delete",
       "message": "<0>{{filename}}</0> and its extracted text, labels, comments and share links will be removed. This can't be undone."
     },
+    "unsaved": {
+      "title": "Discard unsaved changes?",
+      "message": "What you entered for this document has not been saved.",
+      "keep": "Keep editing",
+      "discard": "Discard"
+    },
     "processed": {
       "title": "Processed image",
       "close": "Close",
@@ -3372,7 +3378,11 @@
       "tooManyOptions": "A select field can have at most 100 options.",
       "optionTooLong": "Options can be at most 255 characters.",
       "optionsUnique": "Options must be unique.",
-      "invalidNumber": "“{{name}}” must be a number."
+      "invalidNumber": "Enter a number, for example {{example}}.",
+      "ambiguousNumber": "“{{value}}” can be read two ways. Enter {{whole}} or {{decimal}}.",
+      "numberTooLong": "Numbers can have at most {{max}} digits.",
+      "invalidDate": "Enter a complete date from the year 1000 onwards.",
+      "textTooLong": "Use at most {{max}} characters."
     },
     "errors": {
       "fieldNotFound": "Metadata field not found",
@@ -3410,7 +3420,9 @@
       "yes": "Yes",
       "no": "No",
       "notSet": "Not set",
-      "noFields": "No custom metadata fields for this document."
+      "noFields": "No custom metadata fields for this document.",
+      "fieldsGone": "Nothing was saved, because this document no longer has: {{fields}}. Your other changes are still in the form.",
+      "noChanges": "No changes to save"
     }
   }
 }

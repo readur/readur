@@ -1,0 +1,115 @@
+import type { TFunction } from 'i18next';
+import type { DocumentMetadataValueInput, MetadataField } from '../../types/generated';
+import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
+import { isoDay } from '../library/format';
+import { MAX_DIGITS, formatDecimal, parseDecimal } from './number';
+
+/** The server's limit for text values. */
+const MAX_TEXT_CHARS = 2000;
+
+/** Edited fields only, as typed: field id to text, where '' is "not set". */
+export type MetadataDrafts = Record<string, string>;
+
+/** Compare `ok` with `=== false`: without strict null checks `!result.ok` does not narrow. */
+export type DraftResult = { ok: true; value: JsonValue | null } | { ok: false; error: string };
+
+/** A stored value as the text its input shows. */
+export function valueToDraft(value: JsonValue | null | undefined, lng: string): string {
+  if (value === null || value === undefined) return '';
+  return typeof value === 'number' ? formatDecimal(value, lng) : String(value);
+}
+
+function numberFromDraft(raw: string, lng: string, t: TFunction): DraftResult {
+  const parsed = parseDecimal(raw);
+  if (parsed.ok === true) return parsed;
+  if (parsed.reason === 'ambiguous') {
+    return {
+      ok: false,
+      error: t('metadata.validation.ambiguousNumber', {
+        value: raw.trim(),
+        whole: formatDecimal(parsed.readings.whole, lng),
+        // Four decimals, because three are what made it ambiguous.
+        decimal: formatDecimal(parsed.readings.decimal, lng, 4),
+        defaultValue: '“{{value}}” can be read two ways. Enter {{whole}} or {{decimal}}.',
+      }),
+    };
+  }
+  return {
+    ok: false,
+    error:
+      parsed.reason === 'tooManyDigits'
+        ? t('metadata.validation.numberTooLong', {
+            max: MAX_DIGITS,
+            defaultValue: 'Numbers can have at most {{max}} digits.',
+          })
+        : t('metadata.validation.invalidNumber', {
+            example: formatDecimal(1234.56, lng),
+            defaultValue: 'Enter a number, for example {{example}}.',
+          }),
+  };
+}
+
+const invalidDate = (t: TFunction): DraftResult => ({
+  ok: false,
+  error: t('metadata.validation.invalidDate', 'Enter a complete date from the year 1000 onwards.'),
+});
+
+/** What to send for a field's draft text (null clears the field), or why it can't be sent. */
+export function draftToValue(
+  field: Pick<MetadataField, 'field_type'>,
+  raw: string,
+  lng: string,
+  t: TFunction,
+): DraftResult {
+  const text = raw.trim();
+  if (!text) return { ok: true, value: null };
+  switch (field.field_type) {
+    case 'number':
+      return numberFromDraft(raw, lng, t);
+    case 'date':
+      // isoDay does not pad years, so this also refuses years outside 1000-9999.
+      return isoDay(new Date(`${text}T00:00`)) === text
+        ? { ok: true, value: text }
+        : invalidDate(t);
+    case 'boolean':
+      return text === 'true' || text === 'false'
+        ? { ok: true, value: text === 'true' }
+        : { ok: false, error: t('metadata.errors.invalidValue', 'Invalid metadata value') };
+    default:
+      return [...raw].length > MAX_TEXT_CHARS
+        ? {
+            ok: false,
+            error: t('metadata.validation.textTooLong', {
+              max: MAX_TEXT_CHARS,
+              defaultValue: 'Use at most {{max}} characters.',
+            }),
+          }
+        : { ok: true, value: raw };
+  }
+}
+
+/**
+ * The changes a form of `MetadataValueInput`s holds, or an error per field. Each input must be
+ * named by its field id: a half-typed date has an empty value and may never fire a change, so only
+ * the input itself can tell it from a cleared one.
+ */
+export function readMetadataForm(
+  form: HTMLFormElement,
+  fields: readonly MetadataField[],
+  drafts: MetadataDrafts,
+  lng: string,
+  t: TFunction,
+): { values: DocumentMetadataValueInput[]; errors: Record<string, string> } {
+  const values: DocumentMetadataValueInput[] = [];
+  const errors: Record<string, string> = {};
+  for (const field of fields) {
+    const input = form.elements.namedItem(field.id);
+    const halfTyped =
+      field.field_type === 'date' && input instanceof HTMLInputElement && input.validity.badInput;
+    if (!halfTyped && drafts[field.id] === undefined) continue;
+    const result = halfTyped ? invalidDate(t) : draftToValue(field, drafts[field.id], lng, t);
+    if (result.ok === false) errors[field.id] = result.error;
+    else values.push({ field_id: field.id, value: result.value });
+  }
+  return { values, errors };
+}

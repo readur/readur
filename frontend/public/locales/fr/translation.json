@@ -2045,6 +2045,12 @@
       "confirm": "Supprimer",
       "message": "<0>{{filename}}</0> sera supprimé avec son texte extrait, ses étiquettes, ses commentaires et ses liens de partage. Cette action est irréversible."
     },
+    "unsaved": {
+      "title": "Abandonner les modifications non enregistrées ?",
+      "message": "Votre saisie pour ce document n’a pas été enregistrée.",
+      "keep": "Continuer la modification",
+      "discard": "Abandonner"
+    },
     "processed": {
       "title": "Image traitée",
       "close": "Fermer",
@@ -3372,7 +3378,11 @@
       "tooManyOptions": "Un champ de liste peut contenir au maximum 100 options.",
       "optionTooLong": "Les options peuvent contenir au maximum 255 caractères.",
       "optionsUnique": "Les options doivent être uniques.",
-      "invalidNumber": "« {{name}} » doit être un nombre."
+      "invalidNumber": "Saisissez un nombre, par exemple {{example}}.",
+      "ambiguousNumber": "« {{value}} » peut se lire de deux façons. Saisissez {{whole}} ou {{decimal}}.",
+      "numberTooLong": "Les nombres peuvent contenir au maximum {{max}} chiffres.",
+      "invalidDate": "Saisissez une date complète à partir de l’an 1000.",
+      "textTooLong": "Utilisez au maximum {{max}} caractères."
     },
     "errors": {
       "fieldNotFound": "Champ de métadonnées introuvable",
@@ -3410,7 +3420,9 @@
       "yes": "Oui",
       "no": "Non",
       "notSet": "Non défini",
-      "noFields": "Ce document n'a pas de champs de métadonnées personnalisés."
+      "noFields": "Ce document n'a pas de champs de métadonnées personnalisés.",
+      "fieldsGone": "Rien n’a été enregistré, car ce document n’a plus ces champs : {{fields}}. Vos autres modifications sont toujours dans le formulaire.",
+      "noChanges": "Aucune modification à enregistrer"
     }
   }
 }

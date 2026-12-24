@@ -1,12 +1,19 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiModule from '../../../services/api';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 import '../drawer/DocumentDrawer';
 import '../details/DocumentMetadataEditor';
 import { primeApi, type ApiMock } from './mockApi';
-import { makeDocument, makeOcr, renderDrawer, stubObjectUrls } from './testUtils';
+import {
+  makeDocument,
+  makeOcr,
+  renderDrawer,
+  stubObjectUrls,
+  type RenderDrawerOptions,
+} from './testUtils';
 
 vi.mock('../../../services/api', async () => (await import('./mockApi')).createApiMock());
 vi.mock('../../board/litStore', () => ({ acknowledge: vi.fn() }));
@@ -48,14 +55,32 @@ function load(meta: ReturnType<typeof metadata>) {
   m.documentService.getById.mockResolvedValue({ data: makeDocument() });
   m.documentService.getOcrText.mockResolvedValue({ data: makeOcr() });
   m.metadataService.getDocumentMetadata.mockResolvedValue({ data: meta });
-  m.metadataService.setDocumentMetadata.mockResolvedValue({ data: meta });
+  m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: meta });
 }
 
-async function openMetadataTab(user: ReturnType<typeof userEvent.setup>) {
-  renderDrawer();
+type User = ReturnType<typeof userEvent.setup>;
+
+async function openMetadataTab(user: User, options: RenderDrawerOptions = {}) {
+  renderDrawer(options);
   await screen.findByRole('dialog', { name: 'invoice.pdf' });
   await user.click(screen.getByRole('tab', { name: 'Metadata' }));
   return screen.findByRole('region', { name: 'Custom metadata' });
+}
+
+const textbox = (section: HTMLElement, name: string | RegExp) =>
+  within(section).getByRole('textbox', { name });
+const saveButton = (section: HTMLElement) => within(section).getByRole('button', { name: 'Save' });
+
+/** What each save sent. */
+const sent = () => m.metadataService.updateDocumentMetadata.mock.calls.map((call) => call[1]);
+
+const refusal = (code: string, error = 'server text') => ({ response: { data: { error, code } } });
+
+/** A response the test answers when it chooses to. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
 }
 
 beforeEach(() => {
@@ -64,149 +89,374 @@ beforeEach(() => {
 });
 
 describe('document metadata editor', () => {
-  it('saves text, number and select values from the Metadata tab', async () => {
+  it('sends only the edited fields, typed, and tells the filters', async () => {
     const fields = [generalField, invoiceNumber, amount, currency];
-    load(metadata({ fields, values: [{ field_id: 'f1', value: 'ACME' }] }));
-    const values = [
-      { field_id: 'f1', value: 'ACME SL' },
-      { field_id: 'f2', value: 'F-2026-001' },
-      { field_id: 'f3', value: 1234.56 },
-      { field_id: 'f4', value: 'EUR' },
-    ];
-    m.metadataService.setDocumentMetadata.mockResolvedValue({ data: metadata({ fields, values }) });
-    const changed = vi.fn();
-    window.addEventListener(METADATA_CHANGED_EVENT, changed);
-    const user = userEvent.setup();
-    const section = await openMetadataTab(user);
-    const supplier = within(section).getByRole('textbox', { name: 'Proveedor' });
-    await user.clear(supplier);
-    await user.type(supplier, 'ACME SL');
-    await user.type(within(section).getByRole('textbox', { name: 'Nº factura' }), 'F-2026-001');
-    await user.type(within(section).getByRole('spinbutton', { name: 'Importe' }), '1234.56');
-    await user.click(within(section).getByRole('button', { name: /Moneda/ }));
-    await user.click(await screen.findByRole('option', { name: 'EUR' }));
-    await user.click(within(section).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(m.metadataService.setDocumentMetadata).toHaveBeenCalledWith('doc-1', { values }),
-    );
-    expect(changed).toHaveBeenCalledTimes(1);
-    window.removeEventListener(METADATA_CHANGED_EVENT, changed);
-  });
-
-  it('preserves whitespace in text and select values and saves options named __clear__', async () => {
-    const notes = field('f7', null, 'Notas', 'text');
-    const spaced = field('f8', null, 'Moneda especial', 'select', [' EUR ']);
-    const special = field('f9', null, 'Modo', 'select', ['__clear__']);
-    const fields = [notes, spaced, special];
-    load(
-      metadata({
-        fields,
-        values: [
-          { field_id: 'f7', value: '  ACME  ' },
-          { field_id: 'f8', value: ' EUR ' },
-        ],
-      }),
-    );
-    const user = userEvent.setup();
-    const section = await openMetadataTab(user);
-    await user.click(within(section).getByRole('button', { name: /Modo/ }));
-    await user.click(await screen.findByRole('option', { name: '__clear__' }));
-    await user.click(within(section).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(m.metadataService.setDocumentMetadata).toHaveBeenCalledWith('doc-1', {
-        values: [
-          { field_id: 'f7', value: '  ACME  ' },
-          { field_id: 'f8', value: ' EUR ' },
-          { field_id: 'f9', value: '__clear__' },
-        ],
-      }),
-    );
-  });
-
-  it('saves date and boolean values and clears empty or unset fields', async () => {
-    const fields = [generalField, currency, dueDate, paid];
     load(
       metadata({
         fields,
         values: [
           { field_id: 'f1', value: 'ACME' },
+          { field_id: 'f2', value: 'F-2026-001' },
+        ],
+      }),
+    );
+    const changed = vi.fn();
+    window.addEventListener(METADATA_CHANGED_EVENT, changed);
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const supplier = textbox(section, 'Proveedor');
+    await user.clear(supplier);
+    await user.type(supplier, 'ACME SL');
+    await user.type(textbox(section, 'Importe'), '1.234,56');
+    await user.click(within(section).getByRole('button', { name: /Moneda/ }));
+    await user.click(await screen.findByRole('option', { name: 'EUR' }));
+    await user.click(saveButton(section));
+    expect(await screen.findByText('Metadata saved')).toBeInTheDocument();
+    expect(m.metadataService.updateDocumentMetadata).toHaveBeenCalledWith('doc-1', [
+      { field_id: 'f1', value: 'ACME SL' },
+      { field_id: 'f3', value: 1234.56 },
+      { field_id: 'f4', value: 'EUR' },
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener(METADATA_CHANGED_EVENT, changed);
+  });
+
+  it('keeps whitespace in text and offers an option named like the clear choice', async () => {
+    const notes = field('f7', null, 'Notas', 'text');
+    const special = field('f9', null, 'Modo', 'select', ['clear']);
+    load(metadata({ fields: [notes, special] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Notas'), '  ACME  ');
+    await user.click(within(section).getByRole('button', { name: /Modo/ }));
+    await user.click(await screen.findByRole('option', { name: 'clear' }));
+    await user.click(saveButton(section));
+    await waitFor(() =>
+      expect(sent()).toEqual([
+        [
+          { field_id: 'f7', value: '  ACME  ' },
+          { field_id: 'f9', value: 'clear' },
+        ],
+      ]),
+    );
+  });
+
+  it('saves date and boolean values and clears emptied fields with null', async () => {
+    load(
+      metadata({
+        fields: [generalField, currency, dueDate, paid],
+        values: [
+          { field_id: 'f1', value: 'ACME' },
           { field_id: 'f4', value: 'EUR' },
-          { field_id: 'f5', value: '2026-12-23' },
-          { field_id: 'f6', value: true },
         ],
       }),
     );
     const user = userEvent.setup();
     const section = await openMetadataTab(user);
-    await user.clear(within(section).getByRole('textbox', { name: 'Proveedor' }));
+    await user.clear(textbox(section, 'Proveedor'));
     await user.click(within(section).getByRole('button', { name: /Moneda/ }));
     await user.click(await screen.findByRole('option', { name: 'Not set' }));
     fireEvent.change(within(section).getByLabelText('Fecha factura'), {
       target: { value: '2026-12-23' },
     });
     await user.click(within(section).getByRole('button', { name: /Pagada/ }));
-    await user.click(await screen.findByRole('option', { name: 'Yes' }));
-    await user.click(within(section).getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('option', { name: 'No' }));
+    await user.click(saveButton(section));
     await waitFor(() =>
-      expect(m.metadataService.setDocumentMetadata).toHaveBeenCalledWith('doc-1', {
-        values: [
+      expect(sent()).toEqual([
+        [
+          { field_id: 'f1', value: null },
+          { field_id: 'f4', value: null },
           { field_id: 'f5', value: '2026-12-23' },
-          { field_id: 'f6', value: true },
+          { field_id: 'f6', value: false },
         ],
-      }),
+      ]),
     );
   });
 
-  it('reports a save failure without losing the draft', async () => {
+  it('shows stored numbers in the language and sends nothing when an edit is undone', async () => {
+    await act(() => i18n.changeLanguage('de'));
+    try {
+      load(metadata({ fields: [amount], values: [{ field_id: 'f3', value: 1234.56 }] }));
+      const user = userEvent.setup();
+      const section = await openMetadataTab(user);
+      const input = textbox(section, 'Importe');
+      expect(input).toHaveValue('1234,56');
+      expect(input).toHaveAttribute('inputmode', 'decimal');
+      await user.type(input, '7{Backspace}');
+      await user.click(saveButton(section));
+      expect(await screen.findByText('No changes to save')).toBeInTheDocument();
+      expect(sent()).toEqual([]);
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
+  });
+
+  it('refuses a number it cannot read, at the field, and sends nothing', async () => {
+    load(metadata({ fields: [generalField, amount] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    const input = textbox(section, 'Importe');
+    await user.type(input, '1,234');
+    await user.click(saveButton(section));
+    const error = '“1,234” can be read two ways. Enter 1234 or 1.2340.';
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(error));
+    expect(input).toBeInvalid();
+    expect(input).toHaveFocus();
+    expect(sent()).toEqual([]);
+    await user.type(input, '0');
+    expect(screen.queryByText(error)).not.toBeInTheDocument();
+    await user.click(saveButton(section));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toContainEqual({ field_id: 'f3', value: 1.234 });
+  });
+
+  it('refuses a half-typed date even when no change was reported', async () => {
+    load(metadata({ fields: [dueDate], values: [{ field_id: 'f5', value: '2026-12-23' }] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const input = within(section).getByLabelText('Fecha factura');
+    // jsdom has no half-typed dates; browsers report them like this, with an empty value.
+    Object.defineProperty(input, 'validity', { value: { badInput: true } });
+    await user.click(saveButton(section));
+    expect(
+      await screen.findByText('Enter a complete date from the year 1000 onwards.'),
+    ).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+  });
+
+  it('reports a server error once, translated, and keeps the draft', async () => {
     load(metadata());
-    m.metadataService.setDocumentMetadata.mockRejectedValue({
-      response: { data: { error: 'Could not save metadata', code: 'METADATA_INTERNAL_ERROR' } },
+    m.metadataService.updateDocumentMetadata.mockRejectedValue(refusal('METADATA_INTERNAL_ERROR'));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    expect(await screen.findAllByText('Server error. Please try again later.')).toHaveLength(1);
+    expect(screen.queryByText('server text')).not.toBeInTheDocument();
+    expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+  });
+
+  it('keeps drafts through a tab switch, a label change and a failed reload', async () => {
+    load(metadata({ fields: [generalField] }));
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
     });
     const user = userEvent.setup();
     const section = await openMetadataTab(user);
-    await user.type(within(section).getByRole('textbox', { name: 'Proveedor' }), 'ACME');
-    await user.click(within(section).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Could not save metadata')).toBeInTheDocument();
-    expect(within(section).getByRole('textbox', { name: 'Proveedor' })).toHaveValue('ACME');
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    await user.click(screen.getByRole('tab', { name: 'Metadata' }));
+    expect(await screen.findByRole('textbox', { name: 'Proveedor' })).toHaveValue('ACME');
+
+    m.metadataService.getDocumentMetadata.mockRejectedValueOnce(new Error('down'));
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    expect(await screen.findByText("Couldn't load custom metadata.")).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Proveedor' })).toHaveValue('ACME');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.queryByText("Couldn't load custom metadata.")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('textbox', { name: 'Proveedor' })).toHaveValue('ACME');
   });
 
-  it('shows values without editing controls for another user', async () => {
+  it('does not let a slow read overwrite a newer save', async () => {
+    load(metadata({ values: [{ field_id: 'f1', value: 'old' }] }));
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const slow = deferred<{ data: unknown }>();
+    m.metadataService.getDocumentMetadata.mockReturnValueOnce(slow.promise);
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(2));
+
+    const saved = metadata({ values: [{ field_id: 'f1', value: 'new' }] });
+    m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: saved });
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: saved });
+    const supplier = textbox(section, 'Proveedor');
+    await user.clear(supplier);
+    await user.type(supplier, 'new');
+    await user.click(saveButton(section));
+    expect(await screen.findByText('Metadata saved')).toBeInTheDocument();
+    await act(async () =>
+      slow.resolve({ data: metadata({ values: [{ field_id: 'f1', value: 'old' }] }) }),
+    );
+    expect(textbox(section, 'Proveedor')).toHaveValue('new');
+  });
+
+  it('keeps what is typed while a save is on its way', async () => {
+    load(metadata());
+    const answer = deferred<{ data: unknown }>();
+    m.metadataService.updateDocumentMetadata.mockReturnValue(answer.promise);
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    await user.type(textbox(section, 'Proveedor'), ' SL{Enter}');
+    expect(sent()).toHaveLength(1);
+    await act(async () =>
+      answer.resolve({ data: metadata({ values: [{ field_id: 'f1', value: 'ACME' }] }) }),
+    );
+    expect(textbox(section, 'Proveedor')).toHaveValue('ACME SL');
+  });
+
+  it('names the fields that stopped applying and keeps the other drafts', async () => {
+    load(metadata({ fields: [generalField, amount] }));
+    m.metadataService.updateDocumentMetadata.mockRejectedValue(
+      refusal('METADATA_FIELD_NOT_APPLICABLE'),
+    );
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.type(textbox(section, 'Importe'), '12');
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
+    await user.click(saveButton(section));
+    expect(
+      await screen.findByText(/^Nothing was saved, because this document no longer has: Importe\./),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole('textbox', { name: 'Importe' })).not.toBeInTheDocument();
+    expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+
+    m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: metadata() });
+    await user.click(saveButton(section));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual([{ field_id: 'f1', value: 'ACME' }]);
+    await waitFor(() => expect(screen.queryByText(/^Nothing was saved/)).not.toBeInTheDocument());
+  });
+
+  it('says so when a refused save leaves no fields at all', async () => {
+    load(metadata());
+    m.metadataService.updateDocumentMetadata.mockRejectedValue(refusal('METADATA_FIELD_NOT_FOUND'));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata({ fields: [] }) });
+    await user.click(saveButton(section));
+    expect(await screen.findByText(/no longer has: Proveedor/)).toBeInTheDocument();
+  });
+
+  it('tells apart two fields with the same name', async () => {
     load(
       metadata({
-        fields: [generalField, invoiceNumber, dueDate, paid],
+        fields: [field('g', null, 'Amount', 'number'), field('l', 't1', 'Amount', 'number')],
+      }),
+    );
+    m.labelService.list.mockResolvedValue({
+      data: [{ id: 't1', name: 'Invoice', color: '#000000' }],
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    expect(textbox(section, 'Amount')).toBeInTheDocument();
+    expect(
+      await within(section).findByRole('textbox', { name: 'Amount (Invoice)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows values for the language without editing controls for another user', async () => {
+    load(
+      metadata({
+        fields: [generalField, amount, dueDate, paid, currency],
         values: [
           { field_id: 'f1', value: 'ACME' },
-          { field_id: 'f2', value: 'F-2026-001' },
+          { field_id: 'f3', value: 1234.5 },
           { field_id: 'f5', value: '2026-12-23' },
-          { field_id: 'f6', value: true },
+          { field_id: 'f6', value: false },
         ],
       }),
     );
     const user = userEvent.setup();
-    renderDrawer({
+    const section = await openMetadataTab(user, {
       user: { id: 'other-user', username: 'bob', email: 'b@example.com', role: 'user' },
     });
-    await screen.findByRole('dialog', { name: 'invoice.pdf' });
-    await user.click(screen.getByRole('tab', { name: 'Metadata' }));
-    const section = await screen.findByRole('region', { name: 'Custom metadata' });
-    for (const text of ['ACME', 'F-2026-001', '2026-12-23', 'Yes']) {
+    for (const text of ['ACME', '1234.5', 'Dec 23, 2026', 'No']) {
       expect(within(section).getByText(text)).toBeInTheDocument();
     }
+    expect(within(section).queryByText('Moneda')).not.toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
-  it('retries after a metadata load failure and handles documents without fields', async () => {
+  it('shows a labelled placeholder, retries after a failure and handles documents without fields', async () => {
     load(metadata({ fields: [] }));
-    m.metadataService.getDocumentMetadata.mockRejectedValueOnce(new Error('gone'));
+    const first = deferred<never>();
+    m.metadataService.getDocumentMetadata.mockReturnValueOnce(first.promise);
     const user = userEvent.setup();
     renderDrawer();
     await screen.findByRole('dialog', { name: 'invoice.pdf' });
     await user.click(screen.getByRole('tab', { name: 'Metadata' }));
+    expect(screen.getByRole('status', { name: 'Loading document metadata…' })).toBeInTheDocument();
+    await act(async () => first.resolve({} as never));
     expect(await screen.findByText("Couldn't load custom metadata.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText('No custom metadata fields for this document.'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('leaving the drawer with unsaved edits', () => {
+  const url = () => screen.getByRole('status', { name: 'location', hidden: true }).textContent;
+  const question = () => screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+
+  async function edit(user: User) {
+    load(metadata());
+    const section = await openMetadataTab(user, {
+      path: '/documents?document=doc-1',
+      list: { ids: ['doc-1', 'doc-2'] },
+    });
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    return section;
+  }
+
+  it.each([
+    ['Escape', (user: User) => user.keyboard('{Escape}')],
+    ['the close button', (user: User) => user.click(screen.getByRole('button', { name: 'Close' }))],
+  ])('asks before %s closes it, and keeps the draft when told to', async (_name, leave) => {
+    const user = userEvent.setup();
+    const section = await edit(user);
+    await leave(user);
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(url()).toBe('/documents?document=doc-1');
+    expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+
+    await leave(user);
+    await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(url()).toBe('/documents'));
+  });
+
+  it('asks before ↓ moves to the next document', async () => {
+    const user = userEvent.setup();
+    const section = await edit(user);
+    act(() => saveButton(section).focus());
+    await user.keyboard('{ArrowDown}');
+    const dialog = await question();
+    expect(url()).toBe('/documents?document=doc-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(url()).toBe('/documents?document=doc-2'));
+  });
+
+  it('closes at once when the edits were saved', async () => {
+    const user = userEvent.setup();
+    const section = await edit(user);
+    await user.click(saveButton(section));
+    await screen.findByText('Metadata saved');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(url()).toBe('/documents'));
+  });
+
+  it('asks the browser to confirm a reload only while something is unsaved', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const user = userEvent.setup();
+    const section = await edit(user);
+    expect(reload()).toBe(true);
+    await user.clear(textbox(section, 'Proveedor'));
+    expect(reload()).toBe(false);
   });
 });
