@@ -64,7 +64,7 @@ reqwest = { version = "0.13", default-features = false, features = [
   "form",
   "query",
 ] }
-quick-xml = { version = "0.42", features = ["serialize"] }
+quick-xml = { version = "0.43", features = ["serialize"] }
 urlencoding = "2.1"
 url = "2.4"
 ipnet = "2"
