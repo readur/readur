@@ -29,8 +29,8 @@ pub const METADATA_NUMBER_LIMIT: f64 = 1e15;
 pub const MAX_SELECT_OPTIONS: usize = 100;
 /// Longest option of a `select` metadata field, in characters.
 pub const MAX_OPTION_CHARS: usize = 255;
-/// Most values one document metadata update may hold.
-pub const MAX_METADATA_VALUES_PER_DOCUMENT: usize = 200;
+/// Most values one request may change: a user has no more fields to set.
+pub const MAX_METADATA_VALUES_PER_REQUEST: usize = MAX_METADATA_FIELDS_PER_USER as usize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export)]
@@ -186,6 +186,7 @@ pub struct MetadataField {
 }
 
 #[derive(Debug, Deserialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
 #[ts(export, optional_fields)]
 pub struct CreateMetadataField {
     /// The label this field belongs to; null or omitted for a general field.
@@ -198,6 +199,7 @@ pub struct CreateMetadataField {
 }
 
 #[derive(Debug, Deserialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
 #[ts(export, optional_fields)]
 pub struct UpdateMetadataField {
     pub name: Option<String>,
@@ -249,7 +251,8 @@ pub struct BulkUpdateDocumentMetadataRequest {
     pub values: Vec<DocumentMetadataValueInput>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema, TS)]
+#[ts(export)]
 pub struct BulkUpdateDocumentMetadataResponse {
     /// How many distinct documents the values were applied to.
     pub documents_updated: usize,
@@ -370,9 +373,9 @@ impl UpdateMetadataField {
 pub(crate) fn validate_value_changes(
     values: &[DocumentMetadataValueInput],
 ) -> Result<(), MetadataError> {
-    if values.len() > MAX_METADATA_VALUES_PER_DOCUMENT {
+    if values.len() > MAX_METADATA_VALUES_PER_REQUEST {
         return Err(MetadataError::TooManyValues {
-            max: MAX_METADATA_VALUES_PER_DOCUMENT,
+            max: MAX_METADATA_VALUES_PER_REQUEST,
         });
     }
     let mut seen = HashSet::new();
@@ -570,7 +573,7 @@ mod tests {
             validate_value_changes(&[change(field, json!("a")), change(field, Value::Null)]),
             Err(MetadataError::DuplicateFieldValue { field_id }) if field_id == field
         ));
-        let mut changes: Vec<_> = (0..MAX_METADATA_VALUES_PER_DOCUMENT)
+        let mut changes: Vec<_> = (0..MAX_METADATA_VALUES_PER_REQUEST)
             .map(|_| change(Uuid::new_v4(), Value::Null))
             .collect();
         assert!(validate_value_changes(&changes).is_ok());
@@ -579,5 +582,43 @@ mod tests {
             validate_value_changes(&changes),
             Err(MetadataError::TooManyValues { .. })
         ));
+    }
+
+    #[test]
+    fn the_frontend_checks_the_same_limits() {
+        use crate::models::metadata_filter::{
+            MAX_METADATA_CONDITIONS, MAX_METADATA_CONDITION_CHARS,
+        };
+        use std::collections::BTreeMap;
+
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/frontend/src/features/metadata/limits.ts"
+        );
+        let source = std::fs::read_to_string(path).expect("limits.ts is readable");
+        let frontend: BTreeMap<&str, usize> = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("export const "))
+            .map(|limit| {
+                let (name, value) = limit
+                    .strip_suffix(';')
+                    .and_then(|limit| limit.split_once(" = "))
+                    .unwrap_or_else(|| panic!("not a plain limit: {limit}"));
+                (name, value.parse().expect("a plain number"))
+            })
+            .collect();
+        let server = BTreeMap::from([
+            ("MAX_METADATA_TEXT_CHARS", MAX_METADATA_TEXT_CHARS),
+            ("MAX_METADATA_NAME_CHARS", MAX_METADATA_NAME_CHARS),
+            (
+                "MAX_METADATA_DESCRIPTION_CHARS",
+                MAX_METADATA_DESCRIPTION_CHARS,
+            ),
+            ("MAX_SELECT_OPTIONS", MAX_SELECT_OPTIONS),
+            ("MAX_OPTION_CHARS", MAX_OPTION_CHARS),
+            ("MAX_METADATA_CONDITIONS", MAX_METADATA_CONDITIONS),
+            ("MAX_METADATA_CONDITION_CHARS", MAX_METADATA_CONDITION_CHARS),
+        ]);
+        assert_eq!(frontend, server);
     }
 }

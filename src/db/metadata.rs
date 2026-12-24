@@ -323,7 +323,7 @@ impl Database {
 
     /// Sets the listed fields on every listed document of the user, all or nothing. A null value
     /// clears its field, applicable or not; fields not listed keep their values. Repeated document
-    /// ids count once.
+    /// ids count once. Returns how many documents the values were applied to.
     ///
     /// Locks the documents, then the labels of the listed fields, then the fields, each in id
     /// order. The labels come first because deleting a label locks it and then its fields in any
@@ -333,13 +333,13 @@ impl Database {
         document_ids: &[Uuid],
         user_id: Uuid,
         values: &[DocumentMetadataValueInput],
-    ) -> Result<(), MetadataError> {
+    ) -> Result<usize, MetadataError> {
         validate_value_changes(values)?;
         if document_ids.len() > MAX_BULK_IDS {
             return Err(MetadataError::TooManyDocuments { max: MAX_BULK_IDS });
         }
         if document_ids.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
 
         let mut tx = self
@@ -361,7 +361,7 @@ impl Database {
             return Err(MetadataError::DocumentNotFound);
         }
         if values.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
 
         let field_ids: Vec<Uuid> = values.iter().map(|input| input.field_id).collect();
@@ -403,7 +403,8 @@ impl Database {
 
         tx.commit()
             .await
-            .map_err(|e| internal("committing document metadata update", e))
+            .map_err(|e| internal("committing document metadata update", e))?;
+        Ok(document_ids.len())
     }
 }
 

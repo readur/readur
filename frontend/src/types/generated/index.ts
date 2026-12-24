@@ -12,6 +12,7 @@ export type { BulkDeleteResponse } from './BulkDeleteResponse';
 export type { BulkOcrRetryRequest } from './BulkOcrRetryRequest';
 export type { BulkOcrRetryResponse } from './BulkOcrRetryResponse';
 export type { BulkUpdateDocumentMetadataRequest } from './BulkUpdateDocumentMetadataRequest';
+export type { BulkUpdateDocumentMetadataResponse } from './BulkUpdateDocumentMetadataResponse';
 export type { BulkUpdateRequest } from './BulkUpdateRequest';
 export type { CancelOcrResponse } from './CancelOcrResponse';
 export type { ChangePasswordRequest } from './ChangePasswordRequest';

@@ -2,12 +2,9 @@ import type { TFunction } from 'i18next';
 import type { MetadataCondition, MetadataField } from '../../types/generated';
 import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
 import { isIsoDate } from '../metadata/draft';
+import { MAX_METADATA_CONDITION_CHARS, MAX_METADATA_CONDITIONS } from '../metadata/limits';
 import { metadataValueLabel } from '../metadata/metadataData';
 import { formatGrouped } from '../metadata/number';
-
-/** The API's limits (src/models/metadata_filter.rs). It refuses the whole request beyond them. */
-export const MAX_METADATA_CONDITIONS = 10;
-export const MAX_CONDITION_CHARS = 255;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** NUL, and halves of a surrogate pair, which the API's JSON reader refuses. */
@@ -16,7 +13,7 @@ const UNREADABLE = /[\0\p{Surrogate}]/u;
 const isText = (value: unknown) =>
   typeof value === 'string' &&
   value.trim() !== '' &&
-  [...value].length <= MAX_CONDITION_CHARS &&
+  [...value].length <= MAX_METADATA_CONDITION_CHARS &&
   !UNREADABLE.test(value);
 
 /** Whether the API accepts `value` with `op`. */
