@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { currentUrl, lastListParams, renderLibrary } from './libraryTestUtils';
 import {
   DOCS,
@@ -16,6 +16,7 @@ import {
   setupLibraryMocks,
 } from './serviceMocks';
 import { LABELS_CHANGED_EVENT } from '../../labels';
+import { UNREADABLE_CONDITION } from '../metadataFilter';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 
 vi.mock('../../../services/api', async () => (await import('./serviceMocks')).apiModule());
@@ -188,10 +189,10 @@ describe('Library', () => {
       expect(lastListParams().metadata).toEqual(CONDITIONS);
     });
 
-    test('sends no metadata filter for a damaged one', async () => {
+    test('a damaged metadata filter asks for nothing rather than for everything', async () => {
       renderLibrary('/documents?meta=EUR');
       await loaded();
-      expect(lastListParams().metadata).toBeUndefined();
+      expect(lastListParams().metadata).toEqual([UNREADABLE_CONDITION]);
     });
 
     test('maps the Office group to the office types in the library', async () => {
@@ -400,6 +401,18 @@ describe('Library', () => {
       await user.click(screen.getByRole('button', { name: 'Status' }));
       await user.click(await screen.findByRole('radio', { name: 'Pending' }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?status=pending'));
+    });
+
+    test('an emptied last page gives way to the one before it, also in the history', async () => {
+      const NavigationType = () => <output aria-label="navigation">{useNavigationType()}</output>;
+      documentService.listFiltered.mockImplementation(async ({ offset }: { offset: number }) =>
+        listResponse(offset >= 100 ? [] : DOCS, 100),
+      );
+      renderLibrary('/documents?status=completed&page=3', <NavigationType />);
+      await loaded();
+      expect(currentUrl()).toBe('/documents?status=completed&page=2');
+      expect(screen.getByRole('status', { name: 'navigation' })).toHaveTextContent('REPLACE');
+      expect(screen.queryByText('No matches')).not.toBeInTheDocument();
     });
 
     test('pagination writes the page to the URL', async () => {

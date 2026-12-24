@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MetadataField, MetadataFieldFacet } from '../../types/generated';
+import type { MetadataFieldFacet } from '../../types/generated';
+import { useLoader } from '../intake/shared/useLoader';
 import { LABELS_CHANGED_EVENT, type LabelData } from '../labels';
 import { METADATA_CHANGED_EVENT } from '../metadata/metadataData';
 import {
@@ -17,8 +18,9 @@ import {
   WATCH_SOURCE_TYPE,
 } from './data';
 import { ocrState } from './format';
+import type { MetadataFieldsLoader } from './MetadataFieldsState';
 import { mimeTypesFor } from './mime';
-import { isSearch, type LibraryQuery } from './urlState';
+import { isSearch, type LibraryQuery, type useLibraryQuery } from './urlState';
 
 export type RowsStatus = 'loading' | 'ready' | 'error' | 'tooMany';
 
@@ -30,64 +32,81 @@ const inOcr = (row: Pick<LibraryRow, 'ocr_status'>) => {
   return state === 'pending' || state === 'processing';
 };
 
+const NO_LABELS: LabelData[] = [];
+const NO_SOURCES: LibrarySource[] = [];
+const NO_FACETS: MetadataFieldFacet[] = [];
+
 /** Filter values: labels, connections, the MIME types present in the library and metadata. */
 export function useFacets() {
-  const [labels, setLabels] = useState<LabelData[]>([]);
-  const [sources, setSources] = useState<LibrarySource[]>([]);
-  const [mimeTypes, setMimeTypes] = useState<string[] | null>(null);
-  const [metadataFields, setMetadataFields] = useState<MetadataField[]>([]);
-  const [metadataFacets, setMetadataFacets] = useState<MetadataFieldFacet[]>([]);
-  const [mimeReady, setMimeReady] = useState(false);
+  const { t } = useTranslation();
+  const labels = useLoader(fetchLabels, []);
+  const sources = useLoader(fetchSources, []);
+  // Without the counts the filters still work, so only a failure to read the fields is shown.
+  const counts = useLoader(fetchFacets, []);
+  const fields = useLoader(async () => {
+    try {
+      return await fetchMetadataFields();
+    } catch {
+      throw new Error(
+        t('library.filters.metadataFieldsFailed', 'The metadata fields could not be loaded'),
+      );
+    }
+  }, []);
 
+  const { reload: reloadLabels, setData: setLabels } = labels;
+  const { reload: reloadFields } = fields;
+  const { reload: reloadCounts } = counts;
+  const reloadMetadata = useCallback(async () => {
+    await Promise.all([reloadFields(), reloadCounts()]);
+  }, [reloadFields, reloadCounts]);
+
+  // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
   useEffect(() => {
-    let live = true;
-    const load = <T,>(request: Promise<T>, apply: (data: T) => void) =>
-      request.then((data) => live && apply(data)).catch(() => undefined);
-    const loadLabels = () => load(fetchLabels(), setLabels);
-    const loadMetadata = () =>
-      Promise.all([
-        load(fetchFacets(), (facets) => {
-          setMimeTypes(facets.mimeTypes);
-          setMetadataFacets(facets.metadataFacets);
-        }).finally(() => live && setMimeReady(true)),
-        load(fetchMetadataFields(), setMetadataFields),
-      ]);
-    void loadLabels();
-    void load(fetchSources(), setSources);
-    void loadMetadata();
-
-    // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
     const onLabelsChanged = () => {
-      void loadLabels();
-      void loadMetadata();
+      void reloadLabels();
+      void reloadMetadata();
     };
-    const onMetadataChanged = () => void loadMetadata();
+    const onMetadataChanged = () => void reloadMetadata();
     window.addEventListener(LABELS_CHANGED_EVENT, onLabelsChanged);
     window.addEventListener(METADATA_CHANGED_EVENT, onMetadataChanged);
     return () => {
-      live = false;
       window.removeEventListener(LABELS_CHANGED_EVENT, onLabelsChanged);
       window.removeEventListener(METADATA_CHANGED_EVENT, onMetadataChanged);
     };
-  }, []);
+  }, [reloadLabels, reloadMetadata]);
 
   const addLabel = useCallback(
-    (label: LabelData) => setLabels((prev) => (prev.some((l) => l.id === label.id) ? prev : [...prev, label])),
-    [],
+    (label: LabelData) =>
+      setLabels((prev = []) => (prev.some((l) => l.id === label.id) ? prev : [...prev, label])),
+    [setLabels],
   );
 
-  return { labels, addLabel, sources, mimeTypes, metadataFields, metadataFacets, mimeReady };
+  return {
+    labels: labels.data ?? NO_LABELS,
+    addLabel,
+    sources: sources.data ?? NO_SOURCES,
+    mimeTypes: counts.data?.mimeTypes ?? null,
+    mimeReady: counts.data !== undefined || Boolean(counts.error),
+    metadataFields: { ...fields, reload: reloadMetadata } satisfies MetadataFieldsLoader,
+    metadataFacets: counts.data?.metadataFacets ?? NO_FACETS,
+  };
 }
 
-/** Goes up when metadata is saved while `query` filters by it: what matches may have changed. */
+/**
+ * Goes up when metadata is saved or labels change while `query` filters by metadata: what matches
+ * may have changed, as a label's fields apply only to documents that carry the label.
+ */
 export function useMetadataRevision(query: LibraryQuery): number {
   const [revision, setRevision] = useState(0);
   const active = query.metadata.length > 0;
   useEffect(() => {
     if (!active) return undefined;
     const onChanged = () => setRevision((n) => n + 1);
-    window.addEventListener(METADATA_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(METADATA_CHANGED_EVENT, onChanged);
+    const events = [METADATA_CHANGED_EVENT, LABELS_CHANGED_EVENT];
+    for (const event of events) window.addEventListener(event, onChanged);
+    return () => {
+      for (const event of events) window.removeEventListener(event, onChanged);
+    };
   }, [active]);
   return revision;
 }
@@ -164,6 +183,25 @@ export function useRows(query: LibraryQuery, knownMimeTypes: string[] | null, mi
   }, []);
 
   return { rows, total, status, reload, patchRow, mimes };
+}
+
+/**
+ * Goes to the last page when the one in the URL lies beyond it, for example because its documents
+ * were just marked as paid under an "unpaid" filter. Back does not return to the empty page.
+ */
+export function useLastPage({
+  query,
+  update,
+  status,
+  rows,
+  total,
+}: Pick<ReturnType<typeof useLibraryQuery>, 'query' | 'update'> &
+  Pick<ReturnType<typeof useRows>, 'status' | 'rows' | 'total'>) {
+  const lastPage = Math.ceil(total / query.size);
+  const isBeyond = status === 'ready' && rows.length === 0 && total > 0 && query.page > lastPage;
+  useEffect(() => {
+    if (isBeyond) update({ page: lastPage }, { replace: true });
+  }, [isBeyond, lastPage, update]);
 }
 
 /** A row's source as people know it: the connection's name, or "Upload". */

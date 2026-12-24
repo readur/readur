@@ -12,7 +12,7 @@ import { monthLabel, monthRange } from '../months';
 import { SearchBox } from '../SearchBox';
 import { SearchHelp } from '../SearchHelp';
 import { Segmented } from '../Segmented';
-import { useFacets, useRows, useSourceName } from '../useLibraryData';
+import { useFacets, useLastPage, useRows, useSourceName } from '../useLibraryData';
 import {
   MIN_QUERY,
   NO_FILTERS,
@@ -47,6 +47,7 @@ export function SearchPage() {
     facets.mimeReady,
     searching,
   );
+  useLastPage({ query, update, status, rows, total });
   const timeline = useTimeline(
     query,
     mimes,
@@ -204,7 +205,7 @@ export function SearchPage() {
               <Checkbox
                 label={t('library.search.selectPage', 'Select all on this page')}
                 isSelected={pageAllSelected}
-                isIndeterminate={!pageAllSelected && selected.size > 0}
+                isIndeterminate={!pageAllSelected && selectedRows.length > 0}
                 onChange={(on) => {
                   setAllMatches(false);
                   setSelected(on ? new Set(pageIds) : new Set());

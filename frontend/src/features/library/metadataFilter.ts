@@ -43,35 +43,55 @@ function toCondition(item: unknown): MetadataCondition[] {
   return [op === 'empty' ? condition : { ...condition, value: value as JsonValue }];
 }
 
-/** The conditions in a URL. Those the API would refuse are left out, so an old link still works. */
+/** Stands for conditions that could not be read. No field has this id, so it matches nothing. */
+export const UNREADABLE_CONDITION: MetadataCondition = {
+  field_id: '00000000-0000-0000-0000-000000000000',
+  op: 'empty',
+};
+
+/**
+ * The conditions in a URL. A link that is damaged or asks for too much must not show more documents
+ * than it was made for, so whatever the API would refuse is replaced by `UNREADABLE_CONDITION`,
+ * which people can see and remove.
+ */
 export function parseConditions(text: string | null): MetadataCondition[] {
+  if (text === null) return [];
   let items: unknown;
   try {
-    items = JSON.parse(text ?? '[]');
+    items = JSON.parse(text);
   } catch {
-    return [];
+    return [UNREADABLE_CONDITION];
   }
-  if (!Array.isArray(items)) return [];
-  const byContent = new Map(
-    items.flatMap(toCondition).map((condition) => [JSON.stringify(condition), condition]),
-  );
-  return [...byContent.values()].slice(0, MAX_METADATA_CONDITIONS);
+  if (!Array.isArray(items)) return [UNREADABLE_CONDITION];
+  const readable = withoutRepeats(items.flatMap(toCondition));
+  const isComplete =
+    items.every((item) => toCondition(item).length > 0) &&
+    readable.length <= MAX_METADATA_CONDITIONS;
+  if (isComplete) return readable;
+  return withoutRepeats([UNREADABLE_CONDITION, ...readable]).slice(0, MAX_METADATA_CONDITIONS);
+}
+
+function withoutRepeats(conditions: readonly MetadataCondition[]): MetadataCondition[] {
+  return [...new Map(conditions.map((c) => [JSON.stringify(c), c])).values()];
 }
 
 /**
  * `current` with a new choice for one field. A document has one value per field, so the choice
- * replaces the earlier ones; only several "contains" or several "is not" can hold together.
+ * replaces the earlier ones it cannot hold together with: several "contains" or several "is not"
+ * add up, and a new end of a range keeps the other end unless they would cross.
  */
 export function addConditions(
   current: readonly MetadataCondition[],
   added: readonly MetadataCondition[],
 ): MetadataCondition[] {
   const [{ field_id, op, value }] = added;
-  const addsUp = op === 'contains' || op === 'ne';
-  const kept = current.filter(
-    (c) => c.field_id !== field_id || (addsUp && c.op === op && c.value !== value),
-  );
-  return [...kept, ...added];
+  const holdsWithAdded = (c: MetadataCondition) => {
+    if (op === 'contains' || op === 'ne') return c.op === op && c.value !== value;
+    if (added.length > 1 || typeof c.value !== typeof value) return false;
+    if (op === 'gte') return c.op === 'lte' && value <= c.value;
+    return op === 'lte' && c.op === 'gte' && c.value <= value;
+  };
+  return [...current.filter((c) => c.field_id !== field_id || holdsWithAdded(c)), ...added];
 }
 
 /** The conditions as people see them: the two ends of a range are one entry. */
@@ -117,6 +137,9 @@ export function describeConditions(
   t: TFunction,
 ): string {
   const [first] = group;
+  if (first.field_id === UNREADABLE_CONDITION.field_id) {
+    return t('library.filters.condition.unreadable', 'Unreadable filter');
+  }
   const known = fields.find((f) => f.id === first.field_id);
   const field = names.get(first.field_id) ?? '…';
   const show = (condition: MetadataCondition) =>

@@ -2,6 +2,7 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useNavigate } from 'react-router-dom';
+import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 import {
   currentUrl,
   lastSearchParams,
@@ -11,6 +12,7 @@ import {
 } from './libraryTestUtils';
 import {
   DOCS,
+  FIELDS,
   documentService,
   doc,
   hit,
@@ -405,6 +407,25 @@ describe('Search page', () => {
       expect(within(bar).getByText('120')).toBeInTheDocument();
     });
 
+    test('ticks nothing new when a refetch brings other results', async () => {
+      const user = userEvent.setup();
+      const unpaid = JSON.stringify([{ field_id: FIELDS.paid.id, op: 'ne', value: true }]);
+      renderSearch(`/search?${new URLSearchParams({ q: 'invoice', meta: unpaid }).toString()}`);
+      await result(/invoice-march/);
+      await user.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
+      searchService.enhancedSearch.mockResolvedValue(
+        searchResponse([hit(doc('d9', 'other.pdf'), 'Other', [])]),
+      );
+      act(() => void window.dispatchEvent(new CustomEvent(METADATA_CHANGED_EVENT)));
+      await result(/other\.pdf/);
+      expect(screen.getByRole('checkbox', { name: 'Select other.pdf' })).not.toBeChecked();
+      expect(
+        screen.getByRole('checkbox', { name: 'Select all on this page' }),
+      ).not.toBePartiallyChecked();
+      expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).not.toBeInTheDocument();
+      await settle();
+    });
+
     test('a new search clears the selection', async () => {
       const user = userEvent.setup();
       renderSearch('/search?q=invoice');
@@ -419,6 +440,16 @@ describe('Search page', () => {
   });
 
   describe('history', () => {
+    test('a page beyond the last one goes to the last', async () => {
+      searchService.enhancedSearch.mockImplementation(async ({ offset }: { offset: number }) =>
+        searchResponse(offset >= 50 ? [] : HITS, 50),
+      );
+      renderSearch('/search?q=invoice&page=2');
+      await result(/invoice-march/);
+      expect(currentUrl()).toBe('/search?q=invoice');
+      await settle();
+    });
+
     test('Back and Forward move between searches', async () => {
       let go: ReturnType<typeof useNavigate> = () => undefined;
       function Nav() {

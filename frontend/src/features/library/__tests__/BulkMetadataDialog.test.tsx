@@ -10,7 +10,8 @@ import { toLabelData } from '../../labels';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 import { BulkActions } from '../BulkActions';
 import { toRow, type LibraryRow } from '../data';
-import { LABELS, doc } from './serviceMocks';
+import type { MetadataFieldsLoader } from '../MetadataFieldsState';
+import { LABELS, doc, loadedFields } from './serviceMocks';
 
 const bulkUpdate = vi.hoisted(() => vi.fn());
 
@@ -18,7 +19,9 @@ vi.mock('../../../services/api', async () => ({
   ...(await import('./serviceMocks')).apiModule(),
   metadataService: { bulkUpdateDocumentMetadata: bulkUpdate },
 }));
-vi.mock('../../../services/api/labels', async () => (await import('./serviceMocks')).labelsModule());
+vi.mock('../../../services/api/labels', async () =>
+  (await import('./serviceMocks')).labelsModule(),
+);
 vi.mock('../../../components/BulkRetryModal', async () =>
   (await import('./serviceMocks')).retryModalModule(),
 );
@@ -64,7 +67,7 @@ type User = ReturnType<typeof userEvent.setup>;
 const onChanged = vi.fn();
 const onClear = vi.fn();
 
-function ui(metadataFields: MetadataField[], selected: LibraryRow[]) {
+function ui(metadataFields: MetadataFieldsLoader, selected: LibraryRow[]) {
   return (
     <I18nextProvider i18n={i18n}>
       <ToastProvider>
@@ -82,7 +85,7 @@ function ui(metadataFields: MetadataField[], selected: LibraryRow[]) {
 }
 
 async function openDialog(user: User, fields = FIELDS, rows = ROWS) {
-  const view = render(ui(fields, rows));
+  const view = render(ui(loadedFields(fields), rows));
   await user.click(screen.getByRole('button', { name: 'Edit metadata' }));
   const dialog = await screen.findByRole('dialog', { name: /^Edit metadata of/ });
   return { dialog, view };
@@ -119,7 +122,7 @@ describe('Editing metadata of several documents', () => {
   });
 
   test('the bar has no metadata action without fields', () => {
-    render(ui([], ROWS));
+    render(ui(loadedFields([]), ROWS));
     expect(screen.getByRole('button', { name: 'Add label' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit metadata' })).not.toBeInTheDocument();
   });
@@ -139,6 +142,24 @@ describe('Editing metadata of several documents', () => {
       'Due',
       'Tax year',
     ]);
+  });
+
+  test('keeps the action when the fields could not be read, and offers to try again', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn(async () => undefined);
+    const failed = { data: undefined, error: new Error('No fields'), reload };
+    const view = render(ui(loadedFields([], failed), ROWS));
+    await user.click(screen.getByRole('button', { name: 'Edit metadata' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit metadata of 2 documents' });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('No fields');
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+    await press(user, dialog, 'Try again');
+    expect(reload).toHaveBeenCalledTimes(1);
+    view.rerender(ui(loadedFields([], { data: undefined, isLoading: true }), ROWS));
+    expect(within(dialog).getByRole('status')).toHaveAccessibleName('Loading metadata fields');
+    view.rerender(ui(loadedFields(FIELDS), ROWS));
+    await chooseField(user, dialog, 'Paid');
+    expect(within(dialog).getByRole('button', { name: 'Set Paid on 2 documents' })).toBeEnabled();
   });
 
   test('says nothing about missing fields when all are offered', async () => {
@@ -169,9 +190,7 @@ describe('Editing metadata of several documents', () => {
       expect(await screen.findByText('Paid set on 2 documents')).toBeInTheDocument();
     });
 
-    expect(bulkUpdate.mock.calls).toEqual([
-      [['d1', 'd2'], [{ field_id: 'f-paid', value: true }]],
-    ]);
+    expect(bulkUpdate.mock.calls).toEqual([[['d1', 'd2'], [{ field_id: 'f-paid', value: true }]]]);
     expect(events).toBe(1);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onClear).not.toHaveBeenCalled();
@@ -206,6 +225,12 @@ describe('Editing metadata of several documents', () => {
     await chooseField(user, dialog, name);
     await press(user, dialog, `Set ${name} on 2 documents`);
     expect(await within(dialog).findByText(VALUE_REQUIRED)).toBeInTheDocument();
+    // For yes/no the visible control is a button, not the hidden native select behind it.
+    const control =
+      name === 'Paid'
+        ? within(dialog).getByRole('button', { name: /Value$/ })
+        : within(dialog).getByLabelText('Value');
+    expect(control).toHaveFocus();
     expect(bulkUpdate).not.toHaveBeenCalled();
   });
 
@@ -240,20 +265,23 @@ describe('Editing metadata of several documents', () => {
     ],
     ['METADATA_FIELD_NOT_FOUND', 'This metadata field no longer exists.'],
     ['METADATA_TOO_MANY_DOCUMENTS', 'Too many documents at once. Select fewer and try again.'],
-  ])('a refusal with %s keeps the dialog and the value, and refreshes the page', async (code, text) => {
-    bulkUpdate.mockRejectedValue(refusal(code));
-    const user = userEvent.setup();
-    const { dialog } = await openDialog(user);
-    await chooseField(user, dialog, 'Supplier');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Value' }), 'ACME');
-    const events = await changeEvents(async () => {
-      await press(user, dialog, 'Set Supplier on 2 documents');
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
-    });
-    expect(within(dialog).getByRole('textbox', { name: 'Value' })).toHaveValue('ACME');
-    expect(events).toBe(1);
-    expect(onChanged).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    'a refusal with %s keeps the dialog and the value, and refreshes the page',
+    async (code, text) => {
+      bulkUpdate.mockRejectedValue(refusal(code));
+      const user = userEvent.setup();
+      const { dialog } = await openDialog(user);
+      await chooseField(user, dialog, 'Supplier');
+      await user.type(within(dialog).getByRole('textbox', { name: 'Value' }), 'ACME');
+      const events = await changeEvents(async () => {
+        await press(user, dialog, 'Set Supplier on 2 documents');
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
+      });
+      expect(within(dialog).getByRole('textbox', { name: 'Value' })).toHaveValue('ACME');
+      expect(events).toBe(1);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('a failed connection keeps the page as it is', async () => {
     bulkUpdate.mockRejectedValue(new Error('network'));
@@ -270,7 +298,7 @@ describe('Editing metadata of several documents', () => {
     const user = userEvent.setup();
     const { dialog, view } = await openDialog(user);
     await chooseField(user, dialog, 'Tax year');
-    view.rerender(ui(FIELDS, [ROWS[0], { ...ROWS[1], labels: [] }]));
+    view.rerender(ui(loadedFields(FIELDS), [ROWS[0], { ...ROWS[1], labels: [] }]));
     expect(within(dialog).getByText('Choose a field')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
   });

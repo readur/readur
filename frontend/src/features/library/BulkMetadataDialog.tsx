@@ -4,7 +4,7 @@ import { metadataService, type DocumentMetadataValueInput } from '../../services
 import type { MetadataField } from '../../types/generated';
 import { Button, Dialog, Notice, Segmented, Select, SelectItem, useToast } from '../../ui';
 import type { LabelData } from '../labels';
-import { readMetadataForm } from '../metadata/draft';
+import { focusFirstInvalid, readMetadataForm } from '../metadata/draft';
 import {
   distinctFieldLabels,
   metadataErrorCode,
@@ -13,14 +13,17 @@ import {
 } from '../metadata/metadataData';
 import { MetadataValueInput } from '../metadata/MetadataValueInput';
 import type { LibraryRow } from './data';
+import { MetadataFieldsState, type MetadataFieldsLoader } from './MetadataFieldsState';
 import styles from './BulkMetadataDialog.module.css';
 
 type Operation = 'set' | 'clear';
 
+const NO_FIELDS: MetadataField[] = [];
+
 export interface BulkMetadataDialogProps {
   selected: LibraryRow[];
   /** All of the user's fields; the dialog offers those that apply to every selected document. */
-  fields: MetadataField[];
+  fields: MetadataFieldsLoader;
   labels: LabelData[];
   onClose: () => void;
   /** Refetch the rows: the values changed, or the server refused because the rows are outdated. */
@@ -30,7 +33,7 @@ export interface BulkMetadataDialogProps {
 /** Set or clear one metadata field on every selected document. Mounted only while it is open. */
 export function BulkMetadataDialog({
   selected,
-  fields,
+  fields: loader,
   labels,
   onClose,
   onChanged,
@@ -45,6 +48,7 @@ export function BulkMetadataDialog({
   const [saveError, setSaveError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const fields = loader.data ?? NO_FIELDS;
   const count = selected.length;
   const offered = fields.filter(
     ({ label_id }) =>
@@ -83,10 +87,7 @@ export function BulkMetadataDialog({
         );
       }
       setValueError(problem);
-      if (problem) {
-        (form.elements.namedItem(field.id) as HTMLElement | null)?.focus();
-        return;
-      }
+      if (focusFirstInvalid(form, [field], { [field.id]: problem })) return;
       values = read.values;
     }
 
@@ -179,33 +180,37 @@ export function BulkMetadataDialog({
       }
     >
       <form id={formId} className={styles.form} onSubmit={(e) => void apply(e)} noValidate>
-        <Select
-          label={t('library.bulk.metadataField', 'Field')}
-          placeholder={
-            offered.length > 0
-              ? t('library.bulk.metadataFieldPlaceholder', 'Choose a field')
-              : t('library.bulk.metadataNoFields', 'No field applies to all of them')
-          }
-          description={
-            offered.length < fields.length
-              ? t(
-                  'library.bulk.metadataFieldsHidden',
-                  'A label’s fields are offered only when every selected document has that label.',
-                )
-              : undefined
-          }
-          selectedKey={field?.id ?? null}
-          onSelectionChange={(key) => {
-            if (key !== null && key !== fieldId) chooseField(String(key));
-          }}
-          isDisabled={offered.length === 0}
-        >
-          {offered.map(({ id }) => (
-            <SelectItem key={id} id={id} textValue={names.get(id)}>
-              {names.get(id)}
-            </SelectItem>
-          ))}
-        </Select>
+        {fields.length === 0 ? (
+          <MetadataFieldsState loader={loader} />
+        ) : (
+          <Select
+            label={t('library.bulk.metadataField', 'Field')}
+            placeholder={
+              offered.length > 0
+                ? t('library.bulk.metadataFieldPlaceholder', 'Choose a field')
+                : t('library.bulk.metadataNoFields', 'No field applies to all of them')
+            }
+            description={
+              offered.length < fields.length
+                ? t(
+                    'library.bulk.metadataFieldsHidden',
+                    'A label’s fields are offered only when every selected document has that label.',
+                  )
+                : undefined
+            }
+            selectedKey={field?.id ?? null}
+            onSelectionChange={(key) => {
+              if (key !== null && key !== fieldId) chooseField(String(key));
+            }}
+            isDisabled={offered.length === 0}
+          >
+            {offered.map(({ id }) => (
+              <SelectItem key={id} id={id} textValue={names.get(id)}>
+                {names.get(id)}
+              </SelectItem>
+            ))}
+          </Select>
+        )}
         {field ? (
           <>
             <div className={styles.operation}>

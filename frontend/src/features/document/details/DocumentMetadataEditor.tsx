@@ -6,7 +6,7 @@ import type {
   DocumentMetadataValueInput,
   MetadataField,
 } from '../../../types/generated';
-import { readMetadataForm, valueToDraft } from '../../metadata/draft';
+import { focusFirstInvalid, readMetadataForm, valueToDraft } from '../../metadata/draft';
 import { MetadataValueInput } from '../../metadata/MetadataValueInput';
 import { metadataValueLabel } from '../../metadata/metadataData';
 import shared from '../../settings/shared/shared.module.css';
@@ -72,12 +72,7 @@ export function DocumentMetadataEditor({
     const form = e.currentTarget;
     const read = readMetadataForm(form, metadata.fields, draft.drafts, i18n.language, t);
     setErrors(read.errors);
-    const firstInvalid = metadata.fields.find((field) => read.errors[field.id]);
-    if (firstInvalid) {
-      (form.elements.namedItem(firstInvalid.id) as HTMLElement | null)?.focus();
-      return;
-    }
-    onSave(read.values);
+    if (!focusFirstInvalid(form, metadata.fields, read.errors)) onSave(read.values);
   };
 
   return (

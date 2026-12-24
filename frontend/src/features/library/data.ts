@@ -216,5 +216,6 @@ export async function fetchFacets(): Promise<LibraryFacets> {
 /** Every metadata field of the user, including those no document has a value for. */
 export async function fetchMetadataFields(): Promise<MetadataField[]> {
   const res = await metadataService.listFields();
-  return Array.isArray(res.data) ? res.data : [];
+  if (!Array.isArray(res.data)) throw new Error('Invalid metadata fields response');
+  return res.data;
 }

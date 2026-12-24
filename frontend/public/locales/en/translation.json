@@ -2408,6 +2408,8 @@
       "isNotValue": "Is not {{value}}",
       "is": "Is",
       "isNot": "Is not",
+      "loadingMetadataFields": "Loading metadata fields",
+      "metadataFieldsFailed": "The metadata fields could not be loaded",
       "condition": {
         "contains": "{{field}} contains {{value}}",
         "is": "{{field}}: {{value}}",
@@ -2419,7 +2421,8 @@
         "from": "{{field}} from {{value}}",
         "dateFrom": "{{field}} from {{value}}",
         "upTo": "{{field}} up to {{value}}",
-        "dateUpTo": "{{field}} up to {{value}}"
+        "dateUpTo": "{{field}} up to {{value}}",
+        "unreadable": "Unreadable filter"
       }
     },
     "help": {
