@@ -46,6 +46,15 @@ test('it keeps it while the address names no document, as after an unanswered Ba
   expect(result.current).toEqual(['a', 'b', 'c']);
 });
 
+test('a document of an earlier page gets no place among the rows of this one', () => {
+  let go: NavigateFunction = () => {};
+  const { result, rerender } = walk(rows('a', 'b', 'c'), (navigate) => (go = navigate));
+  act(() => go('/documents'));
+  rerender(rows('d', 'e'));
+  act(() => go('/documents?document=b'));
+  expect(result.current).toEqual(['d', 'e']);
+});
+
 test('it keeps it through a load that failed', () => {
   const { result, rerender } = walk(rows('a', 'b', 'c'));
   rerender([]);

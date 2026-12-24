@@ -21,13 +21,17 @@ export function useLibraryDrawer(
   const drawer = useDocumentDrawer();
   const openId = drawer.id;
   const lastIds = useRef<string[]>([]);
+  const lastRows = useRef(rows);
   const ids = useMemo(() => {
     const next = rows.map((r) => r.id);
     const place = openId === null ? -1 : lastIds.current.indexOf(openId);
     if (place >= 0 && !next.includes(openId)) next.splice(place, 0, openId);
     // A failed or running load has no rows; the places are still those of the rows before it.
-    // Nor does the address name the document while the drawer asks about unsaved edits after Back.
-    if (rows.length > 0 && openId !== null) lastIds.current = next;
+    // Nor does the address name the document while the drawer asks about unsaved edits after Back;
+    // the rows are the same then, unlike after a move to another page or filter.
+    const isAsking = openId === null && rows === lastRows.current;
+    if (rows.length > 0 && !isAsking) lastIds.current = next;
+    lastRows.current = rows;
     return next;
   }, [rows, openId]);
   const list = useMemo<DocumentListProvider>(
