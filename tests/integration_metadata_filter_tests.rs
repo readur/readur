@@ -368,11 +368,17 @@ async fn mcp_tools_take_the_same_conditions() {
     set_value(&ctx, &token, large, amount, json!(1200)).await;
     set_labels(&ctx, &token, large, &[invoice]).await;
 
+    // Only the search tools have a `query`, and they require it.
+    let call = |tool: &'static str, mut args: Value| {
+        if tool != "list_documents" {
+            args["query"] = json!("");
+        }
+        ctx.mcp_call_tool(&token, tool, args)
+    };
     let found = json!([is(amount, "gte", 1000), is(paid, "ne", true)]);
     for tool in ["list_documents", "search_documents", "enhanced_search"] {
         // `limit` and the numbers inside the conditions share one flattened object.
-        let args = json!({ "query": "", "limit": 5, "metadata": found });
-        let result = ctx.mcp_call_tool(&token, tool, args).await;
+        let result = call(tool, json!({ "limit": 5, "metadata": found })).await;
         assert_eq!(result["isError"], json!(false), "{tool}: {result}");
         assert_eq!(
             document_ids(&result["structuredContent"]),
@@ -380,8 +386,7 @@ async fn mcp_tools_take_the_same_conditions() {
             "{tool}"
         );
 
-        let args = json!({ "query": "", "metadata": [is(amount, "contains", 12)] });
-        let result = ctx.mcp_call_tool(&token, tool, args).await;
+        let result = call(tool, json!({ "metadata": [is(amount, "contains", 12)] })).await;
         assert_eq!(result["isError"], json!(true), "{tool}: {result}");
         let message = result["content"][0]["text"].as_str().unwrap();
         assert!(message.contains("contains needs a text value"), "{message}");
