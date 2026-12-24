@@ -697,7 +697,8 @@ type ApiDocument = (
     bool,
 );
 
-/// The library the example requests run against.
+/// The library the example requests run against. The "Finance" label also has the yes/no
+/// metadata field "Paid", set to yes on `txt_contract` only.
 const API_CORPUS: &[ApiDocument] = &[
     (
         "pdf_invoice",
@@ -786,6 +787,11 @@ const API_EXAMPLES: &[(&str, &[&str], bool)] = &[
         true,
     ),
     ("/api/search?query=invoice&limit=1", &["png_invoice"], true),
+    (
+        "/api/search/enhanced?metadata=%5B%7B%22field_id%22%3A%22<paid-field-id>%22%2C%22op%22%3A%22ne%22%2C%22value%22%3Atrue%7D%5D",
+        &["pdf_invoice"],
+        false,
+    ),
 ];
 
 /// The request paths in the "Example Requests" code blocks.
@@ -863,6 +869,7 @@ async fn every_documented_request_returns_the_recorded_documents() {
             .await
             .unwrap();
     let mut key_by_id = std::collections::HashMap::new();
+    let mut paid_id = Uuid::nil();
     for (key, mime, text, status, created, source_type, finance) in API_CORPUS {
         let mut doc = create_test_document(user_id);
         doc.mime_type = mime.to_string();
@@ -882,11 +889,34 @@ async fn every_documented_request_returns_the_recorded_documents() {
                 .await
                 .unwrap();
         }
+        if *key == "txt_contract" {
+            paid_id = id;
+        }
         key_by_id.insert(id.to_string(), *key);
     }
+    let paid_field_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO metadata_fields (user_id, label_id, name, field_type) \
+         VALUES ($1, $2, 'Paid', 'boolean') RETURNING id",
+    )
+    .bind(user_id)
+    .bind(label_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO document_metadata (document_id, field_id, value_boolean) \
+         VALUES ($1, $2, TRUE)",
+    )
+    .bind(paid_id)
+    .bind(paid_field_id)
+    .execute(pool)
+    .await
+    .unwrap();
 
     for (request, expected, ordered) in API_EXAMPLES {
-        let uri = request.replace("<label-id>", &label_id.to_string());
+        let uri = request
+            .replace("<label-id>", &label_id.to_string())
+            .replace("<paid-field-id>", &paid_field_id.to_string());
         let (status, body) = get_json(&ctx, &uri, &token).await;
         assert_eq!(status, StatusCode::OK, "{request}: {body}");
         let found: Vec<&str> = body["documents"]

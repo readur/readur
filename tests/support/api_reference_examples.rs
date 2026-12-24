@@ -16,7 +16,10 @@ use readur::models::{
     api_key::CreateApiKeyRequest,
     comment::CreateCommentRequest,
     label::{CreateLabel, LabelAssignment},
-    metadata::{BulkUpdateDocumentMetadataRequest, DocumentMetadataValueInput},
+    metadata::{
+        BulkUpdateDocumentMetadataRequest, CreateMetadataField, DocumentMetadataValueInput,
+        UpdateDocumentMetadataRequest,
+    },
     shared_link::{CreateSharedLinkRequest, SharedLinkPasswordRequest},
     ChangePasswordRequest, CreateNotification, CreateSource, CreateUser, LoginRequest,
     RegisterRequest, UpdateUser, UserRole, WebDAVSourceConfig,
@@ -49,7 +52,10 @@ pub const EXAMPLES: &[(&str, Option<&str>)] = &[
     ("Search Facets", Some(SEARCH_TEST)),
     ("Create a Label", None),
     ("Set a Document's Labels", None),
+    ("Create a Metadata Field", None),
+    ("Set a Document's Metadata", None),
     ("Change Metadata on Several Documents", None),
+    ("Filter Documents by Metadata", None),
     ("Notification Summary", None),
     ("Queue Statistics", None),
     ("Create a Source", None),
@@ -71,7 +77,9 @@ const SEARCH_TEST: &str = "integration_api_reference_search_docs_tests";
 /// The ids the reference writes in request bodies, mapped to real ids by the setups.
 pub const DOC_DOCUMENT_ID: &str = "550e8400-e29b-41d4-a716-446655440000";
 pub const DOC_LABEL_ID: &str = "6f1c2a8e-3b7d-4c1e-9a2f-0d4b5e6f7a8b";
-pub const DOC_METADATA_FIELD_ID: &str = "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a";
+pub const DOC_SECOND_DOCUMENT_ID: &str = "7d0c9a1e-2f3b-4c5d-8e6f-a1b2c3d4e5f6";
+pub const DOC_SUPPLIER_FIELD_ID: &str = "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a";
+pub const DOC_PAID_FIELD_ID: &str = "a4c81e7f-2b90-4d36-8f15-7e6d5c4b3a29";
 
 /// The documented passwords of the fixture accounts and links.
 pub const ALICE_PASSWORD: &str = "alice-password-1";
@@ -186,17 +194,31 @@ impl Fixture {
         label["id"].as_str().unwrap().parse().unwrap()
     }
 
-    /// Alice's general text metadata field "Supplier".
-    async fn metadata_field(&self) -> Uuid {
+    async fn metadata_field(&self, field: Value) -> Uuid {
         let field = self
-            .call(
-                Who::Alice,
-                "POST",
-                "/api/metadata/fields",
-                json!({"name": "Supplier", "field_type": "text"}),
-            )
+            .call(Who::Alice, "POST", "/api/metadata/fields", field)
             .await;
         field["id"].as_str().unwrap().parse().unwrap()
+    }
+
+    /// Alice's general text metadata field "Supplier".
+    async fn supplier_field(&self) -> Uuid {
+        self.metadata_field(json!({"name": "Supplier", "field_type": "text"}))
+            .await
+    }
+
+    /// The yes/no metadata field "Paid" of Alice's label "Invoices", which `documents` carry.
+    async fn paid_field(&self, documents: &[Uuid]) -> Uuid {
+        let label = self.label().await;
+        self.call(
+            Who::Alice,
+            "POST",
+            "/api/labels/bulk/documents",
+            json!({"document_ids": documents, "label_ids": [label], "mode": "add"}),
+        )
+        .await;
+        self.metadata_field(json!({"name": "Paid", "field_type": "boolean", "label_id": label}))
+            .await
     }
 
     /// A shared link to `document`, optionally password-protected; returns its token.
@@ -302,11 +324,37 @@ pub async fn setup(heading: &str, fx: &Fixture) -> Setup {
             .subst("{document_id}", fx.document().await)
             .subst(DOC_LABEL_ID, fx.label().await)
             .schema::<LabelAssignment>(""),
-        "Change Metadata on Several Documents" => Setup::new(Alice)
-            .subst(DOC_DOCUMENT_ID, fx.document().await)
-            .subst(DOC_METADATA_FIELD_ID, fx.metadata_field().await)
-            .schema::<BulkUpdateDocumentMetadataRequest>("")
-            .schema::<DocumentMetadataValueInput>("/values/0"),
+        "Create a Metadata Field" => Setup::new(Alice)
+            .subst(DOC_LABEL_ID, fx.label().await)
+            .schema::<CreateMetadataField>(""),
+        "Set a Document's Metadata" => {
+            let document = fx.document().await;
+            Setup::new(Alice)
+                .subst("{document_id}", document)
+                .subst(DOC_SUPPLIER_FIELD_ID, fx.supplier_field().await)
+                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&[document]).await)
+                .schema::<UpdateDocumentMetadataRequest>("")
+                .schema::<DocumentMetadataValueInput>("/values/0")
+        }
+        "Change Metadata on Several Documents" => {
+            let documents = [fx.document().await, fx.document().await];
+            Setup::new(Alice)
+                .subst(DOC_DOCUMENT_ID, documents[0])
+                .subst(DOC_SECOND_DOCUMENT_ID, documents[1])
+                .subst(DOC_PAID_FIELD_ID, fx.paid_field(&documents).await)
+                .schema::<BulkUpdateDocumentMetadataRequest>("")
+                .schema::<DocumentMetadataValueInput>("/values/0")
+        }
+        "Filter Documents by Metadata" => {
+            let supplier = fx.supplier_field().await;
+            // The filter must leave the second document out.
+            for name in ["Example Supplies Ltd", "Sample Stationery"] {
+                let uri = format!("/api/metadata/documents/{}", fx.document().await);
+                let values = json!({"values": [{"field_id": supplier, "value": name}]});
+                fx.call(Alice, "PATCH", &uri, values).await;
+            }
+            Setup::new(Alice).subst(DOC_SUPPLIER_FIELD_ID, supplier)
+        }
         "Notification Summary" => {
             let notification = CreateNotification {
                 notification_type: "success".to_string(),

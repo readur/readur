@@ -15,6 +15,7 @@ This guide walks you through everything you need to know to effectively use Read
 - [OCR Processing](#ocr-processing)
 - [Search Features](#search-features)
 - [Labels and Organization](#labels-and-organization)
+- [Document Metadata](#document-metadata)
 - [Sharing Documents](#sharing-documents)
 - [Comments](#comments)
 - [User Management](#user-management)
@@ -59,11 +60,11 @@ Grid view displays visual thumbnails of your documents, making it easier to iden
 
 You can sort your documents by upload date (newest or oldest first), file name alphabetically, file size, document type, or OCR processing status. This flexibility helps you find what you're looking for whether you remember when you uploaded something, what it was called, or what type of file it was.
 
-Filtering helps narrow down large document collections. Filter by file type if you're only looking for PDFs or images, by OCR status to see which documents still need processing, by date range to find documents from a specific time period, by the labels you've applied, or by source if you want to see only documents from a particular watch folder or sync source.
+Filtering helps narrow down large document collections. Filter by file type if you're only looking for PDFs or images, by OCR status to see which documents still need processing, by date range to find documents from a specific time period, by the labels you've applied, by your own [metadata fields](#document-metadata), or by source if you want to see only documents from a particular watch folder or sync source.
 
 #### Working with Multiple Documents
 
-When you need to perform actions on several documents at once, use the checkboxes to select them. Once selected, you can delete multiple documents, add or remove labels in bulk, export a list of the selected documents, or trigger OCR reprocessing if needed. This saves significant time when organizing large numbers of documents.
+When you need to perform actions on several documents at once, use the checkboxes to select them. Once selected, you can delete multiple documents, add or remove labels in bulk, [change a metadata value](#changing-several-documents), export a list of the selected documents, or trigger OCR reprocessing if needed. This saves significant time when organizing large numbers of documents.
 
 ### Advanced Search
 
@@ -184,6 +185,92 @@ Most successful Readur users develop a consistent labeling strategy that reflect
 Time-based organization adds another valuable dimension. Consider creating labels for fiscal periods, project phases, or significant events. This approach makes it easy to find all documents related to a specific time frame, like "Q1 2024" or "Pre-Launch." You can combine time-based labels with category labels for powerful organization schemes.
 
 > 🏷️ **For comprehensive labeling strategies**, see the [Labels and Organization Guide](labels-and-organization.md)
+
+## Document Metadata
+
+A label says what a document is. Metadata fields hold details about it, such as the supplier and the amount of an invoice. You define the fields yourself, fill them in for each document, and can then filter by them.
+
+This section uses invoices as the example.
+
+### Defining Fields
+
+Fields are defined in **Settings → Document metadata**. There are two kinds:
+
+- **General fields** apply to all your documents.
+- **A label's fields** apply only to documents that carry the label.
+
+For invoices, first create a label "Invoices" in **Settings → Labels**. Then add these fields with **Add field**, under **General fields** or under the label:
+
+| Name | Applies to | Field type |
+|------|------------|------------|
+| Supplier | All documents | Text |
+| Document date | All documents | Date |
+| Tax ID | Invoices | Text |
+| Invoice number | Invoices | Text |
+| Amount | Invoices | Number |
+| Currency | Invoices | Select, with the options EUR and USD |
+| Paid | Invoices | Yes / No |
+
+Use Text for a tax ID or an invoice number, even if it has only digits: a Number field drops leading zeros. For a Select field, enter one option per line.
+
+The type of a field, and whether it is general or belongs to a label, cannot be changed later. You can change its name, its description and its options. An option cannot be removed or renamed while a document uses it. Deleting a field also deletes its values on every document. The [API Reference](api-reference.md#metadata-fields-and-values) lists the limits, such as the number of fields and the length of a text.
+
+### Filling In Values
+
+Open a document and choose the **Metadata** tab. It shows your general fields and the fields of the document's labels. If the invoice fields are missing, add the "Invoices" label first. Fill in the fields and click **Save**. To clear a value, empty the field, or choose **Not set** for a Select or Yes / No field.
+
+Saving changes only the fields you edited. If an assistant or another browser tab has changed a different field in the meantime, both changes are kept.
+
+Type amounts with a decimal comma or a decimal point, whatever your language:
+
+| You type | Saved as |
+|----------|----------|
+| `1234,56` or `1234.56` | 1234.56 |
+| `1.234,56`, `1,234.56` or `1 234,56` | 1234.56 |
+| `0,125` | 0.125 |
+| `1.234` or `1,234` | Refused: it could mean 1234 or 1.234. Type `1234`, or `1,2340` |
+
+Leave out the currency sign, and use at most 15 digits. A value that cannot be read is marked with an error, and nothing is saved until you correct it.
+
+Only the owner of a document can change its metadata. Administrators can read it.
+
+### Filtering by Metadata
+
+In the library and on the search page, open the **Metadata** filter and choose a field. What you can ask depends on its type:
+
+| Field type | You can filter by |
+|------------|-------------------|
+| Text | A text the value contains, in upper or lower case |
+| Number | A minimum, a maximum or both |
+| Date | A first day, a last day or both |
+| Select | One option, or **Is not** to leave an option out |
+| Yes / No | Yes, No, or **No or not set** |
+
+Every field also offers **No value**, which finds the documents where it is not filled in.
+
+For example, to find what you still owe one supplier from the third quarter, add these conditions:
+
+1. Supplier contains `example supplies`
+2. Document date from 1 July to 30 September
+3. Amount from 1000
+4. Paid is **No or not set**
+
+Choose **No or not set** rather than **No** here. **No** finds only invoices that someone has marked as not paid, and misses those where nobody has filled in the field.
+
+A document must meet all conditions; there is no "or" between them. A filter on a label's field only finds documents that carry the label, so **No value** for Amount lists invoices without an amount, not every other document.
+
+### Changing Several Documents
+
+To mark a batch of invoices as paid, select them in the list, click **Edit metadata**, choose the field Paid and the value Yes. To remove a value from all of them, choose **Clear value**.
+
+- The change applies to the documents you selected on the current page, not to every document the filter finds. A page shows at most 100 documents.
+- You can choose from your general fields and the fields of labels that every selected document carries. If Paid is missing, at least one selected document does not have the "Invoices" label.
+- All selected documents are changed or, if the server refuses one of them, none.
+- You can only change your own documents. This also holds for administrators.
+
+### When You Remove or Delete a Label
+
+Taking the "Invoices" label off a document hides its invoice values; they come back when you add the label again. Deleting the label in the settings deletes its fields and their values on all documents for good. See [Metadata Fields of a Label](labels-and-organization.md#metadata-fields-of-a-label).
 
 ## Sharing Documents
 

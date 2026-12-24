@@ -96,7 +96,7 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 | Tool | What it does |
 |------|--------------|
 | `list_documents` | List documents, newest first, with optional MIME type, label, OCR status and custom metadata filters (paginated) |
-| `get_document` | Metadata for one document: filename, size, OCR status, labels |
+| `get_document` | Metadata for one document: filename, size, type, OCR status, labels |
 | `get_document_ocr_text` | The extracted text of a document, in pages (`offset` / `max_chars`) so large documents don't overflow the assistant's context |
 | `upload_document` | Upload a file (base64-encoded), optionally with labels; it is queued for OCR |
 | `retry_document_ocr` | Queue OCR again for a document |
@@ -109,7 +109,7 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 |------|--------------|
 | `search_documents` | Full-text search over document names and OCR text, with MIME type, label, OCR status and custom metadata filters |
 | `enhanced_search` | Search with a mode (simple, phrase, fuzzy, boolean) and text snippets around each match. Fuzzy finds words spelled close to the query in documents of any length, using the calling user's fuzzy search threshold setting ([details](advanced-search.md#fuzzy-search-similar-spelling)). See [Boolean search syntax](#boolean-search-syntax) |
-| `get_search_facets` | Document counts per MIME type, tag and filterable metadata value, for narrowing a search |
+| `get_search_facets` | Document counts per MIME type, label name and value of a `select` or `boolean` metadata field, for narrowing a search |
 
 #### Boolean search syntax
 
@@ -142,9 +142,11 @@ With `search_mode: "boolean"`, `enhanced_search` (and the web UI's operator mode
 
 | Tool | What it does |
 |------|--------------|
-| `list_metadata_schema` | Your labels and metadata fields with IDs, field types, label scopes, select options and counts |
+| `list_metadata_schema` | Your labels, with document counts, and your metadata fields with their IDs, types, labels and select options |
 | `get_document_metadata` | One document's applicable fields (general plus its labels' fields) and stored values |
 | `set_document_metadata` | Change the listed metadata values of a document; `null` clears a value and the others stay as they are |
+
+`list_documents`, `search_documents` and `enhanced_search` take a `metadata` filter: an array of the conditions described in [Metadata Conditions](api-reference.md#metadata-conditions), passed as JSON rather than as an encoded string. The [limits on fields and values](api-reference.md#metadata-fields-and-values) are those of the REST API. There are no tools to create, change or delete fields, or to change several documents at once.
 
 ### Sources
 

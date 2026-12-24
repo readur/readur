@@ -51,7 +51,8 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use readur::errors::{
-    api_key::ApiKeyError, comment::CommentError, shared_link::SharedLinkError, AppError,
+    api_key::ApiKeyError, comment::CommentError, metadata::MetadataError,
+    shared_link::SharedLinkError, AppError,
 };
 
 #[path = "support/api_reference_examples.rs"]
@@ -71,6 +72,8 @@ const VOLATILE: &[&str] = &[
     "user_id",
     "document_id",
     "parent_id",
+    "field_id",
+    "label_id",
     "token",
     "plaintext",
     "key_prefix",
@@ -472,7 +475,7 @@ fn documented_query_parameters_are_the_real_ones() {
     }
 }
 
-/// `(code, status)` of every error the three tabled error types can return.
+/// `(code, status)` of every error the four tabled error types can return.
 fn error_codes() -> Vec<(&'static str, Vec<(String, u16)>)> {
     fn pairs<E: AppError>(errors: Vec<E>) -> Vec<(String, u16)> {
         errors
@@ -511,6 +514,41 @@ fn error_codes() -> Vec<(&'static str, Vec<(String, u16)>)> {
                     retry_after_secs: 1,
                 },
                 ApiKeyError::InternalError { message: s() },
+            ]),
+        ),
+        (
+            "Document Metadata",
+            pairs(vec![
+                MetadataError::LabelNotFound,
+                MetadataError::FieldNotFound,
+                MetadataError::DocumentNotFound,
+                MetadataError::DuplicateFieldName { name: s() },
+                MetadataError::InvalidFieldName { reason: s() },
+                MetadataError::DescriptionTooLong {
+                    length: 0,
+                    max_length: 0,
+                },
+                MetadataError::InvalidOptions { reason: s() },
+                MetadataError::OptionInUse {
+                    documents: 0,
+                    without_label: 0,
+                },
+                MetadataError::MaxMetadataFieldsReached { max: 0 },
+                MetadataError::InvalidValue {
+                    field_id: Uuid::nil(),
+                    reason: s(),
+                },
+                MetadataError::DuplicateFieldValue {
+                    field_id: Uuid::nil(),
+                },
+                MetadataError::FieldNotApplicable {
+                    field_id: Uuid::nil(),
+                    name: s(),
+                    documents: 0,
+                },
+                MetadataError::TooManyValues { max: 0 },
+                MetadataError::TooManyDocuments { max: 0 },
+                MetadataError::Internal,
             ]),
         ),
         (

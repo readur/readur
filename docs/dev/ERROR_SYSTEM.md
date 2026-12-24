@@ -12,6 +12,7 @@ Most route handlers return `Result<_, SomeError>`, where `SomeError` is one of t
 | `UserError` | `src/errors/user.rs` | `src/routes/users.rs` |
 | `SourceError` | `src/errors/source.rs` | `src/routes/sources/`, source error tracking, WebDAV sync |
 | `LabelError` | `src/errors/label.rs` | `src/routes/labels.rs`, MCP label tools |
+| `MetadataError` | `src/errors/metadata.rs` | `src/routes/metadata.rs`, MCP metadata tools |
 | `SettingsError` | `src/errors/settings.rs` | `src/routes/settings.rs` |
 | `SearchError` | `src/errors/search.rs` | `src/routes/search.rs`, `src/services/search.rs`, MCP search tool |
 | `CommentError` | `src/errors/comment.rs` | `src/routes/comments.rs` |
@@ -95,7 +96,7 @@ The handler signature is `Result<Json<...>, UserError>`. When adding a new varia
 ## Error code conventions
 
 - Codes are upper-case with underscores.
-- Each type uses its own prefix: USER_, SOURCE_, LABEL_, SETTINGS_, SEARCH_, COMMENT_, API_KEY_, SHARED_LINK_. `ApiError` codes have no prefix. `DocumentError` codes start with UPLOAD_, except INVALID_QUERY.
+- Each type uses its own prefix: USER_, SOURCE_, LABEL_, METADATA_, SETTINGS_, SEARCH_, COMMENT_, API_KEY_, SHARED_LINK_. `ApiError` codes have no prefix. `DocumentError` codes start with UPLOAD_, except INVALID_QUERY.
 - A code is part of the API contract: clients may match on it, so do not rename existing codes.
 
 ## Error code reference
@@ -175,6 +176,26 @@ The complete list, taken from the `error_code` and `status_code` implementations
 | `LABEL_DELETE_RESTRICTED` | 409 |
 | `LABEL_INVALID_ASSIGNMENT` | 400 |
 | `LABEL_RESERVED_NAME` | 409 |
+
+### MetadataError (`src/errors/metadata.rs`)
+
+| Code | HTTP status |
+|------|-------------|
+| `METADATA_LABEL_NOT_FOUND` | 404 |
+| `METADATA_FIELD_NOT_FOUND` | 404 |
+| `METADATA_DOCUMENT_NOT_FOUND` | 404 |
+| `METADATA_DUPLICATE_FIELD_NAME` | 409 |
+| `METADATA_INVALID_FIELD_NAME` | 400 |
+| `METADATA_DESCRIPTION_TOO_LONG` | 400 |
+| `METADATA_INVALID_OPTIONS` | 400 |
+| `METADATA_OPTION_IN_USE` | 409 |
+| `METADATA_MAX_FIELDS_REACHED` | 409 |
+| `METADATA_INVALID_VALUE` | 400 |
+| `METADATA_DUPLICATE_FIELD_VALUE` | 400 |
+| `METADATA_FIELD_NOT_APPLICABLE` | 400 |
+| `METADATA_TOO_MANY_VALUES` | 400 |
+| `METADATA_TOO_MANY_DOCUMENTS` | 400 |
+| `METADATA_INTERNAL_ERROR` | 500 |
 
 ### SettingsError (`src/errors/settings.rs`)
 
