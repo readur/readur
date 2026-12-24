@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type Key } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type Key } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { RetryHistoryModal } from '../../../components/RetryHistoryModal';
@@ -159,12 +159,29 @@ function DocumentBody({
   const labels = useDocumentLabels(id);
   const metadataState = useDocumentMetadata(id);
   const metadata = metadataState.metadata;
-  const metadataDraft = useMetadataDraft(metadataState, labels.available);
+  // The document's labels first: on someone else's document they are not in the catalogue.
+  const labelNames = useMemo(
+    () => [...labels.labels, ...labels.available],
+    [labels.labels, labels.available],
+  );
+  const metadataDraft = useMetadataDraft(metadataState, labelNames);
   useUnsavedChanges(metadataDraft.isDirty);
   const canEditMetadata = Boolean(user && doc && user.id === doc.user_id);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
+
+  // Null once this document is no longer shown.
+  const visibleTab = useRef<DocumentTab | null>(tab);
+  useEffect(() => {
+    visibleTab.current = tab;
+    return () => {
+      visibleTab.current = null;
+    };
+  }, [tab]);
+  // Tabs with forms stay mounted once opened: a half-typed date or comment lives only in its input.
+  const opened = useRef(new Set<DocumentTab>());
+  opened.current.add(tab);
 
   const [retrying, setRetrying] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -342,7 +359,16 @@ function DocumentBody({
       toast.show({ title: t('metadata.document.noChanges', 'No changes to save'), tone: 'info' });
       return;
     }
-    if (!(await metadataDraft.save(values))) return;
+    if (!(await metadataDraft.save(values))) {
+      // The Metadata tab shows the reason itself.
+      if (visibleTab.current !== 'metadata') {
+        toast.show({
+          title: t('metadata.document.saveFailed', 'Could not save the metadata.'),
+          tone: 'danger',
+        });
+      }
+      return;
+    }
     notifyMetadataChanged();
     toast.show({ title: t('metadata.document.saved', 'Metadata saved'), tone: 'success' });
   };
@@ -431,7 +457,11 @@ function DocumentBody({
             onShowRetryHistory={() => setHistoryOpen(true)}
           />
         </TabPanel>
-        <TabPanel id="metadata" className={styles.panel}>
+        <TabPanel
+          id="metadata"
+          className={styles.panel}
+          shouldForceMount={opened.current.has('metadata')}
+        >
           <div className={styles.detailsStack}>
             {metadata && metadata.fields.length > 0 ? (
               <Suspense fallback={metadataSkeleton}>
@@ -451,6 +481,14 @@ function DocumentBody({
             ) : null}
             {metadataDraft.saveError ? (
               <Notice tone="danger">{metadataDraft.saveError}</Notice>
+            ) : metadataDraft.hiddenEdits.length > 0 ? (
+              <Notice tone="warning">
+                {t('metadata.document.hiddenEdits', {
+                  fields: metadataDraft.hiddenEdits.join(', '),
+                  defaultValue:
+                    'Not saved, because this document no longer has: {{fields}}. What you entered comes back with the label, and is lost when you close the document.',
+                })}
+              </Notice>
             ) : null}
             {metadataState.failed && !metadataState.isLoading ? (
               <Notice
@@ -466,7 +504,11 @@ function DocumentBody({
             ) : null}
           </div>
         </TabPanel>
-        <TabPanel id="comments" className={styles.panel}>
+        <TabPanel
+          id="comments"
+          className={styles.panel}
+          shouldForceMount={opened.current.has('comments')}
+        >
           <CommentsPanel documentId={doc.id} comments={comments} />
         </TabPanel>
         <TabPanel id="links" className={styles.panel}>

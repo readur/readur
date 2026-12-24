@@ -223,6 +223,23 @@ describe('document drawer: labels', () => {
     window.removeEventListener('readur:labels-changed', changed);
   });
 
+  it('blocks editing while the labels could not be read, so none are replaced', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([tax], [tax, receipts]);
+    m.labelService.getDocumentLabels.mockRejectedValueOnce(new Error('down'));
+    renderDrawer();
+    await title();
+    expect(await screen.findByText("Couldn't load the labels.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /label/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit labels' }));
+    await user.click(screen.getByRole('button', { name: 'Add first label' }));
+    await waitFor(() =>
+      expect(m.labelService.setDocumentLabels).toHaveBeenCalledWith('doc-1', ['l-1', 'l-1']),
+    );
+  });
+
   it('reloads metadata after labels are saved', async () => {
     const user = userEvent.setup();
     load();

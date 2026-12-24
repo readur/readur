@@ -2079,7 +2079,8 @@
       "editor": "Labels bearbeiten",
       "placeholder": "Labels suchen oder erstellen…",
       "add": "Label hinzufügen",
-      "done": "Fertig"
+      "done": "Fertig",
+      "loadFailed": "Die Labels konnten nicht geladen werden."
     },
     "pass": {
       "uploaded": "Upload",
@@ -3474,7 +3475,8 @@
       "notSet": "Nicht festgelegt",
       "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder.",
       "fieldsGone": "Es wurde nichts gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre anderen Änderungen stehen noch im Formular.",
-      "noChanges": "Keine Änderungen zu speichern"
+      "noChanges": "Keine Änderungen zu speichern",
+      "hiddenEdits": "Nicht gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre Eingaben kommen mit dem Label zurück und gehen verloren, wenn Sie das Dokument schließen."
     }
   }
 }

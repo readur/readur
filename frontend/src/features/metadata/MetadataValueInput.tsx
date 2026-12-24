@@ -1,9 +1,8 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select, SelectItem, TextField } from '../../ui';
 import type { MetadataField } from '../../types/generated';
 import { metadataValueLabel } from './metadataData';
-
-export { draftToValue } from './draft';
 
 const CLEAR_KEY = 'clear';
 /** Options are free text, so they are prefixed to never equal the "Not set" key. */
@@ -33,6 +32,10 @@ export function MetadataValueInput({
   name,
 }: MetadataValueInputProps) {
   const { t, i18n } = useTranslation();
+  // A single-line input drops line breaks. Once needed, the text area stays, so that deleting the
+  // last break does not replace the control someone is typing in.
+  const multiline = useRef(false);
+  if (field.field_type === 'text' && /[\r\n]/.test(value)) multiline.current = true;
   const shared = {
     label,
     description,
@@ -76,6 +79,7 @@ export function MetadataValueInput({
       {...shared}
       value={value}
       onChange={onChange}
+      multiline={multiline.current}
       type={field.field_type === 'date' ? 'date' : 'text'}
       inputMode={field.field_type === 'number' ? 'decimal' : undefined}
     />

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Label from '../../labels/Label';
 import LabelSelector from '../../labels/LabelSelector';
 import type { LabelData } from '../../labels';
-import { Button } from '../../../ui';
+import { Button, Notice } from '../../../ui';
 import { Add, Edit } from '../../../ui/icons';
 import type { UseDocumentLabelsResult } from '../hooks/useDocumentLabels';
 import styles from './DocumentDrawer.module.css';
@@ -38,20 +38,34 @@ export function DrawerLabels({ labels, tags, onSave }: DrawerLabelsProps) {
             onDelete={(id) => onSave(labels.labels.filter((l) => l.id !== id))}
           />
         ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={empty ? <Add fontSize="inherit" /> : <Edit fontSize="inherit" />}
-          aria-expanded={editing}
-          onPress={() => setEditing((open) => !open)}
-        >
-          {editing
-            ? t('document.labels.done', 'Done')
-            : empty
-              ? t('document.labels.add', 'Add label')
-              : t('document.pass.editLabels', 'Edit labels')}
-        </Button>
+        {labels.failed ? null : (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={empty ? <Add fontSize="inherit" /> : <Edit fontSize="inherit" />}
+            aria-expanded={editing}
+            onPress={() => setEditing((open) => !open)}
+          >
+            {editing
+              ? t('document.labels.done', 'Done')
+              : empty
+                ? t('document.labels.add', 'Add label')
+                : t('document.pass.editLabels', 'Edit labels')}
+          </Button>
+        )}
       </div>
+      {labels.failed ? (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" variant="ghost" isPending={labels.isLoading} onPress={labels.reload}>
+              {t('document.retry', 'Try again')}
+            </Button>
+          }
+        >
+          {t('document.labels.loadFailed', "Couldn't load the labels.")}
+        </Notice>
+      ) : null}
       {editing ? (
         <section className={styles.labelEditor} aria-label={t('document.labels.editor', 'Edit labels')}>
           <LabelSelector

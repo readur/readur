@@ -44,6 +44,30 @@ describe('Tabs', () => {
     await user.click(screen.getByRole('tab', { name: 'Three' }));
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Panel three');
   });
+
+  it('keeps a force-mounted panel, hidden, with what was typed in it', async () => {
+    const user = userEvent.setup();
+    render(
+      <Tabs>
+        <TabList aria-label="Sections">
+          <Tab id="form">Form</Tab>
+          <Tab id="other">Other</Tab>
+        </TabList>
+        <TabPanel id="form" shouldForceMount>
+          <input aria-label="Note" />
+        </TabPanel>
+        <TabPanel id="other">Other panel</TabPanel>
+      </Tabs>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Note' });
+    await user.type(input, 'half');
+    await user.click(screen.getByRole('tab', { name: 'Other' }));
+    expect(input).toBeInTheDocument();
+    expect(input).not.toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Form' }));
+    expect(input).toBeVisible();
+    expect(input).toHaveValue('half');
+  });
 });
 
 it('never scrolls the tab row vertically (the underline overlaps the hairline by 1px)', () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DocumentMetadataValueInput } from '../../../services/api';
 import { ErrorCodes } from '../../../services/errors';
@@ -16,8 +16,10 @@ export interface MetadataDraft {
   setDraft: (fieldId: string, text: string) => void;
   /** Names for the fields, by id, telling apart those that share one. */
   labels: Map<string, string>;
-  /** A field on screen holds an edit that is not saved. */
+  /** Something typed is not saved, including edits to fields that are not on screen. */
   isDirty: boolean;
+  /** Names of edited fields the document does not have at the moment; empty when there are none. */
+  hiddenEdits: string[];
   isSaving: boolean;
   /** Why the last save was refused. */
   saveError: string | null;
@@ -38,7 +40,7 @@ const STALE_FIELDS: readonly string[] = [
  */
 export function useMetadataDraft(
   { metadata, reload, save: saveValues }: UseDocumentMetadataResult,
-  documentLabels: readonly { id: string; name: string }[],
+  labelNames: readonly { id: string; name: string }[],
 ): MetadataDraft {
   const { t, i18n } = useTranslation();
   const [drafts, setDrafts] = useState<MetadataDrafts>({});
@@ -50,31 +52,46 @@ export function useMetadataDraft(
 
   const fields = metadata?.fields ?? [];
   const labels = useMemo(
-    () => distinctFieldLabels(metadata?.fields ?? [], documentLabels),
-    [metadata, documentLabels],
+    () => distinctFieldLabels(metadata?.fields ?? [], labelNames),
+    [metadata, labelNames],
   );
+  // Names outlive their fields, to speak of edits to fields that are gone.
+  const knownLabels = useRef(new Map<string, string>());
+  labels.forEach((label, id) => knownLabels.current.set(id, label));
+
+  const storedText = (fieldId: string) =>
+    valueToDraft(
+      metadata?.values.find((entry) => entry.field_id === fieldId)?.value,
+      i18n.language,
+    );
 
   const setDraft = (fieldId: string, text: string) => {
-    const stored = metadata?.values.find((entry) => entry.field_id === fieldId)?.value;
+    // While a save runs, the stored value may be about to change, so its text is an edit too.
+    const undone = !isSaving && text === storedText(fieldId);
     setDrafts(({ [fieldId]: _previous, ...others }) =>
-      text === valueToDraft(stored, i18n.language) ? others : { ...others, [fieldId]: text },
+      undone ? others : { ...others, [fieldId]: text },
     );
   };
 
   const save = async (values: DocumentMetadataValueInput[]) => {
     const ids = values.map((value) => value.field_id);
+    /** Drops the drafts that say what is stored now; text typed since the save started stays. */
+    const settle = (saved: boolean) =>
+      setDrafts((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(
+            ([id, text]) => text !== (saved && ids.includes(id) ? drafts[id] : storedText(id)),
+          ),
+        ),
+      );
     setSaving(true);
     setRefusal(null);
     try {
       await saveValues(values);
-      // Text typed since the save started is a new draft.
-      setDrafts((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(([id, text]) => !ids.includes(id) || text !== drafts[id]),
-        ),
-      );
+      settle(true);
       return true;
     } catch (error) {
+      settle(false);
       if (STALE_FIELDS.includes(metadataErrorCode(error) ?? '')) await reload();
       setRefusal({ error, sent: ids.map((id) => ({ id, label: labels.get(id) ?? id })) });
       return false;
@@ -83,7 +100,8 @@ export function useMetadataDraft(
     }
   };
 
-  const gone = (refusal?.sent ?? []).filter(({ id }) => !fields.some((field) => field.id === id));
+  const isHidden = (id: string) => !fields.some((field) => field.id === id);
+  const gone = (refusal?.sent ?? []).filter(({ id }) => isHidden(id));
   let saveError: string | null = null;
   if (gone.length > 0) {
     saveError = t('metadata.document.fieldsGone', {
@@ -103,7 +121,10 @@ export function useMetadataDraft(
     drafts,
     setDraft,
     labels,
-    isDirty: fields.some((field) => drafts[field.id] !== undefined),
+    isDirty: Object.keys(drafts).length > 0,
+    hiddenEdits: Object.keys(drafts)
+      .filter(isHidden)
+      .map((id) => knownLabels.current.get(id) ?? id),
     isSaving,
     saveError,
     save,

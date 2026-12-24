@@ -26,6 +26,16 @@ export function Tab({ className, ...rest }: Omit<TabProps, 'className'> & { clas
   return <RACTab {...rest} className={cx(styles.tab, className)} />;
 }
 
-export function TabPanel({ className, ...rest }: Omit<TabPanelProps, 'className'> & { className?: string }) {
-  return <RACTabPanel {...rest} className={cx(styles.panel, className)} />;
+/** With `shouldForceMount` the panel stays mounted, and hidden, while another tab is selected. */
+export function TabPanel({
+  className,
+  ...rest
+}: Omit<TabPanelProps, 'className' | 'style'> & { className?: string }) {
+  return (
+    <RACTabPanel
+      {...rest}
+      className={cx(styles.panel, className)}
+      style={({ isInert }) => (isInert ? { display: 'none' } : {})}
+    />
+  );
 }
