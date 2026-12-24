@@ -9,6 +9,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::errors::label::LabelError;
+use crate::utils::bounds::check_name;
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema, TS)]
 #[ts(export)]
@@ -118,18 +119,9 @@ pub const LABEL_ICON_KEYS: [&str; 17] = [
 /// Rejects names that are blank, too long, or contain commas (commas break the comma-separated
 /// label filters in search).
 pub fn validate_label_name(name: &str) -> Result<(), LabelError> {
-    if name.trim().is_empty() {
-        return Err(LabelError::invalid_name(
-            name.to_string(),
-            "Name cannot be empty".to_string(),
-        ));
-    }
-    if name.chars().count() > MAX_LABEL_NAME_CHARS {
-        return Err(LabelError::invalid_name(
-            name.chars().take(32).collect::<String>(),
-            format!("Name cannot be longer than {MAX_LABEL_NAME_CHARS} characters"),
-        ));
-    }
+    check_name(name, MAX_LABEL_NAME_CHARS).map_err(|reason| {
+        LabelError::invalid_name(name.chars().take(32).collect::<String>(), reason)
+    })?;
     // URL-encoded values (%2c) are decoded by serde before reaching here
     if name.contains(',') {
         return Err(LabelError::invalid_name(

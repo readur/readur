@@ -32,6 +32,18 @@ pub fn check_text(value: &str, max_chars: usize) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 
+/// Checks a name the user chooses: not blank and at most `max_chars` characters. The error says
+/// what is wrong with it.
+pub fn check_name(name: &str, max_chars: usize) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("Name cannot be empty".to_string());
+    }
+    if name.chars().count() > max_chars {
+        return Err(format!("Name cannot be longer than {max_chars} characters"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
