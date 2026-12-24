@@ -78,7 +78,7 @@ impl MetadataFieldType {
                 let text = value
                     .as_str()
                     .ok_or_else(|| MetadataError::invalid_value(field_id, "expected a string"))?;
-                check_text("text value", text, MAX_METADATA_TEXT_CHARS)
+                check_storable_text("text value", text, MAX_METADATA_TEXT_CHARS)
                     .map_err(|reason| MetadataError::invalid_value(field_id, reason))?;
                 Ok(NormalizedValue::Text(text.to_string()))
             }
@@ -132,7 +132,7 @@ impl MetadataFieldType {
 
 /// Checks that `text` is not blank, can be stored and has at most `max_chars` characters. The
 /// error names it `what`.
-pub(crate) fn check_text(what: &str, text: &str, max_chars: usize) -> Result<(), String> {
+pub(super) fn check_storable_text(what: &str, text: &str, max_chars: usize) -> Result<(), String> {
     check_required(what, text, max_chars)?;
     if text.contains('\0') {
         return Err(format!("{what} cannot contain NUL characters"));
@@ -214,7 +214,21 @@ pub struct DocumentMetadataValueInput {
     pub field_id: Uuid,
     /// JSON scalar matching the field type: string for text/select, number for number,
     /// "YYYY-MM-DD" string for date, true/false for boolean. Null clears the value.
+    #[schemars(schema_with = "nullable_scalar_schema")]
     pub value: Value,
+}
+
+/// The accepted JSON types of a value; `Value` alone would tell an assistant nothing about them.
+pub(super) fn scalar_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": ["string", "number", "boolean"] })
+}
+
+fn nullable_scalar_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let mut schema = scalar_schema(generator);
+    if let Some(Value::Array(types)) = schema.get_mut("type") {
+        types.push("null".into());
+    }
+    schema
 }
 
 /// Changes to one document's metadata: listed fields are set, a null value clears its field, and
@@ -258,7 +272,8 @@ pub struct DocumentMetadataResponse {
 }
 
 fn validate_name(name: &str) -> Result<(), MetadataError> {
-    check_text("Name", name, MAX_METADATA_NAME_CHARS).map_err(MetadataError::invalid_field_name)
+    check_storable_text("Name", name, MAX_METADATA_NAME_CHARS)
+        .map_err(MetadataError::invalid_field_name)
 }
 
 fn validate_description(description: Option<&str>) -> Result<(), MetadataError> {
