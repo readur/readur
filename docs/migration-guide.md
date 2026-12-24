@@ -237,7 +237,7 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
      status=${answer##*$'\n'}
      answer=${answer%$'\n'*}
      case $status in
-       200) jq -r .id <<<"$answer" ;;
+       200) jq -r '.warnings[]?' <<<"$answer" >&2; jq -r .id <<<"$answer" ;;
        409) jq -er 'select(.code == "UPLOAD_CONFLICT") | .error[-36:]' <<<"$answer" ;;
        *) echo "$1: $answer" >&2; return 1 ;;
      esac
@@ -264,4 +264,4 @@ There is still no importer for tags, folders or custom fields: no tool reads ano
 
 Repeat steps 2 and 3 for each document. You need not wait for OCR. The script can be run again after an interruption: it finds existing labels and fields by name, takes the ID of a file you already uploaded from the `409 Conflict` answer, and sets the same values again, which is harmless. Two records with an identical file share one document, so the values of the second replace those of the first. Leave out a field that has no value: an empty text is refused, and then nothing in the request is saved.
 
-Also read the `warnings` of each upload, which say when a document was not queued for OCR. The [API Reference](api-reference.md#document-metadata) has the value formats, the limits, the error codes and the request that sets one value on many documents.
+Also read the `warnings` that the script prints for an upload, which say when a document was not queued for OCR. The [API Reference](api-reference.md#document-metadata) has the value formats, the limits, the error codes and the request that sets one value on many documents.
