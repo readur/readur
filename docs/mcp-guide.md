@@ -95,7 +95,7 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 
 | Tool | What it does |
 |------|--------------|
-| `list_documents` | List documents, newest first, with optional MIME type, OCR status and metadata value filters (paginated) |
+| `list_documents` | List documents, newest first, with optional MIME type, label, OCR status and custom metadata filters (paginated) |
 | `get_document` | Metadata for one document: filename, size, OCR status, labels |
 | `get_document_ocr_text` | The extracted text of a document, in pages (`offset` / `max_chars`) so large documents don't overflow the assistant's context |
 | `upload_document` | Upload a file (base64-encoded), optionally with labels; it is queued for OCR |
@@ -107,7 +107,7 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 
 | Tool | What it does |
 |------|--------------|
-| `search_documents` | Full-text search over document names and OCR text, with MIME type, label, OCR status and metadata value filters |
+| `search_documents` | Full-text search over document names and OCR text, with MIME type, label, OCR status and custom metadata filters |
 | `enhanced_search` | Search with a mode (simple, phrase, fuzzy, boolean) and text snippets around each match. Fuzzy finds words spelled close to the query in documents of any length, using the calling user's fuzzy search threshold setting ([details](advanced-search.md#fuzzy-search-similar-spelling)). See [Boolean search syntax](#boolean-search-syntax) |
 | `get_search_facets` | Document counts per MIME type, tag and filterable metadata value, for narrowing a search |
 

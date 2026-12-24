@@ -145,7 +145,7 @@ Simple mode searches for all the words you type and ignores these operators.
 
 ## Filters
 
-Filters narrow a search (or the whole library, with no query) by properties of the document rather than its text. They are combined with AND: a document must pass every filter that is set. Within one filter, a document must match any of the listed values. In the library, filters are in the filter strip above the document list; in the API they are query parameters of `GET /api/search` and `GET /api/search/enhanced`.
+Filters narrow a search (or the whole library, with no query) by properties of the document rather than its text. They are combined with AND: a document must pass every filter that is set. Within one filter, a document must match any of the listed values (metadata conditions must all hold). In the library, filters are in the filter strip above the document list; in the API they are query parameters of `GET /api/search` and `GET /api/search/enhanced`.
 
 | Filter | API parameter | Values |
 |--------|---------------|--------|
@@ -155,7 +155,7 @@ Filters narrow a search (or the whole library, with no query) by properties of t
 | OCR status | `ocr_status` | One of `pending` (also documents without a status), `processing`, `completed`, `failed` |
 | Source | `source_ids` | Comma-separated source (connection) IDs |
 | Source kind | `source_types` | Comma-separated source types such as `webdav`, `local_folder`, `s3`; `direct_upload` also matches every document that did not come from a source |
-| Custom metadata | `metadata_field_id`, `metadata_value` | Exact value of one metadata field, interpreted by the field's type (`text`/`select` verbatim, `number` as decimal, `date` as `YYYY-MM-DD`, `boolean` as `true`/`false`). Both are required together; label-scoped fields only match documents carrying their label |
+| Custom metadata | `metadata` | A JSON array of up to 10 conditions on metadata fields, all of which must hold: equal, not equal, contains, at least, at most or not set. See [Metadata Conditions](api-reference.md#metadata-conditions) |
 | Added between | `created_from`, `created_to` | RFC 3339 timestamps, both inclusive. `created_from` may not be later than `created_to` |
 
 There are no size filters, and no filters on modification or access time.

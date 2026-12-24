@@ -78,7 +78,7 @@ pub const MAX_SNIPPET_LENGTH: i32 = 2000;
 /// an unbounded query, page or snippet window to the database. An empty
 /// query is allowed when a filter narrows the search.
 pub fn validate_search_request(request: &SearchRequest) -> Result<(), SearchError> {
-    let filters = request.filters();
+    let filters = &request.filters;
     filters.validate().map_err(SearchError::invalid_syntax)?;
     if request.query.len() < 2 && !filters.is_active() {
         return Err(SearchError::query_too_short(request.query.len(), 2));
@@ -197,7 +197,7 @@ fn generate_search_suggestions(query: &str) -> Vec<String> {
     suggestions.into_iter().take(3).collect()
 }
 
-/// MIME type and tag facets for the documents `user` can see. Shared by
+/// MIME type, tag and metadata value facets for the documents `user` can see. Shared by
 /// `GET /api/search/facets` and the MCP `get_search_facets` tool.
 pub async fn load_search_facets(
     state: &AppState,

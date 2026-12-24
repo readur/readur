@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::{
     auth::AuthUser,
     errors::{search::SearchError, AppError},
-    models::{MonthCount, SearchFacetsResponse, SearchRequest, SearchResponse},
+    models::{DocumentFilters, MonthCount, SearchFacetsResponse, SearchRequest, SearchResponse},
     services::search::{
         load_search_facets, load_search_timeline, run_basic_search, run_enhanced_search,
         validate_search_request,
@@ -35,7 +35,8 @@ pub fn router() -> Router<Arc<AppState>> {
         ("bearer_auth" = [])
     ),
     params(
-        SearchRequest
+        SearchRequest,
+        DocumentFilters
     ),
     responses(
         (status = 200, description = "Enhanced search results with relevance ranking, text snippets, and OCR-extracted content matching", body = SearchResponse),
@@ -63,7 +64,8 @@ async fn search_documents(
         ("bearer_auth" = [])
     ),
     params(
-        SearchRequest
+        SearchRequest,
+        DocumentFilters
     ),
     responses(
         (status = 200, description = "Enhanced search results with snippets and suggestions", body = SearchResponse),
@@ -101,7 +103,8 @@ async fn enhanced_search_documents(
         ("bearer_auth" = [])
     ),
     params(
-        SearchRequest
+        SearchRequest,
+        DocumentFilters
     ),
     responses(
         (status = 200, description = "Match counts per month, oldest first", body = Vec<MonthCount>),
@@ -136,7 +139,8 @@ async fn search_timeline(
     get,
     path = "/api/search/facets",
     tag = "search",
-    description = "Get available search facets (MIME types, tags) with document counts for filtering",
+    description = "Values to filter by, with document counts: MIME types, label names (tags) and the values in use \
+        of the caller's select and boolean metadata fields",
     security(
         ("bearer_auth" = [])
     ),

@@ -9,7 +9,11 @@ export type MetadataCondition = {
 /**
  * Metadata field ID.
  */
-field_id: string, op: MetadataOp, 
+field_id: string, 
+/**
+ * How to compare the document's value of the field.
+ */
+op: MetadataOp, 
 /**
  * JSON scalar matching the field type: string for text/select, number, "YYYY-MM-DD" for a
  * date, true/false for yes/no. Omitted for `empty`.

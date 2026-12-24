@@ -173,7 +173,7 @@ fn push_search_scope(
         query.push(" AND ");
         push_parts(query, condition);
     }
-    apply_document_filters(query, &search_request.filters());
+    apply_document_filters(query, &search_request.filters);
 }
 
 /// The request's search mode (simple when unset).

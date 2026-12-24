@@ -4,6 +4,9 @@ use ts_rs::TS;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::metadata_filter::{
+    deserialize_metadata_conditions, validate_metadata_conditions, MetadataCondition,
+};
 use super::responses::EnhancedDocumentResponse;
 
 /// Maximum length for comma-separated query parameters (DoS protection)
@@ -138,34 +141,47 @@ impl SortOrder {
 
 /// OCR statuses accepted by the `ocr_status` filter.
 pub const FILTERABLE_OCR_STATUSES: [&str; 4] = ["pending", "processing", "completed", "failed"];
-/// Longest value accepted by the `metadata_value` filter, matching the longest text value.
-pub const MAX_METADATA_FILTER_VALUE_CHARS: usize = 2000;
 
 /// Filters shared by the document list and search endpoints.
 ///
-/// All values are passed to SQL as bind parameters only.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, TS)]
-#[ts(export)]
+/// The endpoints flatten this struct into their query parameters. A flattened field is only read
+/// from a query string if it deserializes from a string, so numbers and booleans do not belong
+/// here. All values are passed to SQL as bind parameters only.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, TS, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[ts(export, optional_fields)]
 pub struct DocumentFilters {
-    /// OCR status: pending (also matches documents with no status), processing, completed, failed
+    /// Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
     pub ocr_status: Option<String>,
-    /// Match any of these MIME types
+    /// Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
+    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[ts(optional = nullable, type = "string")]
     pub mime_types: Option<Vec<String>>,
-    /// Match documents carrying any of these label IDs
+    /// Filter by label IDs (comma-separated UUIDs, matches any)
+    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
+    #[ts(optional = nullable, type = "string")]
     pub label_ids: Option<Vec<Uuid>>,
-    /// Match documents carrying any label with one of these names (legacy `tags` filter)
+    /// Filter by label names (comma-separated, matches any)
+    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[ts(optional = nullable, type = "string")]
     pub tags: Option<Vec<String>>,
-    /// Match documents ingested from any of these sources
+    /// Filter by source IDs (comma-separated UUIDs, matches any)
+    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
+    #[ts(optional = nullable, type = "string")]
     pub source_ids: Option<Vec<Uuid>>,
-    /// Match any of these source types; `direct_upload` also matches documents without a source
+    /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
+    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[ts(optional = nullable, type = "string")]
     pub source_types: Option<Vec<String>>,
-    /// Match documents whose `metadata_field_id` value equals `metadata_value`
-    pub metadata_field_id: Option<Uuid>,
-    /// Exact value for `metadata_field_id`, interpreted by the field's type
-    pub metadata_value: Option<String>,
-    /// Only documents created at or after this instant
+    /// Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
+    /// match, e.g. `[{"field_id":"...","op":"gte","value":1000}]`
+    #[serde(default, deserialize_with = "deserialize_metadata_conditions")]
+    #[ts(optional = nullable, type = "string")]
+    #[param(value_type = Option<String>)]
+    pub metadata: Option<Vec<MetadataCondition>>,
+    /// Only documents created at or after this RFC 3339 timestamp
     pub created_from: Option<DateTime<Utc>>,
-    /// Only documents created at or before this instant
+    /// Only documents created at or before this RFC 3339 timestamp
     pub created_to: Option<DateTime<Utc>>,
 }
 
@@ -185,24 +201,8 @@ impl DocumentFilters {
                 return Err("created_from must not be later than created_to".to_string());
             }
         }
-        match (&self.metadata_field_id, &self.metadata_value) {
-            (Some(_), None) => {
-                return Err("metadata_field_id requires metadata_value".to_string());
-            }
-            (None, Some(_)) => {
-                return Err("metadata_value requires metadata_field_id".to_string());
-            }
-            (Some(_), Some(value)) => {
-                if value.is_empty() {
-                    return Err("metadata_value cannot be empty".to_string());
-                }
-                if value.chars().count() > MAX_METADATA_FILTER_VALUE_CHARS {
-                    return Err(format!(
-                        "metadata_value cannot be longer than {MAX_METADATA_FILTER_VALUE_CHARS} characters"
-                    ));
-                }
-            }
-            (None, None) => {}
+        if let Some(conditions) = self.metadata.as_deref() {
+            validate_metadata_conditions(conditions)?;
         }
         self.check_list_sizes()
     }
@@ -239,7 +239,7 @@ impl DocumentFilters {
             || non_empty(&self.tags)
             || non_empty(&self.source_ids)
             || non_empty(&self.source_types)
-            || (self.metadata_field_id.is_some() && self.metadata_value.is_some())
+            || non_empty(&self.metadata)
             || self.created_from.is_some()
             || self.created_to.is_some()
     }
@@ -252,14 +252,6 @@ pub struct SearchRequest {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub query: String,
-    /// Filter by specific tags (label names)
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub tags: Option<Vec<String>>,
-    /// Filter by MIME types (e.g., "application/pdf", "image/png")
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub mime_types: Option<Vec<String>>,
     /// Maximum number of results to return (default: 25)
     pub limit: Option<i64>,
     /// Number of results to skip for pagination (default: 0)
@@ -275,46 +267,9 @@ pub struct SearchRequest {
     pub sort_by: Option<DocumentSortField>,
     /// Sort direction (default: desc)
     pub sort_order: Option<SortOrder>,
-    /// Filter by OCR status: pending, processing, completed, failed
-    pub ocr_status: Option<String>,
-    /// Filter by label IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub label_ids: Option<Vec<Uuid>>,
-    /// Filter by source IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_ids: Option<Vec<Uuid>>,
-    /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_types: Option<Vec<String>>,
-    /// Filter by a metadata field's exact value; requires `metadata_value`
-    pub metadata_field_id: Option<Uuid>,
-    /// Exact value for `metadata_field_id`, interpreted by the field's type (text/select verbatim, numbers as decimal, dates as YYYY-MM-DD, boolean true/false)
-    pub metadata_value: Option<String>,
-    /// Only documents created at or after this RFC 3339 timestamp
-    pub created_from: Option<DateTime<Utc>>,
-    /// Only documents created at or before this RFC 3339 timestamp
-    pub created_to: Option<DateTime<Utc>>,
-}
-
-impl SearchRequest {
-    /// Collects the filter parameters of this request.
-    pub fn filters(&self) -> DocumentFilters {
-        DocumentFilters {
-            ocr_status: self.ocr_status.clone(),
-            mime_types: self.mime_types.clone(),
-            label_ids: self.label_ids.clone(),
-            tags: self.tags.clone(),
-            source_ids: self.source_ids.clone(),
-            source_types: self.source_types.clone(),
-            metadata_field_id: self.metadata_field_id,
-            metadata_value: self.metadata_value.clone(),
-            created_from: self.created_from,
-            created_to: self.created_to,
-        }
-    }
+    #[serde(flatten)]
+    #[param(ignore)]
+    pub filters: DocumentFilters,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema, TS)]
@@ -500,9 +455,9 @@ mod sort_filter_tests {
         let a = Uuid::new_v4();
         let b = Uuid::new_v4();
         let req = parse(&format!("label_ids={},%20{}&source_ids={}", a, b, b)).unwrap();
-        assert_eq!(req.label_ids, Some(vec![a, b]));
-        assert_eq!(req.source_ids, Some(vec![b]));
-        assert!(req.filters().is_active());
+        assert_eq!(req.filters.label_ids, Some(vec![a, b]));
+        assert_eq!(req.filters.source_ids, Some(vec![b]));
+        assert!(req.filters.is_active());
     }
 
     #[test]
@@ -527,7 +482,7 @@ mod sort_filter_tests {
              &created_from=2026-01-01T00:00:00Z&created_to=2026-02-01T00:00:00Z",
         )
         .unwrap();
-        let filters = req.filters();
+        let filters = req.filters;
         assert_eq!(
             filters.source_types,
             Some(vec!["direct_upload".to_string(), "webdav".to_string()])
@@ -606,47 +561,41 @@ mod sort_filter_tests {
     #[test]
     fn empty_request_has_no_filters() {
         let req = parse("query=hello").unwrap();
-        assert!(!req.filters().is_active());
+        assert!(!req.filters.is_active());
         assert_eq!(req.sort_by, None);
     }
 
     #[test]
-    fn parses_metadata_filters() {
+    fn metadata_conditions_are_filters_of_their_own() {
         let field = Uuid::new_v4();
-        let req = parse(&format!("metadata_field_id={field}&metadata_value=EUR")).unwrap();
-        let filters = req.filters();
-        assert_eq!(filters.metadata_field_id, Some(field));
-        assert_eq!(filters.metadata_value.as_deref(), Some("EUR"));
-        assert!(filters.validate().is_ok());
+        let list = format!(r#"[{{"field_id":"{field}","op":"gte","value":1000}}]"#);
+        let query: String = url::form_urlencoded::byte_serialize(list.as_bytes()).collect();
+        let filters = parse(&format!("metadata={query}&limit=5")).unwrap().filters;
+        let conditions = filters.metadata.as_deref().unwrap();
+        assert_eq!(conditions.len(), 1);
+        assert_eq!(conditions[0].field_id, field);
         assert!(filters.is_active());
-        assert!(parse("metadata_field_id=not-a-uuid").is_err());
+        assert!(filters.validate().is_ok());
+
+        let none = parse("metadata=%5B%5D").unwrap().filters;
+        assert!(!none.is_active());
+        for malformed in [
+            "metadata=",
+            "metadata=nope",
+            "metadata=null",
+            "metadata=%7B%7D",
+        ] {
+            assert!(parse(malformed).is_err(), "{malformed}");
+        }
     }
 
     #[test]
-    fn metadata_filter_requires_field_and_non_empty_value_together() {
-        let field = Uuid::new_v4();
-        let missing_value = DocumentFilters {
-            metadata_field_id: Some(field),
-            ..Default::default()
-        };
-        assert!(missing_value.validate().is_err());
-        let missing_field = DocumentFilters {
-            metadata_value: Some("EUR".to_string()),
-            ..Default::default()
-        };
-        assert!(missing_field.validate().is_err());
-        let empty_value = DocumentFilters {
-            metadata_field_id: Some(field),
-            metadata_value: Some(String::new()),
-            ..Default::default()
-        };
-        assert!(empty_value.validate().is_err());
-        let too_long = DocumentFilters {
-            metadata_field_id: Some(field),
-            metadata_value: Some("x".repeat(MAX_METADATA_FILTER_VALUE_CHARS + 1)),
-            ..Default::default()
-        };
-        assert!(too_long.validate().is_err());
+    fn numbers_outside_the_filters_still_parse() {
+        let req = parse("limit=5&offset=10&include_snippets=false&tags=a,b").unwrap();
+        assert_eq!((req.limit, req.offset), (Some(5), Some(10)));
+        assert_eq!(req.include_snippets, Some(false));
+        assert_eq!(req.filters.tags.unwrap(), ["a", "b"]);
+        assert!(parse("limit=five").is_err());
     }
 }
 
