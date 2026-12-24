@@ -119,8 +119,9 @@ impl ServerHandler for ReadurMcp {
     }
 
     /// Refuses misspelt filters: ignoring one would list documents it was meant to exclude. serde
-    /// cannot do it where filters are flattened, so the schemas of those tools say it, and this
-    /// enforces it. Other tools ignore extra arguments, which some clients always send.
+    /// cannot do it where filters are flattened, so the schemas of those tools say that they take
+    /// no other arguments, and this enforces it. A client's own data belongs in `_meta`; tools
+    /// without filters still ignore it among the arguments.
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
