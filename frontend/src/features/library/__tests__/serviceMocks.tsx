@@ -216,6 +216,7 @@ export function setupLibraryMocks() {
         { value: 'image/png', count: 1 },
       ],
       tags: [],
+      metadata_fields: [],
     },
   });
   documentService.getOcrText.mockResolvedValue({

@@ -155,6 +155,7 @@ Filters narrow a search (or the whole library, with no query) by properties of t
 | OCR status | `ocr_status` | One of `pending` (also documents without a status), `processing`, `completed`, `failed` |
 | Source | `source_ids` | Comma-separated source (connection) IDs |
 | Source kind | `source_types` | Comma-separated source types such as `webdav`, `local_folder`, `s3`; `direct_upload` also matches every document that did not come from a source |
+| Custom metadata | `metadata_field_id`, `metadata_value` | Exact value of one metadata field, interpreted by the field's type (`text`/`select` verbatim, `number` as decimal, `date` as `YYYY-MM-DD`, `boolean` as `true`/`false`). Both are required together; label-scoped fields only match documents carrying their label |
 | Added between | `created_from`, `created_to` | RFC 3339 timestamps, both inclusive. `created_from` may not be later than `created_to` |
 
 There are no size filters, and no filters on modification or access time.
@@ -176,7 +177,7 @@ All search endpoints take a bearer token and only return documents the caller ma
 |----------|--------------|
 | `GET /api/search` | Simple-mode search, newest first by default, without snippets or ranking |
 | `GET /api/search/enhanced` | Search in any mode, ranked by relevance, with highlighted snippets |
-| `GET /api/search/facets` | The caller's MIME types and label names, with document counts, for building filters |
+| `GET /api/search/facets` | The caller's MIME types, label names and filterable metadata values, with document counts, for building filters |
 | `GET /api/search/timeline` | The number of matching documents per month (`YYYY-MM`), for the same parameters as a search |
 
 Parameters of `GET /api/search` and `GET /api/search/enhanced`, besides the filters and sorting above:

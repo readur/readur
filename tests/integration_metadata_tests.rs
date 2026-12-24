@@ -145,6 +145,23 @@ fn values_by_field(metadata: &Value) -> HashMap<String, Value> {
         .collect()
 }
 
+fn document_ids(body: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = body["documents"]
+        .as_array()
+        .expect("no documents array")
+        .iter()
+        .map(|document| document["id"].as_str().unwrap().to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn sorted(ids: &[Uuid]) -> Vec<String> {
+    let mut ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+    ids.sort();
+    ids
+}
+
 #[tokio::test]
 async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     let ctx = TestContext::new().await;
@@ -485,4 +502,139 @@ async fn duplicate_field_names_and_user_limits_are_enforced() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{error}");
     assert_eq!(error["code"], "METADATA_MAX_FIELDS_REACHED");
+}
+
+#[tokio::test]
+async fn metadata_filters_narrow_lists_searches_and_facets() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let first = create_document(&ctx, user_id).await;
+    let second = create_document(&ctx, user_id).await;
+    let third = create_document(&ctx, user_id).await;
+
+    let invoice = create_label(&ctx, &token, "Factura").await;
+    let currency = create_field(
+        &ctx,
+        &token,
+        None,
+        "Moneda",
+        "select",
+        Some(vec!["EUR", "USD"]),
+    )
+    .await;
+    let paid = create_field(&ctx, &token, Some(invoice), "Pagada", "boolean", None).await;
+    set_labels(&ctx, &token, first, &[invoice]).await;
+    set_labels(&ctx, &token, second, &[invoice]).await;
+
+    for (document, values) in [
+        (
+            first,
+            json!([{ "field_id": currency, "value": "EUR" }, { "field_id": paid, "value": true }]),
+        ),
+        (
+            second,
+            json!([{ "field_id": currency, "value": "USD" }, { "field_id": paid, "value": false }]),
+        ),
+        (third, json!([{ "field_id": currency, "value": "EUR" }])),
+    ] {
+        let (status, response) = set_metadata(&ctx, &token, document, values).await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+    }
+
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/documents?label_ids={invoice}"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(document_ids(&body), sorted(&[first, second]));
+
+    for path in [
+        format!("/api/documents?metadata_field_id={currency}&metadata_value=EUR"),
+        format!("/api/search?metadata_field_id={currency}&metadata_value=EUR"),
+    ] {
+        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(document_ids(&body), sorted(&[first, third]), "{path}");
+    }
+
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/search?metadata_field_id={paid}&metadata_value=true"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(document_ids(&body), sorted(&[first]));
+
+    // A mismatched type value finds nothing; both metadata parameters are required together.
+    let (status, body) = call(
+        &ctx,
+        "GET",
+        &format!("/api/documents?metadata_field_id={paid}&metadata_value=notabool"),
+        None,
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(document_ids(&body).is_empty());
+    for path in [
+        format!("/api/documents?metadata_field_id={currency}"),
+        "/api/documents?metadata_value=EUR".to_string(),
+        format!("/api/search?metadata_field_id={currency}"),
+    ] {
+        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+    }
+
+    let facet_values = |facets: &Value, field_id: Uuid| -> (Value, Value, HashMap<String, i64>) {
+        let facet = facets["metadata_fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|field| field["field_id"] == json!(field_id))
+            .expect("facet missing");
+        let values = facet["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| {
+                (
+                    item["value"].as_str().unwrap().to_string(),
+                    item["count"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        (
+            facet["label_id"].clone(),
+            facet["label_name"].clone(),
+            values,
+        )
+    };
+
+    let (status, facets) = call(&ctx, "GET", "/api/search/facets", None, Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{facets}");
+    assert!(facets.get("document_types").is_none());
+    let (label_id, label_name, values) = facet_values(&facets, currency);
+    assert_eq!((label_id, label_name), (Value::Null, Value::Null));
+    assert_eq!(values.get("EUR"), Some(&2));
+    assert_eq!(values.get("USD"), Some(&1));
+    let (label_id, label_name, values) = facet_values(&facets, paid);
+    assert_eq!(label_id, json!(invoice));
+    assert_eq!(label_name, json!("Factura"));
+    assert_eq!(values.get("true"), Some(&1));
+    assert_eq!(values.get("false"), Some(&1));
+
+    // Removing the label hides its field values from facets as well.
+    set_labels(&ctx, &token, first, &[]).await;
+    let (status, facets) = call(&ctx, "GET", "/api/search/facets", None, Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "{facets}");
+    let (_, _, values) = facet_values(&facets, paid);
+    assert_eq!(values.get("true"), None);
+    assert_eq!(values.get("false"), Some(&1));
 }

@@ -407,6 +407,7 @@ mod tests {
         let facets = SearchFacetsResponse {
             mime_types: vec![item("application/pdf", 3)],
             tags: vec![item("Invoices", 2), item("Empty", 0)],
+            metadata_fields: vec![],
         };
         let text = facets_text(&facets, false);
         assert!(text.contains("  - Invoices (2 documents)"), "{text}");
@@ -426,6 +427,7 @@ mod tests {
         let facets = SearchFacetsResponse {
             mime_types: vec![],
             tags: vec![item("Old", 0)],
+            metadata_fields: vec![],
         };
         let text = facets_text(&facets, true);
         assert!(text.contains("MIME types (all users' documents)"), "{text}");

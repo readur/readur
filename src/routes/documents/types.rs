@@ -45,6 +45,10 @@ pub struct PaginationQuery {
     #[serde(default, deserialize_with = "deserialize_comma_separated")]
     #[ts(optional = nullable, type = "string")]
     pub source_types: Option<Vec<String>>,
+    /// Filter by a metadata field's exact value; requires `metadata_value`
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`, interpreted by the field's type
+    pub metadata_value: Option<String>,
     /// Only documents created at or after this RFC 3339 timestamp
     pub created_from: Option<DateTime<Utc>>,
     /// Only documents created at or before this RFC 3339 timestamp
@@ -61,6 +65,8 @@ impl PaginationQuery {
             tags: self.tags.clone(),
             source_ids: self.source_ids.clone(),
             source_types: self.source_types.clone(),
+            metadata_field_id: self.metadata_field_id,
+            metadata_value: self.metadata_value.clone(),
             created_from: self.created_from,
             created_to: self.created_to,
         }
@@ -206,6 +212,8 @@ impl Default for PaginationQuery {
             tags: None,
             source_ids: None,
             source_types: None,
+            metadata_field_id: None,
+            metadata_value: None,
             created_from: None,
             created_to: None,
         }

@@ -491,6 +491,8 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `tags` | comma-separated strings | | Documents carrying any label with one of these names |
 | `source_ids` | comma-separated UUIDs | | Documents ingested from any of these sources |
 | `source_types` | comma-separated strings | | Documents from any of these source types; `direct_upload` also matches documents without a source |
+| `metadata_field_id` | UUID | | Metadata field to match; requires `metadata_value` |
+| `metadata_value` | string | | Exact value for `metadata_field_id`: text/select verbatim, numbers as decimals, dates as `YYYY-MM-DD`, booleans as `true`/`false` |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
@@ -685,7 +687,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `GET /api/search` | user | Simple-mode search, newest first by default, without ranking or snippets |
 | `GET /api/search/enhanced` | user | Search in any mode, ranked by relevance, with highlighted snippets |
 | `GET /api/search/timeline` | user | The number of matching documents per month, for the same parameters as a search |
-| `GET /api/search/facets` | user | The caller's MIME types and label names, with document counts |
+| `GET /api/search/facets` | user | The caller's MIME types, label names and filterable metadata field values, with document counts |
 
 #### Search Parameters
 
@@ -706,6 +708,8 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `label_ids` | comma-separated UUIDs | | Documents carrying any of these labels; an invalid UUID is a 400 |
 | `source_ids` | comma-separated UUIDs | | Documents ingested from any of these sources |
 | `source_types` | comma-separated strings | | Documents from any of these source types; `direct_upload` also matches documents without a source |
+| `metadata_field_id` | UUID | | Metadata field to match; requires `metadata_value` |
+| `metadata_value` | string | | Exact value for `metadata_field_id`, interpreted by the field's type |
 | `ocr_status` | string | | `pending` (also documents without a status), `processing`, `completed` or `failed` |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
@@ -808,7 +812,7 @@ The number of documents matching the search per UTC creation month, over all mat
 GET /api/search/facets
 ```
 
-The MIME types of the caller's documents and the names of all their labels, each with a document count (most used first, then by name), for building filters. Unused labels, such as the default labels every new account starts with, have a count of 0. Takes no parameters.
+The MIME types of the caller's documents and the names of all their labels, each with a document count (most used first, then by name), for building filters. Unused labels, such as the default labels every new account starts with, have a count of 0. Also lists the values in use for the caller's `select` and `boolean` metadata fields (general fields and label-scoped fields whose label the document carries; free-form fields are omitted). Takes no parameters.
 
 **Response:** `200 OK`
 ```json
@@ -824,9 +828,12 @@ The MIME types of the caller's documents and the names of all their labels, each
     { "value": "Personal", "count": 0 },
     { "value": "To Review", "count": 0 },
     { "value": "Work", "count": 0 }
-  ]
+  ],
+  "metadata_fields": []
 }
 ```
+
+`metadata_fields` entries have `field_id`, `field_name`, `field_type`, `label_id` and `label_name` (both null for a general field) and `values` (each `{ "value", "count" }`; booleans use `"true"`/`"false"`). The caller's account in this example has no filterable metadata values yet.
 
 ### Labels
 
@@ -934,6 +941,8 @@ Metadata fields belong to the user who creates them. A field is either general (
 | `PUT /api/metadata/documents/{document_id}` | user | Replace the document's metadata values atomically; fields not listed are cleared |
 
 Field values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`. A label-scoped field is rejected with `400 Bad Request` unless the document carries that label. Duplicate names in the same scope get `409 Conflict` (`METADATA_DUPLICATE_FIELD_NAME`); removing a select option still in use gets `METADATA_OPTION_IN_USE`; value or applicability errors use `METADATA_INVALID_VALUE` and `METADATA_FIELD_NOT_APPLICABLE`; an unknown or foreign label gets `METADATA_LABEL_NOT_FOUND`.
+
+Document lists and searches can filter by one metadata value with `metadata_field_id` + `metadata_value` (exact match, compared against the field's typed value); both parameters must be sent together. Classification uses the existing `label_ids` filter. `/api/search/facets` lists the filterable metadata values with their scope for building filters.
 
 ### Comment Endpoints
 

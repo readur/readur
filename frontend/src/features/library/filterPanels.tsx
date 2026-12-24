@@ -2,6 +2,7 @@ import { useContext, useMemo, useState } from 'react';
 import { OverlayTriggerStateContext, Radio, RadioGroup } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, SearchField, TextField } from '../../ui';
+import type { MetadataFieldFacet } from '../../types/generated';
 import type { LabelData } from '../labels';
 import type { LibrarySource } from './data';
 import { isoDay } from './format';
@@ -78,6 +79,95 @@ export function LabelPanel({
 function useClosePopover() {
   const state = useContext(OverlayTriggerStateContext);
   return () => state?.close();
+}
+
+export function metadataFieldLabel(
+  field: Pick<MetadataFieldFacet, 'field_name' | 'label_name'>,
+): string {
+  return field.label_name ? `${field.field_name} (${field.label_name})` : field.field_name;
+}
+
+export function metadataValueLabel(
+  field: Pick<MetadataFieldFacet, 'field_type'>,
+  value: string,
+  t: (key: string, fallback: string) => string,
+): string {
+  if (field.field_type === 'boolean') {
+    return value === 'true'
+      ? t('metadata.document.yes', 'Yes')
+      : t('metadata.document.no', 'No');
+  }
+  return value;
+}
+
+export function MetadataPanel({
+  fields,
+  fieldId,
+  value,
+  onChange,
+}: {
+  fields: MetadataFieldFacet[];
+  fieldId: string | null;
+  value: string | null;
+  onChange: (fieldId: string | null, value: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const close = useClosePopover();
+  const selected = fields.find((field) => field.field_id === fieldId) ?? null;
+  if (fields.length === 0) {
+    return (
+      <p className={styles.panelEmpty}>
+        {t('library.filters.noMetadataFields', 'No metadata fields with values yet')}
+      </p>
+    );
+  }
+  return (
+    <div className={styles.panel}>
+      <RadioGroup
+        className={styles.panelList}
+        aria-label={t('library.filters.metadataField', 'Metadata field')}
+        value={fieldId ?? 'any'}
+        onChange={(next) => onChange(next === 'any' ? null : String(next), null)}
+      >
+        <Radio value="any" className={styles.radio}>
+          {t('library.filters.any', 'Any')}
+        </Radio>
+        {fields.map((field) => (
+          <Radio key={field.field_id} value={field.field_id} className={styles.radio}>
+            {metadataFieldLabel(field)}
+          </Radio>
+        ))}
+      </RadioGroup>
+      {selected ? (
+        <RadioGroup
+          className={styles.panelList}
+          aria-label={t('library.filters.metadataValue', 'Value')}
+          value={value ?? 'any'}
+          onChange={(next) => {
+            const chosen = next === 'any' ? null : String(next);
+            onChange(selected.field_id, chosen);
+            close();
+          }}
+        >
+          <Radio value="any" className={styles.radio}>
+            {t('library.filters.any', 'Any')}
+          </Radio>
+          {selected.values.map((item) => (
+            <Radio key={item.value} value={item.value} className={styles.radio}>
+              {metadataValueLabel(selected, item.value, (key, fallback) => t(key, fallback))}
+              <span className={styles.radioHint}>
+                {t('library.filters.documentCount', {
+                  count: item.count,
+                  defaultValue: '{{count}} documents',
+                  defaultValue_one: '1 document',
+                })}
+              </span>
+            </Radio>
+          ))}
+        </RadioGroup>
+      ) : null}
+    </div>
+  );
 }
 
 export function StatusPanel({ value, onChange }: { value: OcrStatus | null; onChange: (v: OcrStatus | null) => void }) {

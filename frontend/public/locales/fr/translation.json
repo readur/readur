@@ -2356,7 +2356,13 @@
       "source": "Source",
       "status": "Statut",
       "type": "Type",
-      "collection": "Collection"
+      "collection": "Collection",
+      "metadata": "Métadonnées",
+      "metadataField": "Champ de métadonnées",
+      "metadataValue": "Valeur",
+      "noMetadataFields": "Aucun champ de métadonnées avec des valeurs pour l'instant",
+      "documentCount": "{{count}} documents",
+      "documentCount_one": "1 document"
     },
     "help": {
       "boolean": "Opérateurs",

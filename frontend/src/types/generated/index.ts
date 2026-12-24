@@ -73,6 +73,7 @@ export type { LocalFolderSourceConfig } from './LocalFolderSourceConfig';
 export type { LoginRequest } from './LoginRequest';
 export type { LoginResponse } from './LoginResponse';
 export type { MetadataField } from './MetadataField';
+export type { MetadataFieldFacet } from './MetadataFieldFacet';
 export type { MetadataFieldType } from './MetadataFieldType';
 export type { MonthCount } from './MonthCount';
 export type { Notification } from './Notification';

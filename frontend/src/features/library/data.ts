@@ -4,6 +4,7 @@ import { labelService } from '../../services/api/labels';
 import type {
   DocumentResponse,
   EnhancedDocumentResponse,
+  MetadataFieldFacet,
   MonthCount,
   SearchSnippet,
 } from '../../types/generated';
@@ -92,6 +93,8 @@ function filterParams(query: LibraryQuery, mimeTypes: string[]) {
     label_ids: query.labels.length ? query.labels : undefined,
     source_ids: kinds.length ? undefined : connections.length ? connections : undefined,
     source_types: kinds.length ? kinds : undefined,
+    metadata_field_id: query.metaField && query.metaValue ? query.metaField : undefined,
+    metadata_value: query.metaField && query.metaValue ? query.metaValue : undefined,
     created_from: from ?? undefined,
     created_to: to ?? undefined,
   };
@@ -126,6 +129,8 @@ export function timelineParams(query: LibraryQuery, mimeTypes: string[]): Enhanc
     label_ids: filters.label_ids,
     source_ids: filters.source_ids,
     source_types: filters.source_types,
+    metadata_field_id: filters.metadata_field_id,
+    metadata_value: filters.metadata_value,
   };
 }
 
@@ -194,8 +199,17 @@ export async function fetchSources(): Promise<LibrarySource[]> {
   return (items as LibrarySource[]).filter((s) => s && typeof s.id === 'string');
 }
 
-/** Every MIME type present in the library. */
-export async function fetchMimeTypes(): Promise<string[]> {
+export interface LibraryFacets {
+  mimeTypes: string[];
+  metadataFields: MetadataFieldFacet[];
+}
+
+/** Filter values from GET /search/facets: MIME types and metadata field values. */
+export async function fetchFacets(): Promise<LibraryFacets> {
   const res = await documentService.getFacets();
-  return (res.data?.mime_types ?? []).map((f) => f.value);
+  const data = res.data;
+  return {
+    mimeTypes: (data?.mime_types ?? []).map((f) => f.value),
+    metadataFields: data?.metadata_fields ?? [],
+  };
 }

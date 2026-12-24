@@ -1,7 +1,8 @@
+use chrono::NaiveDate;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
-use crate::db::sanitize::strip_nul_vec;
+use crate::db::sanitize::{strip_nul, strip_nul_vec};
 
 use crate::models::{Document, DocumentFilters, DocumentSortField, SortOrder, UserRole};
 
@@ -153,6 +154,34 @@ pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &Docu
         query.push(")");
     }
 
+    if let (Some(field_id), Some(value)) =
+        (filters.metadata_field_id, filters.metadata_value.as_deref())
+    {
+        // A field has one non-null typed column, so compare the raw value against
+        // whichever representation it parses as. Field ids are UUIDs and values
+        // stay bind parameters.
+        query.push(" AND documents.id IN (SELECT dm.document_id FROM document_metadata dm WHERE dm.field_id = ");
+        query.push_bind(field_id);
+        query.push(" AND (dm.value_text = ");
+        query.push_bind(strip_nul(value).into_owned());
+        if let Ok(number) = serde_json::from_str::<serde_json::Number>(value) {
+            query.push(" OR dm.value_number = CAST(");
+            query.push_bind(number.to_string());
+            query.push("::text AS NUMERIC)");
+        }
+        if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+            if date.format("%Y-%m-%d").to_string() == value {
+                query.push(" OR dm.value_date = ");
+                query.push_bind(date);
+            }
+        }
+        if value == "true" || value == "false" {
+            query.push(" OR dm.value_boolean = ");
+            query.push_bind(value == "true");
+        }
+        query.push("))");
+    }
+
     if let Some(from) = filters.created_from {
         query.push(" AND created_at >= ");
         query.push_bind(from);
@@ -283,6 +312,8 @@ mod tests {
             tags: Some(vec![hostile.clone()]),
             source_ids: Some(vec![Uuid::new_v4()]),
             source_types: Some(vec![hostile.clone(), "direct_upload".to_string()]),
+            metadata_field_id: Some(Uuid::new_v4()),
+            metadata_value: Some(hostile.clone()),
             created_from: Some(chrono::Utc::now()),
             created_to: Some(chrono::Utc::now()),
         };
@@ -313,12 +344,51 @@ mod tests {
             "l.name = ANY($4)",
             "source_id = ANY($5)",
             "source_type = ANY($6) OR source_id IS NULL",
-            "created_at >= $7",
-            "created_at <= $8",
+            "dm.field_id = $7",
+            "dm.value_text = $8",
+            "created_at >= $9",
+            "created_at <= $10",
             "ORDER BY mime_type ASC NULLS LAST, id ASC",
         ] {
             assert!(sql.contains(fragment), "missing {:?} in {}", fragment, sql);
         }
+    }
+
+    #[test]
+    fn metadata_filters_match_typed_values_only_when_they_parse() {
+        let field_id = Uuid::new_v4();
+        let sql_for = |value: &str| {
+            let filters = DocumentFilters {
+                metadata_field_id: Some(field_id),
+                metadata_value: Some(value.to_string()),
+                ..Default::default()
+            };
+            let mut query = QueryBuilder::<Postgres>::new(BASE);
+            apply_document_filters(&mut query, &filters);
+            query.sql().as_str().to_owned()
+        };
+        let number = sql_for("12.5");
+        assert!(number.contains("dm.value_text = $2"), "{number}");
+        assert!(
+            number.contains("dm.value_number = CAST($3::text AS NUMERIC)"),
+            "{number}"
+        );
+        assert!(!number.contains("value_date"), "{number}");
+        assert!(!number.contains("value_boolean"), "{number}");
+
+        let date = sql_for("2026-12-23");
+        assert!(date.contains("dm.value_date = $3"), "{date}");
+        assert!(!date.contains("value_number"), "{date}");
+
+        let boolean = sql_for("true");
+        assert!(boolean.contains("dm.value_boolean = $3"), "{boolean}");
+        assert!(!boolean.contains("value_number"), "{boolean}");
+
+        let text = sql_for("not a number");
+        assert!(text.contains("dm.value_text = $2"), "{text}");
+        assert!(!text.contains("value_number"), "{text}");
+        assert!(!text.contains("value_date"), "{text}");
+        assert!(!text.contains("value_boolean"), "{text}");
     }
 
     #[test]

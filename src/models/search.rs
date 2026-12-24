@@ -138,6 +138,8 @@ impl SortOrder {
 
 /// OCR statuses accepted by the `ocr_status` filter.
 pub const FILTERABLE_OCR_STATUSES: [&str; 4] = ["pending", "processing", "completed", "failed"];
+/// Longest value accepted by the `metadata_value` filter, matching the longest text value.
+pub const MAX_METADATA_FILTER_VALUE_CHARS: usize = 2000;
 
 /// Filters shared by the document list and search endpoints.
 ///
@@ -157,6 +159,10 @@ pub struct DocumentFilters {
     pub source_ids: Option<Vec<Uuid>>,
     /// Match any of these source types; `direct_upload` also matches documents without a source
     pub source_types: Option<Vec<String>>,
+    /// Match documents whose `metadata_field_id` value equals `metadata_value`
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`, interpreted by the field's type
+    pub metadata_value: Option<String>,
     /// Only documents created at or after this instant
     pub created_from: Option<DateTime<Utc>>,
     /// Only documents created at or before this instant
@@ -178,6 +184,25 @@ impl DocumentFilters {
             if from > to {
                 return Err("created_from must not be later than created_to".to_string());
             }
+        }
+        match (&self.metadata_field_id, &self.metadata_value) {
+            (Some(_), None) => {
+                return Err("metadata_field_id requires metadata_value".to_string());
+            }
+            (None, Some(_)) => {
+                return Err("metadata_value requires metadata_field_id".to_string());
+            }
+            (Some(_), Some(value)) => {
+                if value.is_empty() {
+                    return Err("metadata_value cannot be empty".to_string());
+                }
+                if value.chars().count() > MAX_METADATA_FILTER_VALUE_CHARS {
+                    return Err(format!(
+                        "metadata_value cannot be longer than {MAX_METADATA_FILTER_VALUE_CHARS} characters"
+                    ));
+                }
+            }
+            (None, None) => {}
         }
         self.check_list_sizes()
     }
@@ -214,6 +239,7 @@ impl DocumentFilters {
             || non_empty(&self.tags)
             || non_empty(&self.source_ids)
             || non_empty(&self.source_types)
+            || (self.metadata_field_id.is_some() && self.metadata_value.is_some())
             || self.created_from.is_some()
             || self.created_to.is_some()
     }
@@ -263,6 +289,10 @@ pub struct SearchRequest {
     #[serde(default, deserialize_with = "deserialize_comma_separated")]
     #[ts(optional = nullable, type = "string")]
     pub source_types: Option<Vec<String>>,
+    /// Filter by a metadata field's exact value; requires `metadata_value`
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`, interpreted by the field's type (text/select verbatim, numbers as decimal, dates as YYYY-MM-DD, boolean true/false)
+    pub metadata_value: Option<String>,
     /// Only documents created at or after this RFC 3339 timestamp
     pub created_from: Option<DateTime<Utc>>,
     /// Only documents created at or before this RFC 3339 timestamp
@@ -279,6 +309,8 @@ impl SearchRequest {
             tags: self.tags.clone(),
             source_ids: self.source_ids.clone(),
             source_types: self.source_types.clone(),
+            metadata_field_id: self.metadata_field_id,
+            metadata_value: self.metadata_value.clone(),
             created_from: self.created_from,
             created_to: self.created_to,
         }
@@ -379,11 +411,30 @@ pub struct FacetItem {
     pub count: i64,
 }
 
+/// Values present on documents for one filterable metadata field (`select` or `boolean`).
+#[derive(Debug, Serialize, Deserialize, ToSchema, TS)]
+#[ts(export)]
+pub struct MetadataFieldFacet {
+    pub field_id: Uuid,
+    pub field_name: String,
+    pub field_type: crate::models::metadata::MetadataFieldType,
+    /// The label this field belongs to; null for a general field.
+    #[serde(default)]
+    pub label_id: Option<Uuid>,
+    /// Name of that label, when the field belongs to one.
+    #[serde(default)]
+    pub label_name: Option<String>,
+    pub values: Vec<FacetItem>,
+}
+
 #[derive(Debug, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export)]
 pub struct SearchFacetsResponse {
     pub mime_types: Vec<FacetItem>,
     pub tags: Vec<FacetItem>,
+    /// The caller's `select` and `boolean` metadata fields with the values in use.
+    #[serde(default)]
+    pub metadata_fields: Vec<MetadataFieldFacet>,
 }
 
 /// Number of search matches created in one UTC calendar month
@@ -557,6 +608,45 @@ mod sort_filter_tests {
         let req = parse("query=hello").unwrap();
         assert!(!req.filters().is_active());
         assert_eq!(req.sort_by, None);
+    }
+
+    #[test]
+    fn parses_metadata_filters() {
+        let field = Uuid::new_v4();
+        let req = parse(&format!("metadata_field_id={field}&metadata_value=EUR")).unwrap();
+        let filters = req.filters();
+        assert_eq!(filters.metadata_field_id, Some(field));
+        assert_eq!(filters.metadata_value.as_deref(), Some("EUR"));
+        assert!(filters.validate().is_ok());
+        assert!(filters.is_active());
+        assert!(parse("metadata_field_id=not-a-uuid").is_err());
+    }
+
+    #[test]
+    fn metadata_filter_requires_field_and_non_empty_value_together() {
+        let field = Uuid::new_v4();
+        let missing_value = DocumentFilters {
+            metadata_field_id: Some(field),
+            ..Default::default()
+        };
+        assert!(missing_value.validate().is_err());
+        let missing_field = DocumentFilters {
+            metadata_value: Some("EUR".to_string()),
+            ..Default::default()
+        };
+        assert!(missing_field.validate().is_err());
+        let empty_value = DocumentFilters {
+            metadata_field_id: Some(field),
+            metadata_value: Some(String::new()),
+            ..Default::default()
+        };
+        assert!(empty_value.validate().is_err());
+        let too_long = DocumentFilters {
+            metadata_field_id: Some(field),
+            metadata_value: Some("x".repeat(MAX_METADATA_FILTER_VALUE_CHARS + 1)),
+            ..Default::default()
+        };
+        assert!(too_long.validate().is_err());
     }
 }
 

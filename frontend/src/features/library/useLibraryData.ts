@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { MetadataFieldFacet } from '../../types/generated';
 import { LABELS_CHANGED_EVENT, type LabelData } from '../labels';
 import {
+  fetchFacets,
   fetchLabels,
-  fetchMimeTypes,
   fetchRows,
   fetchSources,
   isTooManyResults,
@@ -32,6 +33,7 @@ export function useFacets() {
   const [labels, setLabels] = useState<LabelData[]>([]);
   const [sources, setSources] = useState<LibrarySource[]>([]);
   const [mimeTypes, setMimeTypes] = useState<string[] | null>(null);
+  const [metadataFields, setMetadataFields] = useState<MetadataFieldFacet[]>([]);
   const [mimeReady, setMimeReady] = useState(false);
 
   useEffect(() => {
@@ -42,8 +44,12 @@ export function useFacets() {
     fetchSources()
       .then((s) => live && setSources(s))
       .catch(() => undefined);
-    fetchMimeTypes()
-      .then((m) => live && setMimeTypes(m))
+    fetchFacets()
+      .then((facets) => {
+        if (!live) return;
+        setMimeTypes(facets.mimeTypes);
+        setMetadataFields(facets.metadataFields);
+      })
       .catch(() => undefined)
       .finally(() => live && setMimeReady(true));
     return () => {
@@ -71,7 +77,7 @@ export function useFacets() {
     [],
   );
 
-  return { labels, addLabel, sources, mimeTypes, mimeReady };
+  return { labels, addLabel, sources, mimeTypes, metadataFields, mimeReady };
 }
 
 /**

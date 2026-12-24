@@ -1,9 +1,22 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { MetadataFieldFacet } from '../../types/generated';
 import { FilterChip, Select, SelectItem } from '../../ui';
 import type { LabelData } from '../labels';
 import type { LibrarySource } from './data';
-import { ADDED_PRESETS, AddedPanel, LabelPanel, SourcePanel, STATUS_WORDS, StatusPanel, TypePanel, presetFrom } from './filterPanels';
+import {
+  ADDED_PRESETS,
+  AddedPanel,
+  LabelPanel,
+  MetadataPanel,
+  SourcePanel,
+  STATUS_WORDS,
+  StatusPanel,
+  TypePanel,
+  metadataFieldLabel,
+  metadataValueLabel,
+  presetFrom,
+} from './filterPanels';
 import { TYPE_GROUP_LABELS } from './mime';
 import { SORT_FIELDS, UPLOADED, WATCHED, hasFilters, type LibraryQuery, type QueryPatch, type SortField } from './urlState';
 import styles from './Library.module.css';
@@ -23,6 +36,7 @@ interface FilterStripProps {
   clearFilters: () => void;
   labels: LabelData[];
   sources: LibrarySource[];
+  metadataFields: MetadataFieldFacet[];
   /** The search field (and its help), at the start of the strip. */
   search?: ReactNode;
   /** View controls at the end of the strip (order, layout, density). */
@@ -35,12 +49,26 @@ function summarize(names: string[]): string | undefined {
   return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
 }
 
-/** Search, the filter chips (type, collection, status, source, added) and view controls. */
-export function FilterStrip({ query, update, clearFilters, labels, sources, search, controls }: FilterStripProps) {
+/** Search, the filter chips (file type, collection, metadata, source, added, status) and view controls. */
+export function FilterStrip({
+  query,
+  update,
+  clearFilters,
+  labels,
+  sources,
+  metadataFields,
+  search,
+  controls,
+}: FilterStripProps) {
   const { t } = useTranslation();
 
   const typeNames = query.types.map((g) => t(TYPE_GROUP_LABELS[g].key, TYPE_GROUP_LABELS[g].fallback));
   const labelNames = query.labels.map((id) => labels.find((l) => l.id === id)?.name ?? '…');
+  const metaField = query.metaField ? metadataFields.find((f) => f.field_id === query.metaField) : null;
+  const metadataValue =
+    metaField && query.metaValue
+      ? `${metadataFieldLabel(metaField)}: ${metadataValueLabel(metaField, query.metaValue, (key, fallback) => t(key, fallback))}`
+      : undefined;
   const sourceNames = query.sources.map((id) =>
     id === UPLOADED
       ? t('library.source.upload', 'Upload')
@@ -72,6 +100,20 @@ export function FilterStrip({ query, update, clearFilters, labels, sources, sear
           isActive={query.labels.length > 0}
           onClear={() => update({ labels: [] })}
           popover={<LabelPanel labels={labels} value={query.labels} onChange={(ids) => update({ labels: ids })} />}
+        />
+        <FilterChip
+          label={t('library.filters.metadata', 'Metadata')}
+          value={metadataValue}
+          isActive={Boolean(query.metaField && query.metaValue)}
+          onClear={() => update({ metaField: null, metaValue: null })}
+          popover={
+            <MetadataPanel
+              fields={metadataFields}
+              fieldId={query.metaField}
+              value={query.metaValue}
+              onChange={(metaField, metaValue) => update({ metaField, metaValue })}
+            />
+          }
         />
         <FilterChip
           label={t('library.filters.source', 'Source')}

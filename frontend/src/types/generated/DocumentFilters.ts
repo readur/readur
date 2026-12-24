@@ -31,6 +31,14 @@ source_ids: Array<string> | null,
  */
 source_types: Array<string> | null, 
 /**
+ * Match documents whose `metadata_field_id` value equals `metadata_value`
+ */
+metadata_field_id: string | null, 
+/**
+ * Exact value for `metadata_field_id`, interpreted by the field's type
+ */
+metadata_value: string | null, 
+/**
  * Only documents created at or after this instant
  */
 created_from: string | null, 

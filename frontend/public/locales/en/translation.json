@@ -2356,7 +2356,13 @@
       "source": "Source",
       "status": "Status",
       "type": "Type",
-      "collection": "Collection"
+      "collection": "Collection",
+      "metadata": "Metadata",
+      "metadataField": "Metadata field",
+      "metadataValue": "Value",
+      "noMetadataFields": "No metadata fields with values yet",
+      "documentCount": "{{count}} documents",
+      "documentCount_one": "1 document"
     },
     "help": {
       "boolean": "Operators",

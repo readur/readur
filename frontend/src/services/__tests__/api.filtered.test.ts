@@ -40,6 +40,8 @@ describe('documentService.listFiltered', () => {
       source_ids: ['33333333-3333-3333-3333-333333333333'],
       source_types: ['webdav', 'direct_upload'],
       tags: ['invoice', 'work'],
+      metadata_field_id: '44444444-4444-4444-4444-444444444444',
+      metadata_value: 'EUR',
       created_from: '2026-01-01T00:00:00Z',
       created_to: '2026-02-01T00:00:00Z',
     })
@@ -51,6 +53,8 @@ describe('documentService.listFiltered', () => {
         '&source_ids=33333333-3333-3333-3333-333333333333' +
         '&source_types=webdav,direct_upload' +
         '&tags=invoice,work' +
+        '&metadata_field_id=44444444-4444-4444-4444-444444444444' +
+        '&metadata_value=EUR' +
         '&created_from=2026-01-01T00:00:00Z&created_to=2026-02-01T00:00:00Z',
     ])
   })

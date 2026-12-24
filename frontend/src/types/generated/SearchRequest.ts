@@ -62,6 +62,14 @@ source_ids?: string,
  */
 source_types?: string, 
 /**
+ * Filter by a metadata field's exact value; requires `metadata_value`
+ */
+metadata_field_id?: string, 
+/**
+ * Exact value for `metadata_field_id`, interpreted by the field's type (text/select verbatim, numbers as decimal, dates as YYYY-MM-DD, boolean true/false)
+ */
+metadata_value?: string, 
+/**
  * Only documents created at or after this RFC 3339 timestamp
  */
 created_from?: string, 
