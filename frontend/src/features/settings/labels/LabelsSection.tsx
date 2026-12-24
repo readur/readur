@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog, EmptyState, SearchField } from '../../../ui';
+import { Button, EmptyState, SearchField } from '../../../ui';
 import { Add } from '../../../ui/icons';
 import LabelCreateDialog from '../../labels/LabelCreateDialog';
 import type { LabelData } from '../../labels/Label';
-import { Notice } from '../shared/Notice';
+import { useLastDefined } from '../../../lib/useLastDefined';
+import { ConfirmDeleteDialog } from '../shared/ConfirmDeleteDialog';
+import { LoadErrorNotice } from '../shared/LoadErrorNotice';
 import shared from '../shared/shared.module.css';
 import { LabelCard } from './LabelCard';
 import styles from './Labels.module.css';
@@ -13,27 +15,21 @@ import { useLabels } from './useLabels';
 /** Label management: search, cards with usage counts, create/edit/delete. */
 export default function LabelsSection() {
   const { t } = useTranslation();
-  const { labels, isLoading, error, setError, createLabel, updateLabel, deleteLabel } = useLabels();
+  const { loader, createLabel, updateLabel, deleteLabel } = useLabels();
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<LabelData | null>(null);
   const [toDelete, setToDelete] = useState<LabelData | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // The closing dialog keeps its text while it animates out.
+  const shownToDelete = useLastDefined(toDelete);
+  const labels = loader.data;
 
   const q = search.toLowerCase();
-  const filtered = labels.filter(
+  const filtered = labels?.filter(
     (l) => l.name.toLowerCase().includes(q) || (l.description || '').toLowerCase().includes(q),
   );
 
-  const confirmDelete = async () => {
-    if (!toDelete) return;
-    setDeleting(true);
-    const done = await deleteLabel(toDelete.id);
-    setDeleting(false);
-    if (done) setToDelete(null);
-  };
-
-  if (isLoading && labels.length === 0 && !error) {
+  if (!labels && !loader.error) {
     return (
       <p className={shared.meta} role="status">
         {t('labels.loading')}
@@ -59,49 +55,52 @@ export default function LabelsSection() {
         {createButton}
       </div>
 
-      {error && !toDelete ? (
-        <Notice tone="danger" onDismiss={() => setError(null)}>
-          {error}
-        </Notice>
-      ) : null}
+      <LoadErrorNotice loader={loader} />
 
-      <div className={styles.filters}>
-        <SearchField
-          aria-label={t('labels.search.placeholder')}
-          placeholder={t('labels.search.placeholder')}
-          value={search}
-          onChange={setSearch}
-          className={styles.search}
-        />
-      </div>
+      {filtered ? (
+        <>
+          <div className={styles.filters}>
+            <SearchField
+              aria-label={t('labels.search.placeholder')}
+              placeholder={t('labels.search.placeholder')}
+              value={search}
+              onChange={setSearch}
+              className={styles.search}
+            />
+          </div>
 
-      {filtered.length > 0 ? (
-        <ul className={styles.grid} aria-label={t('settings.labels.list', 'Labels')}>
-          {filtered.map((label) => (
-            <LabelCard key={label.id} label={label} onEdit={setEditing} onDelete={setToDelete} />
-          ))}
-        </ul>
-      ) : null}
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          headingAs="h3"
-          title={t('labels.empty.title')}
-          description={
-            search ? t('labels.empty.noMatch', { query: search }) : t('labels.empty.noLabels')
-          }
-          action={
-            search ? undefined : (
-              <Button
-                variant="primary"
-                icon={<Add fontSize="inherit" />}
-                onPress={() => setCreateOpen(true)}
-              >
-                {t('labels.empty.createFirst')}
-              </Button>
-            )
-          }
-        />
+          {filtered.length > 0 ? (
+            <ul className={styles.grid} aria-label={t('settings.labels.list', 'Labels')}>
+              {filtered.map((label) => (
+                <LabelCard
+                  key={label.id}
+                  label={label}
+                  onEdit={setEditing}
+                  onDelete={setToDelete}
+                />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              headingAs="h3"
+              title={t('labels.empty.title')}
+              description={
+                search ? t('labels.empty.noMatch', { query: search }) : t('labels.empty.noLabels')
+              }
+              action={
+                search ? undefined : (
+                  <Button
+                    variant="primary"
+                    icon={<Add fontSize="inherit" />}
+                    onPress={() => setCreateOpen(true)}
+                  >
+                    {t('labels.empty.createFirst')}
+                  </Button>
+                )
+              }
+            />
+          )}
+        </>
       ) : null}
 
       <LabelCreateDialog
@@ -121,33 +120,22 @@ export default function LabelsSection() {
         editingLabel={editing ?? undefined}
       />
 
-      <Dialog
-        role="alertdialog"
-        size="sm"
+      <ConfirmDeleteDialog
         isOpen={toDelete !== null}
-        onOpenChange={(open) => !open && !deleting && setToDelete(null)}
+        onClose={() => setToDelete(null)}
+        onDelete={async () => {
+          if (toDelete) await deleteLabel(toDelete.id);
+        }}
         title={t('labels.dialogs.delete.title')}
-        actions={
-          <>
-            <Button variant="ghost" onPress={() => setToDelete(null)} isDisabled={deleting}>
-              {t('common.actions.cancel')}
-            </Button>
-            <Button variant="danger" onPress={() => void confirmDelete()} isPending={deleting}>
-              {t('common.actions.delete')}
-            </Button>
-          </>
-        }
       >
-        <div className={shared.stack}>
-          <p>
-            {t('labels.dialogs.delete.message', { name: toDelete?.name })}
-            {(toDelete?.document_count || 0) > 0
-              ? t('labels.dialogs.delete.inUseWarning', { count: toDelete?.document_count })
-              : null}
-          </p>
-          {error && toDelete ? <Notice tone="danger">{error}</Notice> : null}
-        </div>
-      </Dialog>
+        <p>
+          {t('labels.dialogs.delete.message', { name: shownToDelete?.name })}
+          {(shownToDelete?.document_count || 0) > 0
+            ? t('labels.dialogs.delete.inUseWarning', { count: shownToDelete?.document_count })
+            : null}
+        </p>
+        <p>{t('labels.dialogs.delete.metadataWarning')}</p>
+      </ConfirmDeleteDialog>
     </div>
   );
 }

@@ -1151,7 +1151,8 @@
       "delete": {
         "title": "Eliminar Etiqueta",
         "message": "¿Estás seguro de que quieres eliminar la etiqueta \"{{name}}\"?",
-        "inUseWarning": " Esta etiqueta está actualmente en uso por {{count}} documento(s)."
+        "inUseWarning": " Esta etiqueta está actualmente en uso por {{count}} documento(s).",
+        "metadataWarning": "También se eliminan los campos de metadatos de esta etiqueta y sus valores en todos los documentos."
       }
     },
     "errors": {
@@ -3399,7 +3400,8 @@
     },
     "delete": {
       "fieldTitle": "Eliminar campo de metadatos",
-      "fieldMessage": "¿Eliminar «{{name}}»? Sus valores se eliminan de todos los documentos."
+      "fieldMessage": "¿Eliminar «{{name}}»? Sus valores se eliminan de todos los documentos.",
+      "alreadyDeleted": "Este campo ya se había eliminado."
     },
     "document": {
       "title": "Metadatos personalizados",

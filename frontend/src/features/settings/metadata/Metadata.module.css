@@ -4,20 +4,35 @@
   gap: var(--s-4);
 }
 
-.panelHead {
+.group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  margin-bottom: var(--s-3);
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
 }
 
-.panelTitle {
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.groupMain {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.groupTitle {
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--fg);
+  overflow-wrap: anywhere;
 }
 
 .fieldList {
@@ -47,13 +62,14 @@
   flex-direction: column;
   gap: var(--s-1);
   min-width: 0;
+  /* Option lists can hold 100 options of 255 characters. */
+  overflow-wrap: anywhere;
 }
 
 .fieldName {
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--fg);
-  overflow-wrap: anywhere;
 }
 
 .fieldActions {
@@ -70,54 +86,3 @@
   padding: 0;
   list-style: none;
 }
-
-.labelCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  min-width: 0;
-}
-
-.labelHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s-2);
-  min-width: 0;
-}
-
-.labelTitleWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-width: 0;
-}
-
-.labelName {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-
-.description {
-  margin: 0;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-body);
-  color: var(--fg-2);
-  overflow-wrap: anywhere;
-}
-
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-  margin: 0;
-  font-family: var(--font-data);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-xs);
-  color: var(--fg-meta);
-}
-
-

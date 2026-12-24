@@ -1250,7 +1250,8 @@
       "delete": {
         "title": "Delete Label",
         "message": "Are you sure you want to delete the label \"{{name}}\"?",
-        "inUseWarning": " This label is currently used by {{count}} document(s)."
+        "inUseWarning": " This label is currently used by {{count}} document(s).",
+        "metadataWarning": "Metadata fields that belong to this label are deleted too, along with their values on all documents."
       }
     },
     "errors": {
@@ -3399,7 +3400,8 @@
     },
     "delete": {
       "fieldTitle": "Delete metadata field",
-      "fieldMessage": "Delete “{{name}}”? Its values are removed from every document."
+      "fieldMessage": "Delete “{{name}}”? Its values are removed from every document.",
+      "alreadyDeleted": "This field was already deleted."
     },
     "document": {
       "title": "Custom metadata",

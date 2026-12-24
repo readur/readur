@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MetadataSection from '../metadata/MetadataSection';
 import { apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
 
-vi.mock('../../../services/api', async (importOriginal) =>
-  (await import('./apiMock')).mockApiModule(importOriginal),
-);
+vi.mock('../../../services/api/client', async () => {
+  const { apiMock: client } = await import('./apiMock');
+  return { default: client, api: client };
+});
 
 const label = {
   id: 't1',
@@ -49,7 +50,7 @@ const mockFields = [
 ];
 const render = () => renderSettings(<MetadataSection />, { path: '/settings/metadata' });
 
-beforeEach(() => {
+const serveLists = () => {
   apiMock.get.mockImplementation((url: string) =>
     Promise.resolve(
       ok(
@@ -61,6 +62,10 @@ beforeEach(() => {
       ),
     ),
   );
+};
+
+beforeEach(() => {
+  serveLists();
   apiMock.post.mockResolvedValue(ok(mockFields[0], 201));
   apiMock.put.mockResolvedValue(ok(mockFields[0]));
   apiMock.delete.mockResolvedValue(ok(null, 204));
@@ -70,7 +75,7 @@ describe('MetadataSection', () => {
   it('loads labels with counts and fields, grouped by scope', async () => {
     render();
     const general = await screen.findByRole('region', { name: 'General fields' });
-    expect(apiMock.get).toHaveBeenCalledWith('/labels?include_counts=true');
+    expect(apiMock.get).toHaveBeenCalledWith('/labels', { params: { include_counts: true } });
     expect(apiMock.get).toHaveBeenCalledWith('/metadata/fields');
     expect(within(general).getByText('Proveedor')).toBeInTheDocument();
     const labelCard = screen.getByText('Factura').closest('li') as HTMLElement;
@@ -95,14 +100,60 @@ describe('MetadataSection', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('No general fields yet.')).toBeInTheDocument();
     empty.unmount();
+  });
 
-    apiMock.get.mockRejectedValue(new Error('API Error'));
+  it('offers a retry after a failed load instead of claiming there are no fields', async () => {
     const user = userEvent.setup();
+    apiMock.get.mockRejectedValue(new Error('API Error'));
     render();
     const notice = await screen.findByRole('alert');
     expect(notice).toHaveTextContent('API Error');
+    expect(screen.queryByText('No general fields yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^No labels yet/)).not.toBeInTheDocument();
+
+    serveLists();
+    await user.click(within(notice).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Proveedor')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the lists when a refresh fails, and lets the user dismiss the error', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Delete field Importe' }));
+    apiMock.get.mockRejectedValue(new Error('API Error'));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('API Error');
+    expect(screen.getByText('Proveedor')).toBeInTheDocument();
+    expect(screen.getByText('Factura')).toBeInTheDocument();
     await user.click(within(notice).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog while the first field is saved, then returns focus', async () => {
+    const user = userEvent.setup();
+    let finishRefresh = () => {};
+    const refresh = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    });
+    apiMock.get.mockResolvedValue(ok([]));
+    render();
+    const add = await screen.findByRole('button', { name: 'Add field' });
+    await user.click(add);
+    const dialog = await screen.findByRole('dialog', { name: 'New metadata field' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'NIF');
+    apiMock.get.mockImplementation(() => refresh.then(() => ok([])));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(4));
+    expect(dialog).toBeInTheDocument();
+
+    finishRefresh();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(add).toHaveFocus());
   });
 
   it('creates general fields and label-scoped select fields', async () => {
@@ -203,6 +254,45 @@ describe('MetadataSection', () => {
     );
   });
 
+  it('leaves the options out when only the name of a select field changed', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit field Moneda' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Edit metadata field' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' 2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.put).toHaveBeenCalledTimes(1));
+    expect(apiMock.put.mock.calls[0][1].options).toBeUndefined();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(await screen.findByRole('button', { name: 'Edit field Moneda' }));
+    dialog = await screen.findByRole('dialog', { name: 'Edit metadata field' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Options (one per line)' }),
+      '\nGBP',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.put).toHaveBeenCalledTimes(2));
+    expect(apiMock.put.mock.calls[1][1].options).toEqual(['EUR', 'USD', 'GBP']);
+  });
+
+  it.each([
+    ['METADATA_OPTION_IN_USE', 'Options (one per line)'],
+    ['METADATA_DUPLICATE_FIELD_NAME', 'Name'],
+    ['METADATA_DESCRIPTION_TOO_LONG', 'Description (optional)'],
+  ])('shows %s on the field it is about', async (code, fieldName) => {
+    const user = userEvent.setup();
+    apiMock.put.mockRejectedValue(httpError(400, { error: 'refused', code }));
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit field Moneda' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit metadata field' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: fieldName })).toBeInvalid(),
+    );
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('deletes a field and keeps the dialog open on failure', async () => {
     const user = userEvent.setup();
     apiMock.delete.mockRejectedValueOnce(
@@ -223,5 +313,25 @@ describe('MetadataSection', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(apiMock.delete).toHaveBeenCalledWith('/metadata/fields/f1'));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
+
+  it('closes the dialog and refreshes when the field was already deleted', async () => {
+    const user = userEvent.setup();
+    apiMock.delete.mockRejectedValue(
+      httpError(404, { error: 'gone', code: 'METADATA_FIELD_NOT_FOUND' }),
+    );
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Delete field Proveedor' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    expect(await screen.findByText('This field was already deleted.')).toBeInTheDocument();
+    // The toast is an alertdialog too, so ask for the confirmation by name.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('alertdialog', { name: 'Delete metadata field' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(apiMock.get).toHaveBeenCalledTimes(4);
   });
 });
