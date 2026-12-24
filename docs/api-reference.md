@@ -495,7 +495,7 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. An unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
+Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes. A longer list, an invalid UUID, an unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
 
 #### List Documents
 
@@ -712,7 +712,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. A query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
+Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
 The examples below run against a library of three documents: a PDF "invoice for march" (added 2024-03-10, labelled Finance), a PNG "scanned invoice" (2024-03-20) and a PNG "invoice copy" (2024-06-01).
 
