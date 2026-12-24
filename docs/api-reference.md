@@ -571,7 +571,7 @@ For example, with `curl -F "file=@receipt.txt;type=text/plain"`:
 }
 ```
 
-Uploading a file whose content the user already has stores nothing and answers with the existing document, `status` `duplicate` and the message `Document already exists`. `warnings` lists follow-up steps that failed after the file was stored (queueing OCR, attaching labels). A file over `MAX_FILE_SIZE_MB` gets `413 Payload Too Large`, and an unknown OCR language `400 Bad Request`, as does a filename that is empty, longer than 255 bytes, or contains a path separator or a control character. The stored `mime_type` is detected from the file's content (the declared type is the fallback). Active content (HTML, SVG, XML, scripts) is stored as `application/octet-stream`, unless the declared type is one the browser may display inline, which is then kept.
+Uploading a file whose content the user already has stores nothing and gets `409 Conflict` (`UPLOAD_CONFLICT`); `error` ends with the ID of the existing document. `warnings` lists follow-up steps that failed after the file was stored (queueing OCR, attaching labels). A file over `MAX_FILE_SIZE_MB` gets `413 Payload Too Large`, and an unknown OCR language `400 Bad Request`, as does a filename that is empty, longer than 255 bytes, or contains a path separator or a control character. The stored `mime_type` is detected from the file's content (the declared type is the fallback). Active content (HTML, SVG, XML, scripts) is stored as `application/octet-stream`, unless the declared type is one the browser may display inline, which is then kept.
 
 #### Get OCR Text
 
