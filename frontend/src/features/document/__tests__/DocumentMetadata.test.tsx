@@ -183,7 +183,8 @@ describe('document metadata editor', () => {
       const section = await openMetadataTab(user);
       const input = textbox(section, 'Importe');
       expect(input).toHaveValue('1234,56');
-      expect(input).toHaveAttribute('inputmode', 'decimal');
+      // The iPhone's decimal keypad has no minus sign.
+      expect(input).not.toHaveAttribute('inputmode', 'decimal');
       await user.type(input, '7{Backspace}');
       await user.click(saveButton(section));
       expect(await screen.findByText('No changes to save')).toBeInTheDocument();

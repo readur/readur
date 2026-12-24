@@ -73,7 +73,8 @@ export function MetadataValueInput({
   }
 
   // Numbers are plain text inputs: type="number" hides what it can't read, and which decimal
-  // separator it accepts depends on the browser's language.
+  // separator it accepts depends on the browser's language. Nor inputMode="decimal": the iPhone's
+  // keypad for it has no minus sign.
   return (
     <TextField
       {...shared}
@@ -81,7 +82,6 @@ export function MetadataValueInput({
       onChange={onChange}
       multiline={multiline.current}
       type={field.field_type === 'date' ? 'date' : 'text'}
-      inputMode={field.field_type === 'number' ? 'decimal' : undefined}
     />
   );
 }
