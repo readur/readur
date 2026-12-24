@@ -953,7 +953,7 @@ Only the owner of a document can change its values; administrators can read them
 
 - A user may own 200 fields.
 - A field name has 1 to 255 characters. It must be unique among the user's general fields, or among the fields of the same label; upper and lower case count as different.
-- A description has at most 1000 characters.
+- A description has at most 1000 characters. In a `PUT`, an empty `description` removes it (it is then returned as `""`), and `null` leaves it unchanged.
 - A `select` field has 1 to 100 different options of 1 to 255 characters each, without line breaks or spaces at either end. No other type may have `options`.
 - `PUT` replaces the whole option list. An option that a document still uses cannot be removed or renamed.
 

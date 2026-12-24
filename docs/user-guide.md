@@ -64,7 +64,7 @@ Filtering helps narrow down large document collections. Filter by file type if y
 
 #### Working with Multiple Documents
 
-When you need to perform actions on several documents at once, use the checkboxes to select them. Once selected, you can delete multiple documents, add or remove labels in bulk, [change a metadata value](#changing-several-documents), export a list of the selected documents, or trigger OCR reprocessing if needed. This saves significant time when organizing large numbers of documents.
+When you need to perform actions on several documents at once, use the checkboxes to select them. You can then add labels, [change a metadata value](#changing-several-documents), run OCR again, download the files one after another, or delete the documents. Labels can only be removed one document at a time.
 
 ### Advanced Search
 
@@ -80,7 +80,7 @@ For exact phrase searches, use Exact phrase mode, or put your terms in quotes li
 
 Use the search filters to narrow down results when you have too many matches. Set a date range if you remember roughly when the document was created or uploaded. Filter by file type when you know you're looking for a PDF versus an image. You can also filter by the labels you've applied to documents or by which source they came from.
 
-The search syntax gives you powerful control when you need it. Search for `tag:important invoice` to find invoices you've labeled as important, or `type:pdf contract` to find only PDF files containing the word "contract." Combine multiple techniques: `"project status" tag:urgent 2024` finds documents with the exact phrase "project status" that are labeled urgent and contain "2024."
+There is no syntax such as `tag:` or `type:` in the search box. Use the **Collection** filter for labels and the **Type** filter for file types, together with your search words. For example, search for `contract` and choose PDF under **Type**.
 
 ### Sources and Synchronization
 
@@ -176,7 +176,7 @@ There are several ways to create labels depending on when you think of them. Dur
 
 When viewing individual documents, you can add labels directly from the document detail page. This approach works well when you discover new categorization needs while reviewing content. For efficiency with multiple documents, use bulk operations to create and assign labels to entire sets of documents at once.
 
-Managing labels is straightforward - you can rename labels and all associated documents update automatically. When you discover you have similar or duplicate labels, you can merge them to consolidate your organization scheme. Color management helps maintain visual consistency across your label system.
+Managing labels is straightforward - you can rename labels and all associated documents update automatically. There is no merge function; to combine two labels, see [Combining Labels](labels-and-organization.md#combining-labels). Color management helps maintain visual consistency across your label system.
 
 ### Developing Your Organization Strategy
 
@@ -219,7 +219,7 @@ The type of a field, and whether it is general or belongs to a label, cannot be 
 
 Open a document and choose the **Metadata** tab. It shows your general fields and the fields of the document's labels. If the invoice fields are missing, add the "Invoices" label first. Fill in the fields and click **Save**. To clear a value, empty the field, or choose **Not set** for a Select or Yes / No field.
 
-Saving changes only the fields you edited. If an assistant or another browser tab has changed a different field in the meantime, both changes are kept.
+Saving changes only the fields you edited. If you leave the document with unsaved changes, Readur asks first. If an assistant or another browser tab has changed a different field in the meantime, both changes are kept.
 
 Type amounts with a decimal comma or a decimal point, whatever your language:
 
@@ -228,43 +228,57 @@ Type amounts with a decimal comma or a decimal point, whatever your language:
 | `1234,56` or `1234.56` | 1234.56 |
 | `1.234,56`, `1,234.56` or `1 234,56` | 1234.56 |
 | `0,125` | 0.125 |
-| `1.234` or `1,234` | Refused: it could mean 1234 or 1.234. Type `1234`, or `1,2340` |
+| `1.234` or `1,234` | Refused: it could mean 1234 or 1.234. Type `1234` or `1,2340` |
+| `1234,567` | Refused for the same reason. Type `1234567` or `1234,5670` |
 
-Leave out the currency sign, and use at most 15 digits. A value that cannot be read is marked with an error, and nothing is saved until you correct it.
+A number is refused when its only separator is a comma or point with exactly three digits after it, unless only zeros come before it. Leave out the currency sign, and use at most 15 digits. A value that cannot be read is marked with an error, and nothing is saved until you correct it.
 
 Only the owner of a document can change its metadata. Administrators can read it.
 
 ### Filtering by Metadata
 
-In the library and on the search page, open the **Metadata** filter and choose a field. What you can ask depends on its type:
+In the library and on the search page, open the **Metadata** filter. Choose a field under **Add a filter**, enter what to look for, and click **Apply**. What you can enter depends on the type of the field:
 
 | Field type | You can filter by |
 |------------|-------------------|
-| Text | A text the value contains, in upper or lower case |
-| Number | A minimum, a maximum or both |
-| Date | A first day, a last day or both |
-| Select | One option, or **Is not** to leave an option out |
-| Yes / No | Yes, No, or **No or not set** |
+| Text | **Contains**: a text in the value, in upper or lower case |
+| Number, Date | **From**, **To** or both |
+| Select | **Is** or **Is not**, and one of the options |
+| Yes / No | **Yes**, **No** or **No or not set** |
 
-Every field also offers **No value**, which finds the documents where it is not filled in.
+Every field also offers **No value**, which finds the documents where it is not filled in. For a Select field it is under **Is**.
 
-For example, to find what you still owe one supplier from the third quarter, add these conditions:
+For example, to find what you still owe one supplier from the third quarter, add these conditions, with **Apply** after each one:
 
-1. Supplier contains `example supplies`
-2. Document date from 1 July to 30 September
-3. Amount from 1000
-4. Paid is **No or not set**
+1. Supplier: **Contains** `example supplies`
+2. Document date: **From** 1 July, **To** 30 September
+3. Amount: **From** 1000
+4. Paid: **No or not set**
 
 Choose **No or not set** rather than **No** here. **No** finds only invoices that someone has marked as not paid, and misses those where nobody has filled in the field.
 
-A document must meet all conditions; there is no "or" between them. A filter on a label's field only finds documents that carry the label, so **No value** for Amount lists invoices without an amount, not every other document.
+A document must meet all conditions; there is no "or" between them. You can combine up to 10, and a range with both ends counts as two. If you add a condition for a field that already has one, the new one replaces it, with two exceptions:
+
+- Several **Contains** conditions for a field are kept together, and so are several **Is not** conditions.
+- Adding the other end of a range keeps the end you already have.
+
+A filter on a label's field only finds documents that carry the label, so **No value** for Amount lists invoices without an amount, not every other document.
+
+The filters are part of the page address, so you can bookmark them. If the metadata part of such a link is damaged, the list shows no documents and the Metadata filter shows the condition "Unreadable filter". Remove it to see documents again.
 
 ### Changing Several Documents
 
-To mark a batch of invoices as paid, select them in the list, click **Edit metadata**, choose the field Paid and the value Yes. To remove a value from all of them, choose **Clear value**.
+To mark a batch of invoices as paid:
+
+1. Tick the invoices in the list and click **Edit metadata**. The button appears once you have defined a metadata field.
+2. Under **Field**, choose Paid.
+3. Leave **Set a value** selected, and choose Yes under **Value**. This replaces the value of documents that already have one.
+4. Click the button at the bottom, which says what will happen, such as **Set Paid on 30 documents**.
+
+To remove a value instead, choose **Clear the value** in step 3. The button then says **Clear Paid on 30 documents**.
 
 - The change applies to the documents you selected on the current page, not to every document the filter finds. A page shows at most 100 documents.
-- You can choose from your general fields and the fields of labels that every selected document carries. If Paid is missing, at least one selected document does not have the "Invoices" label.
+- **Field** offers your general fields and the fields of labels that every selected document carries. If Paid is missing, at least one selected document does not have the "Invoices" label.
 - All selected documents are changed or, if the server refuses one of them, none.
 - You can only change your own documents. This also holds for administrators.
 
@@ -434,7 +448,7 @@ Apply labels immediately after uploading documents while the content is fresh in
 
 ### Maximizing Search Effectiveness
 
-Combine text searches with filters to get more precise results, especially when working with large document collections. Save frequently used search queries as Smart Collections to avoid retyping complex searches. Invest time in learning the search syntax - advanced operators like boolean logic and field-specific searches become invaluable as your document collection grows.
+Combine text searches with filters to get more precise results, especially when working with large document collections. Bookmark a search you use often: its address holds the search words and the filters. The operators of [Operators mode](#boolean-operators-search) help as your document collection grows.
 
 Keep an eye on processing status to ensure all documents have been indexed. Unprocessed documents won't appear in search results, which can be confusing if you're expecting to find recently uploaded content.
 
