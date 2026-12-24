@@ -14,6 +14,8 @@ export interface MetadataDraft {
   /** Edited fields only. Drafts of fields that stopped applying are kept in case they return. */
   drafts: MetadataDrafts;
   setDraft: (fieldId: string, text: string) => void;
+  /** Tells whether a date is half typed; it has no text yet, and so no draft. */
+  setHalfTyped: (halfTyped: boolean) => void;
   /** Names for the fields, by id, telling apart those that share one. */
   labels: Map<string, string>;
   /** Something typed is not saved, including edits to fields that are not on screen. */
@@ -44,6 +46,7 @@ export function useMetadataDraft(
 ): MetadataDraft {
   const { t, i18n } = useTranslation();
   const [drafts, setDrafts] = useState<MetadataDrafts>({});
+  const [halfTyped, setHalfTyped] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<{
     error: unknown;
@@ -124,11 +127,14 @@ export function useMetadataDraft(
   return {
     drafts,
     setDraft,
+    setHalfTyped,
     labels,
     // A kept draft may have become what is stored, for example by a change from another tab.
-    isDirty: Object.entries(drafts).some(
-      ([id, text]) => isSaving || isHidden(id) || text !== storedText(id),
-    ),
+    isDirty:
+      halfTyped ||
+      Object.entries(drafts).some(
+        ([id, text]) => isSaving || isHidden(id) || text !== storedText(id),
+      ),
     hiddenEdits: Object.keys(drafts)
       .filter(isHidden)
       .map((id) => knownLabels.current.get(id) ?? id),

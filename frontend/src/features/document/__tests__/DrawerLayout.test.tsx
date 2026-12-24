@@ -197,6 +197,16 @@ describe('document drawer: labels', () => {
     expect(within(group).getByRole('button', { name: 'Edit labels' })).toBeInTheDocument();
   });
 
+  it('shows the labels of someone else’s document without a way to change them', async () => {
+    load(makeDocument({ user_id: 'someone-else' }));
+    docLabels([tax], [receipts]);
+    renderDrawer();
+    await title();
+    const group = screen.getByRole('group', { name: 'Labels' });
+    expect(await within(group).findByText('Tax')).toBeInTheDocument();
+    expect(within(group).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('offers "Add label" when there are none, saves each change at once and tells the sidebar', async () => {
     const user = userEvent.setup();
     const changed = vi.fn();

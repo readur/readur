@@ -6,7 +6,11 @@ import { AuthContext } from '../../../contexts/AuthContext';
 import type { Document, OcrResponse } from '../../../services/api';
 import { ToastProvider } from '../../../ui';
 import type { UserRole } from '../../../types/generated';
-import { DocumentDrawerProvider, useRegisterDocumentList, type DocumentListProvider } from '../drawer/DocumentDrawerContext';
+import {
+  DocumentDrawerProvider,
+  useRegisterDocumentList,
+  type DocumentListProvider,
+} from '../drawer/DocumentDrawerContext';
 import { DocumentDrawerHost } from '../drawer/DocumentDrawerHost';
 
 export const makeDocument = (overrides: Partial<Document> = {}): Document => ({
@@ -44,12 +48,25 @@ export const makeOcr = (overrides: Partial<OcrResponse> = {}): OcrResponse => ({
   ...overrides,
 });
 
-export const testUser = { id: 'user-1', username: 'ada', email: 'ada@example.com', role: 'user' as UserRole };
+export const testUser = {
+  id: 'user-1',
+  username: 'ada',
+  email: 'ada@example.com',
+  role: 'user' as UserRole,
+};
 
 /** jsdom has no object URLs; give each blob a fake one. */
 export function stubObjectUrls() {
-  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: vi.fn(() => 'blob:fake') });
-  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: vi.fn() });
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => 'blob:fake'),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
 }
 
 export function stubClipboard() {
@@ -68,7 +85,13 @@ export function LocationProbe() {
   );
 }
 
-export function Providers({ children, user = testUser }: { children: ReactNode; user?: typeof testUser | null }) {
+export function Providers({
+  children,
+  user = testUser,
+}: {
+  children: ReactNode;
+  user?: typeof testUser | null;
+}) {
   const auth = { user, loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn() };
   return (
     <ToastProvider>
@@ -85,21 +108,32 @@ function ListPage({ list }: { list?: DocumentListProvider }) {
 export interface RenderDrawerOptions {
   /** The page URL with the drawer open on it. */
   path?: string;
+  /** The page visited before it. */
+  from?: string;
+  /** Rendered next to the page, inside the router. */
+  extra?: ReactNode;
   /** What the page under the drawer registers (its rows, for ↑/↓ and row updates). */
   list?: DocumentListProvider;
   user?: typeof testUser | null;
 }
 
 /** The document drawer over a stand-in page at `path` (default `/documents?document=doc-1`). */
-export function renderDrawer({ path = '/documents?document=doc-1', list, user = testUser }: RenderDrawerOptions = {}) {
+export function renderDrawer({
+  path = '/documents?document=doc-1',
+  from,
+  extra,
+  list,
+  user = testUser,
+}: RenderDrawerOptions = {}) {
   return render(
     <Providers user={user}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={from ? [from, path] : [path]}>
         <DocumentDrawerProvider>
           <Routes>
             <Route path="*" element={<ListPage list={list} />} />
           </Routes>
           <DocumentDrawerHost />
+          {extra}
         </DocumentDrawerProvider>
       </MemoryRouter>
     </Providers>,

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
+import { useNavigate, type NavigateFunction } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as apiModule from '../../../services/api';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
@@ -518,6 +519,69 @@ describe('leaving the drawer with unsaved edits', () => {
     await leave(user);
     await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(url()).toBe('/documents'));
+  });
+
+  describe('by an address that changes on its own', () => {
+    let go: NavigateFunction;
+    const Navigator = () => {
+      go = useNavigate();
+      return null;
+    };
+    const start = async (user: User) => {
+      load(metadata());
+      const section = await openMetadataTab(user, {
+        from: '/home',
+        path: '/documents?document=doc-1',
+        extra: <Navigator />,
+      });
+      return section;
+    };
+
+    it.each([
+      ['Back', () => go(-1), '/home'],
+      [
+        'a link to another document',
+        () => go('/documents?document=doc-2'),
+        '/documents?document=doc-2',
+      ],
+    ])(
+      'asks after %s, returns to the edits, or lets them go',
+      async (_name, leave, destination) => {
+        const user = userEvent.setup();
+        const section = await start(user);
+        await user.type(textbox(section, 'Proveedor'), 'ACME');
+        act(leave);
+        await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+        await waitFor(() => expect(url()).toBe('/documents?document=doc-1'));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        expect(textbox(section, 'Proveedor')).toHaveValue('ACME');
+
+        act(leave);
+        await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
+        await waitFor(() => expect(section).not.toBeInTheDocument());
+        expect(url()).toBe(destination);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      },
+    );
+
+    it('goes at once without edits', async () => {
+      const section = await start(userEvent.setup());
+      act(() => go(-1));
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('asks about a date that is only half typed', async () => {
+    load(metadata({ fields: [dueDate] }));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const input = within(section).getByLabelText('Fecha factura');
+    Object.defineProperty(input, 'validity', { value: { badInput: true }, configurable: true });
+    act(() => input.focus());
+    await user.keyboard('1');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await question()).toBeInTheDocument();
   });
 
   it('asks before ↓ moves to the next document', async () => {

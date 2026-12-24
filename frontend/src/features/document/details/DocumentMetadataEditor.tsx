@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Facts } from '../../../ui';
 import type {
@@ -6,7 +6,12 @@ import type {
   DocumentMetadataValueInput,
   MetadataField,
 } from '../../../types/generated';
-import { focusFirstInvalid, readMetadataForm, valueToDraft } from '../../metadata/draft';
+import {
+  focusFirstInvalid,
+  hasHalfTypedDate,
+  readMetadataForm,
+  valueToDraft,
+} from '../../metadata/draft';
 import { MetadataValueInput } from '../../metadata/MetadataValueInput';
 import { metadataValueLabel } from '../../metadata/metadataData';
 import shared from '../../settings/shared/shared.module.css';
@@ -32,6 +37,12 @@ export function DocumentMetadataEditor({
   const headingId = useId();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const stored = new Map(metadata.values.map((entry) => [entry.field_id, entry.value]));
+  const formRef = useRef<HTMLFormElement>(null);
+  const { setHalfTyped } = draft;
+  // A field that goes away takes its half-typed date with it.
+  useEffect(() => {
+    setHalfTyped(formRef.current !== null && hasHalfTypedDate(formRef.current));
+  }, [metadata.fields, setHalfTyped]);
   const labelOf = (field: MetadataField) => draft.labels.get(field.id) ?? field.name;
 
   if (metadata.fields.length === 0) return null;
@@ -77,7 +88,15 @@ export function DocumentMetadataEditor({
 
   return (
     <Card as="section" padding="sm" aria-labelledby={headingId}>
-      <form className={styles.card} onSubmit={handleSubmit} noValidate>
+      <form
+        ref={formRef}
+        className={styles.card}
+        onSubmit={handleSubmit}
+        // Typing part of a date fires no change or input event.
+        onKeyUp={(e) => setHalfTyped(hasHalfTypedDate(e.currentTarget))}
+        onBlur={(e) => setHalfTyped(hasHalfTypedDate(e.currentTarget))}
+        noValidate
+      >
         {title}
         <div className={styles.grid}>
           {metadata.fields.map((field) => (

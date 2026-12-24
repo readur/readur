@@ -44,7 +44,7 @@ import {
 } from './DocumentDrawerContext';
 import { DrawerActions, DrawerHead } from './DrawerHead';
 import { DrawerLabels } from './DrawerLabels';
-import { UnsavedChangesGuard, useUnsavedChanges } from './UnsavedChanges';
+import { UnsavedChangesGuard, useUnsavedChanges, type ConfirmLeave } from './UnsavedChanges';
 import { PREVIEW_MIN, usePreviewHeight } from './usePreviewHeight';
 import { ocrRetryOutcome } from '../../../lib/ocrRetry';
 import styles from './DocumentDrawer.module.css';
@@ -71,7 +71,28 @@ export interface DocumentDrawerProps {
  * Everything about one document in a drawer over the current page: status, facts and actions,
  * labels, the file itself, then its text, details, metadata, comments and share links in tabs.
  */
-export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerProps) {
+export function DocumentDrawer({ id, isOpen, ...rest }: DocumentDrawerProps) {
+  return (
+    <UnsavedChangesGuard target={isOpen ? id : null}>
+      {(shown, confirmLeave) => (
+        <DrawerPanel
+          id={shown ?? id}
+          isOpen={shown !== null}
+          confirmLeave={confirmLeave}
+          {...rest}
+        />
+      )}
+    </UnsavedChangesGuard>
+  );
+}
+
+function DrawerPanel({
+  id,
+  isOpen,
+  onClose,
+  onStep,
+  confirmLeave,
+}: DocumentDrawerProps & { confirmLeave: ConfirmLeave }) {
   const { t } = useTranslation();
   const list = useDocumentList();
   const [tab, setTab] = useState<DocumentTab>('text');
@@ -91,38 +112,34 @@ export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerPr
   const name = title ?? list?.peek?.(id)?.name ?? t('document.drawer.title', 'Document');
 
   return (
-    <UnsavedChangesGuard>
-      {(confirmLeave) => (
-        <SlideOver
-          title={<TruncatedText>{name}</TruncatedText>}
-          isOpen={isOpen}
-          onOpenChange={(open) => !open && confirmLeave(onClose)}
-          onNavigate={
-            list && index >= 0
-              ? (direction) => {
-                  const next = list.ids[index + (direction === 'next' ? 1 : -1)];
-                  if (next) confirmLeave(() => onStep(next));
-                }
-              : undefined
-          }
-          resizable
-          storageKey="document"
-          defaultShare={0.6}
-          layout="fill"
-        >
-          <DocumentBody
-            key={id}
-            id={id}
-            list={list}
-            tab={tab}
-            onTabChange={setTab}
-            delayPreview={stepped}
-            onTitle={setTitle}
-            onClose={onClose}
-          />
-        </SlideOver>
-      )}
-    </UnsavedChangesGuard>
+    <SlideOver
+      title={<TruncatedText>{name}</TruncatedText>}
+      isOpen={isOpen}
+      onOpenChange={(open) => !open && confirmLeave(onClose)}
+      onNavigate={
+        list && index >= 0
+          ? (direction) => {
+              const next = list.ids[index + (direction === 'next' ? 1 : -1)];
+              if (next) confirmLeave(() => onStep(next));
+            }
+          : undefined
+      }
+      resizable
+      storageKey="document"
+      defaultShare={0.6}
+      layout="fill"
+    >
+      <DocumentBody
+        key={id}
+        id={id}
+        list={list}
+        tab={tab}
+        onTabChange={setTab}
+        delayPreview={stepped}
+        onTitle={setTitle}
+        onClose={onClose}
+      />
+    </SlideOver>
   );
 }
 
@@ -166,7 +183,7 @@ function DocumentBody({
   );
   const metadataDraft = useMetadataDraft(metadataState, labelNames);
   useUnsavedChanges(metadataDraft.isDirty);
-  const canEditMetadata = Boolean(user && doc && user.id === doc.user_id);
+  const isOwner = Boolean(user && doc && user.id === doc.user_id);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
@@ -384,6 +401,7 @@ function DocumentBody({
       <DrawerLabels
         labels={labels}
         tags={doc.tags ?? []}
+        editable={isOwner}
         onSave={(next) => void saveLabels(next)}
       />
 
@@ -468,7 +486,7 @@ function DocumentBody({
                 <DocumentMetadataEditor
                   metadata={metadata}
                   draft={metadataDraft}
-                  editable={canEditMetadata}
+                  editable={isOwner}
                   onSave={(values) => void saveMetadata(values)}
                 />
               </Suspense>

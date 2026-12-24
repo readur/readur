@@ -26,7 +26,10 @@ function numberFromDraft(raw: string, lng: string, t: TFunction): DraftResult {
         value: raw.trim(),
         whole: formatDecimal(parsed.readings.whole, lng),
         // Four decimals, because three are what made it ambiguous.
-        decimal: formatDecimal(parsed.readings.decimal, lng, 4),
+        decimal: new Intl.NumberFormat(lng, {
+          useGrouping: false,
+          minimumFractionDigits: 4,
+        }).format(parsed.readings.decimal),
         defaultValue: '“{{value}}” can be read two ways. Enter {{whole}} or {{decimal}}.',
       }),
     };
@@ -94,10 +97,18 @@ export function draftToValue(
   }
 }
 
+/** A half-typed date has an empty value, so only the input itself can tell it from an empty one. */
+const isHalfTyped = (input: unknown): input is HTMLInputElement =>
+  input instanceof HTMLInputElement && input.type === 'date' && input.validity.badInput;
+
+/** Whether `form` holds a date nobody finished typing. */
+export function hasHalfTypedDate(form: HTMLFormElement): boolean {
+  return [...form.elements].some(isHalfTyped);
+}
+
 /**
  * The changes a form of `MetadataValueInput`s holds, or an error per field. Each input must be
- * named by its field id: a half-typed date has an empty value and may never fire a change, so only
- * the input itself can tell it from a cleared one.
+ * named by its field id, to find the dates that are half typed.
  */
 export function readMetadataForm(
   form: HTMLFormElement,
@@ -110,9 +121,7 @@ export function readMetadataForm(
   const values: DocumentMetadataValueInput[] = [];
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    const input = form.elements.namedItem(field.id);
-    const halfTyped =
-      field.field_type === 'date' && input instanceof HTMLInputElement && input.validity.badInput;
+    const halfTyped = isHalfTyped(form.elements.namedItem(field.id));
     if (!halfTyped && drafts[field.id] === undefined) continue;
     const result = halfTyped
       ? invalidDate(t)

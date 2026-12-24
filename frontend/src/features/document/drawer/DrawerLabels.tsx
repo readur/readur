@@ -11,12 +11,14 @@ import styles from './DocumentDrawer.module.css';
 export interface DrawerLabelsProps {
   labels: UseDocumentLabelsResult;
   tags: string[];
+  /** Only a document's owner may change its labels. */
+  editable: boolean;
   /** Saves `next`, reporting a failure; the chips update at once. */
   onSave: (next: LabelData[]) => void;
 }
 
 /** Tags and labels as chips (× removes a label), and an editor that saves every change at once. */
-export function DrawerLabels({ labels, tags, onSave }: DrawerLabelsProps) {
+export function DrawerLabels({ labels, tags, editable, onSave }: DrawerLabelsProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const empty = labels.labels.length === 0 && tags.length === 0;
@@ -34,11 +36,11 @@ export function DrawerLabels({ labels, tags, onSave }: DrawerLabelsProps) {
             key={label.id}
             label={label}
             size="medium"
-            deletable={!editing}
+            deletable={editable && !editing}
             onDelete={(id) => onSave(labels.labels.filter((l) => l.id !== id))}
           />
         ))}
-        {labels.failed ? null : (
+        {labels.failed || !editable ? null : (
           <Button
             variant="ghost"
             size="sm"
@@ -66,8 +68,11 @@ export function DrawerLabels({ labels, tags, onSave }: DrawerLabelsProps) {
           {t('document.labels.loadFailed', "Couldn't load the labels.")}
         </Notice>
       ) : null}
-      {editing ? (
-        <section className={styles.labelEditor} aria-label={t('document.labels.editor', 'Edit labels')}>
+      {editable && editing ? (
+        <section
+          className={styles.labelEditor}
+          aria-label={t('document.labels.editor', 'Edit labels')}
+        >
           <LabelSelector
             selectedLabels={labels.labels}
             availableLabels={labels.available}

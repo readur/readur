@@ -47,6 +47,10 @@ test.describe('Document metadata', () => {
 
   const openMetadata = async (page: Page): Promise<Locator> => {
     await page.goto(`/documents?document=${docId}`);
+    return metadataTab(page);
+  };
+
+  const metadataTab = async (page: Page): Promise<Locator> => {
     const drawer = page.getByRole('dialog', { name });
     await drawer.getByRole('tab', { name: 'Metadata' }).click({ timeout: TIMEOUTS.medium });
     const section = drawer.getByRole('region', { name: 'Custom metadata' });
@@ -114,6 +118,32 @@ test.describe('Document metadata', () => {
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('option', { name: 'EUR' })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`document=${docId}`));
+  });
+
+  test('asks before Back drops unsaved edits', async ({ dynamicUserPage: page }) => {
+    await page.goto('/documents');
+    // Opened by a click: after a page load, Back would leave the app instead.
+    await helpers.openDocumentCard(name);
+    const section = await metadataTab(page);
+    const amount = section.getByRole('textbox', { name: 'Amount' });
+    await amount.pressSequentially('12');
+    await page.goBack();
+    const question = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await question.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(page).toHaveURL(new RegExp(`document=${docId}`));
+    await expect(amount).toHaveValue('12');
+    await page.goBack();
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(section).toBeHidden();
+  });
+
+  test('asks before Escape drops a half-typed date', async ({ dynamicUserPage: page }) => {
+    const section = await openMetadata(page);
+    await section.getByLabel('Due').focus();
+    await page.keyboard.type('12');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeVisible();
   });
 
   test('asks before Escape drops unsaved edits', async ({ dynamicUserPage: page }) => {
