@@ -219,7 +219,7 @@ The type of a field, and whether it is general or belongs to a label, cannot be 
 
 Open a document and choose the **Metadata** tab. It shows your general fields and the fields of the document's labels. If the invoice fields are missing, add the "Invoices" label first. Fill in the fields and click **Save**. To clear a value, empty the field, or choose **Not set** for a Select or Yes / No field.
 
-Saving changes only the fields you edited. If you leave the document with unsaved changes, Readur asks first. If an assistant or another browser tab has changed a different field in the meantime, both changes are kept.
+Saving changes only the fields you edited. If you leave the document with unsaved changes, Readur asks first. If the document loses a field you have edited, for example because you take its label off, the tab names the field. What you entered is still there if the field returns before you close the document. If an assistant or another browser tab has changed a different field in the meantime, both changes are kept.
 
 Type amounts with a decimal comma or a decimal point, whatever your language:
 
@@ -260,7 +260,7 @@ Choose **No or not set** rather than **No** here. **No** finds only invoices tha
 A document must meet all conditions; there is no "or" between them. You can combine up to 10, and a range with both ends counts as two. If you add a condition for a field that already has one, the new one replaces it, with two exceptions:
 
 - Several **Contains** conditions for a field are kept together, and so are several **Is not** conditions.
-- Adding the other end of a range keeps the end you already have.
+- Adding the other end of a range keeps the end you already have, unless the start would then lie after the end.
 
 A filter on a label's field only finds documents that carry the label, so **No value** for Amount lists invoices without an amount, not every other document.
 

@@ -30,6 +30,7 @@ use crate::{
         (status = 200, description = "Document uploaded successfully", body = DocumentUploadResponse),
         (status = 400, description = "Bad request"),
         (status = 401, description = "Unauthorized"),
+        (status = 409, description = "The user already has a file with this content"),
         (status = 413, description = "File too large"),
         (status = 500, description = "Internal server error")
     )

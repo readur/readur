@@ -38,7 +38,7 @@ The search engine delivers results in milliseconds, even when you have thousands
 
 Filter your results by date, document type, file size, or custom labels you've created. The fuzzy matching is particularly helpful with scanned documents - search for "receipt" and find documents even when the OCR read it as "rec3ipt".
 
-Save your frequently used searches as Smart Collections. These automatically update as you add new documents, so you set up the search once and relevant documents appear there automatically.
+Bookmark the searches you use often: the address holds the search words and the filters. To keep a fixed set of documents together, save them as a collection.
 
 ### Flexible Organization Without the Complexity
 

@@ -5,7 +5,10 @@ import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
 import { formatDate } from '../document/format';
 import { formatDecimal } from './number';
 
-/** Dispatched on `window` after document metadata values are saved, so filter choices refresh. */
+/**
+ * Dispatched on `window` after metadata values are saved, or a bulk edit is refused as outdated, so
+ * filter choices and filtered lists refresh.
+ */
 export const METADATA_CHANGED_EVENT = 'readur:metadata-changed';
 
 export function notifyMetadataChanged(): void {

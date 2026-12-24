@@ -197,8 +197,9 @@ fn generate_search_suggestions(query: &str) -> Vec<String> {
     suggestions.into_iter().take(3).collect()
 }
 
-/// MIME type, tag and metadata value facets for the documents `user` can see. Shared by
-/// `GET /api/search/facets` and the MCP `get_search_facets` tool.
+/// MIME type and tag facets for the documents `user` can see, and value facets of the user's own
+/// metadata fields. Shared by `GET /api/search/facets` and the MCP `get_search_facets`
+/// tool.
 pub async fn load_search_facets(
     state: &AppState,
     user: &User,
