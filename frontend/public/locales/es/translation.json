@@ -1151,7 +1151,8 @@
       "delete": {
         "title": "Eliminar Etiqueta",
         "message": "¿Estás seguro de que quieres eliminar la etiqueta \"{{name}}\"?",
-        "inUseWarning": " Esta etiqueta está actualmente en uso por {{count}} documento(s).",
+        "inUseWarning": " Esta etiqueta está actualmente en uso en {{count}} documentos.",
+        "inUseWarning_one": " Esta etiqueta está actualmente en uso en 1 documento.",
         "metadataWarning": "También se eliminan los campos de metadatos de esta etiqueta y sus valores en todos los documentos."
       }
     },
@@ -3441,7 +3442,7 @@
       "invalidFieldName": "Nombre de campo de metadatos no válido",
       "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
       "invalidOptions": "Opciones de campo no válidas",
-      "optionInUse": "Una opción de selección sigue en uso por valores de documentos",
+      "optionInUse": "Hay documentos que aún usan una opción que quitaste o renombraste, incluidos los que ya no llevan la etiqueta del campo. Cambia primero sus valores.",
       "maxFields": "Se alcanzó el máximo de campos de metadatos",
       "invalidValue": "Valor de metadatos no válido",
       "duplicateFieldValue": "Un campo de metadatos aparece más de una vez",

@@ -1250,7 +1250,8 @@
       "delete": {
         "title": "Delete Label",
         "message": "Are you sure you want to delete the label \"{{name}}\"?",
-        "inUseWarning": " This label is currently used by {{count}} document(s).",
+        "inUseWarning": " This label is currently used by {{count}} documents.",
+        "inUseWarning_one": " This label is currently used by 1 document.",
         "metadataWarning": "Metadata fields that belong to this label are deleted too, along with their values on all documents."
       }
     },
@@ -3441,7 +3442,7 @@
       "invalidFieldName": "Invalid metadata field name",
       "descriptionTooLong": "Descriptions can be at most 1000 characters.",
       "invalidOptions": "Invalid field options",
-      "optionInUse": "A select option is still used by document values",
+      "optionInUse": "Documents still use an option you removed or renamed. This includes documents that no longer carry the field's label. Change their values first.",
       "maxFields": "Maximum number of metadata fields reached",
       "invalidValue": "Invalid metadata value",
       "duplicateFieldValue": "A metadata field is listed more than once",

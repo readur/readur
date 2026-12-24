@@ -1250,7 +1250,8 @@
       "delete": {
         "title": "Supprimer l'étiquette",
         "message": "Êtes-vous sûr de vouloir supprimer l'étiquette \"{{name}}\" ?",
-        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} document(s).",
+        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} documents.",
+        "inUseWarning_one": " Cette étiquette est actuellement utilisée par {{count}} document.",
         "metadataWarning": "Les champs de métadonnées de cette étiquette et leurs valeurs dans tous les documents sont également supprimés."
       }
     },
@@ -2324,7 +2325,7 @@
       "deletedSome": "{{deleted}} documents sur {{requested}} supprimés",
       "editMetadata": "Modifier les métadonnées",
       "metadataTitle": "Modifier les métadonnées de {{count}} documents",
-      "metadataTitle_one": "Modifier les métadonnées de 1 document",
+      "metadataTitle_one": "Modifier les métadonnées de {{count}} document",
       "metadataField": "Champ",
       "metadataFieldPlaceholder": "Choisissez un champ",
       "metadataNoFields": "Aucun champ ne s’applique à tous",
@@ -2338,13 +2339,13 @@
       "metadataValueRequired": "Saisissez une valeur. Pour retirer la valeur actuelle, choisissez « Effacer la valeur ».",
       "metadataApply": "Appliquer",
       "metadataSetOn": "Définir « {{name}} » sur {{count}} documents",
-      "metadataSetOn_one": "Définir « {{name}} » sur 1 document",
+      "metadataSetOn_one": "Définir « {{name}} » sur {{count}} document",
       "metadataClearOn": "Effacer « {{name}} » sur {{count}} documents",
-      "metadataClearOn_one": "Effacer « {{name}} » sur 1 document",
+      "metadataClearOn_one": "Effacer « {{name}} » sur {{count}} document",
       "metadataWasSet": "« {{name}} » défini sur {{count}} documents",
-      "metadataWasSet_one": "« {{name}} » défini sur 1 document",
+      "metadataWasSet_one": "« {{name}} » défini sur {{count}} document",
       "metadataWasCleared": "« {{name}} » effacé sur {{count}} documents",
-      "metadataWasCleared_one": "« {{name}} » effacé sur 1 document"
+      "metadataWasCleared_one": "« {{name}} » effacé sur {{count}} document"
     },
     "cancel": "Annuler",
     "columns": {
@@ -2391,7 +2392,7 @@
       "metadataValue": "Valeur",
       "noMetadataFields": "Aucun champ de métadonnées pour l’instant. Vous pouvez en créer dans les paramètres.",
       "documentCount": "{{count}} documents",
-      "documentCount_one": "1 document",
+      "documentCount_one": "{{count}} document",
       "addCondition": "Ajouter un filtre",
       "chooseField": "Choisissez un champ",
       "apply": "Appliquer",
@@ -3441,7 +3442,7 @@
       "invalidFieldName": "Nom de champ de métadonnées non valide",
       "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
       "invalidOptions": "Options de champ non valides",
-      "optionInUse": "Une option de liste est encore utilisée par des valeurs de documents",
+      "optionInUse": "Des documents utilisent encore une option retirée ou renommée, y compris ceux qui ne portent plus l’étiquette du champ. Modifiez d’abord leurs valeurs.",
       "maxFields": "Nombre maximal de champs de métadonnées atteint",
       "invalidValue": "Valeur de métadonnées non valide",
       "duplicateFieldValue": "Un champ de métadonnées est listé plusieurs fois",

@@ -303,7 +303,7 @@ describe('MetadataSection', () => {
     let dialog = await screen.findByRole('alertdialog', { name: 'Delete metadata field' });
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(
-      await within(dialog).findByText('A select option is still used by document values'),
+      await within(dialog).findByText(/^Documents still use an option you removed or renamed\./),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
