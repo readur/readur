@@ -28,6 +28,7 @@ const DEFAULT_OCR_CHARS: u32 = 20_000;
 const MAX_OCR_CHARS: u32 = 100_000;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
 pub struct ListDocumentsParams {
     /// Maximum number of documents to return (default 25, max 100).
     pub limit: Option<u32>,

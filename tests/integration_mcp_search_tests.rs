@@ -289,15 +289,12 @@ async fn misspelt_filters_are_refused_by_name() {
         assert!(text(&refused).contains("metdata"), "{tool}: {refused}");
     }
 
-    // Some clients send a dummy argument to tools that take none.
-    let dummy = ctx
-        .mcp_call_tool(
-            &token,
-            "list_metadata_schema",
-            json!({ "random_string": "" }),
-        )
-        .await;
-    assert_eq!(dummy["isError"], json!(false), "{dummy}");
+    // Tools without filters ignore arguments of the client's own.
+    for tool in ["list_metadata_schema", "list_labels"] {
+        let extra = json!({ "sessionId": "abc" });
+        let accepted = ctx.mcp_call_tool(&token, tool, extra).await;
+        assert_eq!(accepted["isError"], json!(false), "{tool}: {accepted}");
+    }
 }
 
 #[tokio::test]

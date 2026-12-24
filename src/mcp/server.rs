@@ -85,22 +85,20 @@ impl ReadurMcp {
     }
 }
 
-/// The arguments `tool` does not declare in its input schema. Tools that take none ignore what
-/// they are sent: there is nothing to misspell, and some clients always send a dummy argument.
+/// The arguments `tool` does not have, if its schema says it takes no others.
 fn unknown_arguments<'a>(tool: &Tool, request: &'a CallToolRequestParams) -> Vec<&'a str> {
-    let Some(declared) = tool
+    if tool.input_schema.get("additionalProperties") != Some(&false.into()) {
+        return Vec::new();
+    }
+    let declared = tool
         .input_schema
         .get("properties")
-        .and_then(|properties| properties.as_object())
-        .filter(|properties| !properties.is_empty())
-    else {
-        return Vec::new();
-    };
+        .and_then(|properties| properties.as_object());
     request
         .arguments
         .iter()
         .flat_map(|arguments| arguments.keys())
-        .filter(|name| !declared.contains_key(*name))
+        .filter(|name| declared.is_none_or(|declared| !declared.contains_key(*name)))
         .map(String::as_str)
         .collect()
 }
@@ -120,8 +118,9 @@ impl ServerHandler for ReadurMcp {
         .with_instructions(INSTRUCTIONS)
     }
 
-    /// Refuses misspelt arguments before running the tool. Ignoring one would, for a filter, list
-    /// documents it was meant to exclude, and serde cannot refuse them where filters are flattened.
+    /// Refuses misspelt filters: ignoring one would list documents it was meant to exclude. serde
+    /// cannot do it where filters are flattened, so the schemas of those tools say it, and this
+    /// enforces it. Other tools ignore extra arguments, which some clients always send.
     async fn call_tool(
         &self,
         request: CallToolRequestParams,

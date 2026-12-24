@@ -80,7 +80,7 @@ Point the client at `https://readur.example.com/api/mcp` using the Streamable HT
 
 ## Available tools
 
-Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more. A misspelt argument is refused, and the error names it; tools that take no arguments ignore any they are sent.
+Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more. The document list and search tools refuse a misspelt argument by name, because an ignored filter would return too many documents; the other tools ignore arguments they do not have.
 
 ### Account and server
 

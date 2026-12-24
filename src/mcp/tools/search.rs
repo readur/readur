@@ -58,6 +58,7 @@ impl From<FilterParams> for DocumentFilters {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
 pub struct SearchDocumentsParams {
     /// Text to search for in document content and OCR-extracted text (at
     /// least 2 characters, unless a filter is given).
@@ -99,6 +100,7 @@ impl From<McpSearchMode> for SearchMode {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
 pub struct EnhancedSearchParams {
     /// Text to search for in document content and OCR-extracted text (at
     /// least 2 characters, unless a filter is given).
