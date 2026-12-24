@@ -283,6 +283,11 @@ fn validate_name(name: &str) -> Result<(), MetadataError> {
             "Name cannot start or end with whitespace",
         ));
     }
+    if name.contains(char::is_control) {
+        return Err(MetadataError::invalid_field_name(
+            "Name cannot contain line breaks or other control characters",
+        ));
+    }
     Ok(())
 }
 
@@ -498,6 +503,7 @@ mod tests {
             (name(MAX_METADATA_NAME_CHARS + 1), None, false),
             (" ".to_string(), None, false),
             ("Amount ".to_string(), None, false),
+            ("Amount\nTotal".to_string(), None, false),
             ("Invoice no.".to_string(), None, true),
             ("a\0b".to_string(), None, false),
             (

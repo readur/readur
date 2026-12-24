@@ -95,7 +95,8 @@ fn describe_schema(labels: &[Label], fields: &[MetadataField]) -> String {
             lines.push(format!("  Description: {description}"));
         }
         if let Some(options) = &field.options {
-            lines.push(format!("  Options: {}", options.join(", ")));
+            // As JSON: an option may hold a comma.
+            lines.push(format!("  Options: {}", serde_json::json!(options)));
         }
     }
     lines.join("\n")

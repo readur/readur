@@ -952,7 +952,7 @@ Only the owner of a document can change its values; administrators can read them
 | `select` | string | Exactly one of the field's `options` |
 
 - A user may own 200 fields.
-- A field name has 1 to 255 characters, without spaces at either end. It must be unique among the user's general fields, or among the fields of the same label; upper and lower case count as different.
+- A field name has 1 to 255 characters, without line breaks or spaces at either end. It must be unique among the user's general fields, or among the fields of the same label; upper and lower case count as different.
 - A description has at most 1000 characters. In a `PUT`, an empty `description` removes it (it is then returned as `""`), and `null` leaves it unchanged.
 - A `select` field has 1 to 100 different options of 1 to 255 characters each, without line breaks or spaces at either end. No other type may have `options`.
 - `PUT` replaces the whole option list. An option that a document still uses cannot be removed or renamed.
@@ -1163,7 +1163,7 @@ Documents do not include their metadata values; read those with `GET /api/metada
 | `METADATA_FIELD_NOT_FOUND` | 404 | The field does not exist or belongs to another user |
 | `METADATA_DOCUMENT_NOT_FOUND` | 404 | A document does not exist, or the caller may not read it or, for a change, does not own it |
 | `METADATA_DUPLICATE_FIELD_NAME` | 409 | The user already has a general field, or a field of the same label, with this name |
-| `METADATA_INVALID_FIELD_NAME` | 400 | The name is empty, too long, or has spaces at either end |
+| `METADATA_INVALID_FIELD_NAME` | 400 | The name is empty, too long, has spaces at either end or contains a line break |
 | `METADATA_DESCRIPTION_TOO_LONG` | 400 | The description is longer than 1000 characters |
 | `METADATA_INVALID_OPTIONS` | 400 | The options are missing, break a rule above, or were sent for a field that is not a `select` |
 | `METADATA_OPTION_IN_USE` | 409 | An option to be removed is still used. The message counts the documents using it, and how many of them no longer carry the field's label |
