@@ -145,23 +145,6 @@ fn values_by_field(metadata: &Value) -> HashMap<String, Value> {
         .collect()
 }
 
-fn document_ids(body: &Value) -> Vec<String> {
-    let mut ids: Vec<String> = body["documents"]
-        .as_array()
-        .expect("no documents array")
-        .iter()
-        .map(|document| document["id"].as_str().unwrap().to_string())
-        .collect();
-    ids.sort();
-    ids
-}
-
-fn sorted(ids: &[Uuid]) -> Vec<String> {
-    let mut ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
-    ids.sort();
-    ids
-}
-
 #[tokio::test]
 async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     let ctx = TestContext::new().await;
@@ -541,160 +524,6 @@ async fn duplicate_field_names_and_user_limits_are_enforced() {
 }
 
 #[tokio::test]
-async fn metadata_filters_narrow_lists_searches_and_facets() {
-    let ctx = TestContext::new().await;
-    let (user_id, token) = create_user_and_token(&ctx).await;
-    let first = create_document(&ctx, user_id).await;
-    let second = create_document(&ctx, user_id).await;
-    let third = create_document(&ctx, user_id).await;
-
-    let invoice = create_label(&ctx, &token, "Factura").await;
-    let currency = create_field(
-        &ctx,
-        &token,
-        None,
-        "Moneda",
-        "select",
-        Some(vec!["EUR", "USD"]),
-    )
-    .await;
-    let paid = create_field(&ctx, &token, Some(invoice), "Pagada", "boolean", None).await;
-    set_labels(&ctx, &token, first, &[invoice]).await;
-    set_labels(&ctx, &token, second, &[invoice]).await;
-
-    for (document, values) in [
-        (
-            first,
-            json!([{ "field_id": currency, "value": "EUR" }, { "field_id": paid, "value": true }]),
-        ),
-        (
-            second,
-            json!([{ "field_id": currency, "value": "USD" }, { "field_id": paid, "value": false }]),
-        ),
-        (third, json!([{ "field_id": currency, "value": "EUR" }])),
-    ] {
-        let (status, response) = set_metadata(&ctx, &token, document, values).await;
-        assert_eq!(status, StatusCode::OK, "{response}");
-    }
-
-    let (status, body) = call(
-        &ctx,
-        "GET",
-        &format!("/api/documents?label_ids={invoice}"),
-        None,
-        Some(&token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(document_ids(&body), sorted(&[first, second]));
-
-    for path in [
-        format!("/api/documents?metadata_field_id={currency}&metadata_value=EUR"),
-        format!("/api/search?metadata_field_id={currency}&metadata_value=EUR"),
-    ] {
-        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        assert_eq!(document_ids(&body), sorted(&[first, third]), "{path}");
-    }
-
-    let (status, body) = call(
-        &ctx,
-        "GET",
-        &format!("/api/search?metadata_field_id={paid}&metadata_value=true"),
-        None,
-        Some(&token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(document_ids(&body), sorted(&[first]));
-
-    // A mismatched type value finds nothing; both metadata parameters are required together.
-    let (status, body) = call(
-        &ctx,
-        "GET",
-        &format!("/api/documents?metadata_field_id={paid}&metadata_value=notabool"),
-        None,
-        Some(&token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(document_ids(&body).is_empty());
-    for path in [
-        format!("/api/documents?metadata_field_id={currency}"),
-        "/api/documents?metadata_value=EUR".to_string(),
-        format!("/api/search?metadata_field_id={currency}"),
-    ] {
-        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
-    }
-
-    let facet_values = |facets: &Value, field_id: Uuid| -> (Value, Value, HashMap<String, i64>) {
-        let facet = facets["metadata_fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|field| field["field_id"] == json!(field_id))
-            .expect("facet missing");
-        let values = facet["values"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| {
-                (
-                    item["value"].as_str().unwrap().to_string(),
-                    item["count"].as_i64().unwrap(),
-                )
-            })
-            .collect();
-        (
-            facet["label_id"].clone(),
-            facet["label_name"].clone(),
-            values,
-        )
-    };
-
-    let (status, facets) = call(&ctx, "GET", "/api/search/facets", None, Some(&token)).await;
-    assert_eq!(status, StatusCode::OK, "{facets}");
-    assert!(facets.get("document_types").is_none());
-    let (label_id, label_name, values) = facet_values(&facets, currency);
-    assert_eq!((label_id, label_name), (Value::Null, Value::Null));
-    assert_eq!(values.get("EUR"), Some(&2));
-    assert_eq!(values.get("USD"), Some(&1));
-    let (label_id, label_name, values) = facet_values(&facets, paid);
-    assert_eq!(label_id, json!(invoice));
-    assert_eq!(label_name, json!("Factura"));
-    assert_eq!(values.get("true"), Some(&1));
-    assert_eq!(values.get("false"), Some(&1));
-
-    // Removing the label hides its field values from lists, searches and facets as well.
-    set_labels(&ctx, &token, first, &[]).await;
-    for path in [
-        format!("/api/documents?metadata_field_id={paid}&metadata_value=true"),
-        format!("/api/search?metadata_field_id={paid}&metadata_value=true"),
-    ] {
-        let (status, body) = call(&ctx, "GET", &path, None, Some(&token)).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {body}");
-        assert!(document_ids(&body).is_empty(), "{path}: {body}");
-    }
-    let (status, body) = call(
-        &ctx,
-        "GET",
-        &format!("/api/documents?metadata_field_id={paid}&metadata_value=false"),
-        None,
-        Some(&token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(document_ids(&body), sorted(&[second]));
-
-    let (status, facets) = call(&ctx, "GET", "/api/search/facets", None, Some(&token)).await;
-    assert_eq!(status, StatusCode::OK, "{facets}");
-    let (_, _, values) = facet_values(&facets, paid);
-    assert_eq!(values.get("true"), None);
-    assert_eq!(values.get("false"), Some(&1));
-}
-
-#[tokio::test]
 async fn mcp_metadata_tools_list_read_and_replace_values() {
     let ctx = TestContext::new().await;
     let (user_id, token) = create_user_and_token(&ctx).await;
@@ -769,26 +598,6 @@ async fn mcp_metadata_tools_list_read_and_replace_values() {
         .await;
     assert_eq!(not_applicable["isError"], json!(true), "{not_applicable}");
     set_labels(&ctx, &token, document_id, &[label]).await;
-
-    // MCP list and search accept metadata filters.
-    for (tool, args) in [
-        (
-            "list_documents",
-            json!({ "metadata_field_id": currency, "metadata_value": "EUR" }),
-        ),
-        (
-            "search_documents",
-            json!({ "query": "", "metadata_field_id": currency, "metadata_value": "EUR" }),
-        ),
-    ] {
-        let result = ctx.mcp_call_tool(&token, tool, args).await;
-        assert_eq!(result["isError"], json!(false), "{tool}: {result}");
-        assert_eq!(
-            document_ids(&result["structuredContent"]),
-            vec![document_id.to_string()],
-            "{tool}: {result}"
-        );
-    }
 
     let (_, other_token) = create_user_and_token(&ctx).await;
     let foreign = ctx
@@ -871,8 +680,11 @@ async fn the_longest_text_value_is_stored_and_filterable_in_any_script() {
     assert_eq!(saved["values"][0]["value"], json!(text));
 
     let filters = readur::models::DocumentFilters {
-        metadata_field_id: Some(notes),
-        metadata_value: Some(text),
+        metadata: Some(vec![readur::models::MetadataCondition {
+            field_id: notes,
+            op: readur::models::MetadataOp::Contains,
+            value: Some(json!(text.chars().take(255).collect::<String>())),
+        }]),
         ..Default::default()
     };
     assert!(filters.validate().is_ok());

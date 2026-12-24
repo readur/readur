@@ -9,14 +9,6 @@ export type SearchRequest = {
  */
 query?: string, 
 /**
- * Filter by specific tags (label names)
- */
-tags?: string, 
-/**
- * Filter by MIME types (e.g., "application/pdf", "image/png")
- */
-mime_types?: string, 
-/**
  * Maximum number of results to return (default: 25)
  */
 limit?: number, 
@@ -46,13 +38,21 @@ sort_by?: DocumentSortField,
  */
 sort_order?: SortOrder, 
 /**
- * Filter by OCR status: pending, processing, completed, failed
+ * Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
  */
 ocr_status?: string, 
+/**
+ * Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
+ */
+mime_types?: string, 
 /**
  * Filter by label IDs (comma-separated UUIDs, matches any)
  */
 label_ids?: string, 
+/**
+ * Filter by label names (comma-separated, matches any)
+ */
+tags?: string, 
 /**
  * Filter by source IDs (comma-separated UUIDs, matches any)
  */
@@ -62,13 +62,10 @@ source_ids?: string,
  */
 source_types?: string, 
 /**
- * Filter by a metadata field's exact value; requires `metadata_value`
+ * Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
+ * match, e.g. `[{"field_id":"...","op":"gte","value":1000}]`
  */
-metadata_field_id?: string, 
-/**
- * Exact value for `metadata_field_id`, interpreted by the field's type (text/select verbatim, numbers as decimal, dates as YYYY-MM-DD, boolean true/false)
- */
-metadata_value?: string, 
+metadata?: string, 
 /**
  * Only documents created at or after this RFC 3339 timestamp
  */

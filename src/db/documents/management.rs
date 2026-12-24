@@ -3,6 +3,7 @@ use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
 use super::helpers::{apply_role_based_filter, map_row_to_document};
+use super::metadata_filter::{push_field_label_join, FIELD_APPLIES};
 use crate::db::Database;
 use crate::models::label::Label;
 use crate::models::{
@@ -193,18 +194,13 @@ impl Database {
              FROM metadata_fields mf \
              JOIN document_metadata dm ON dm.field_id = mf.id \
              JOIN documents d ON d.id = dm.document_id \
-             LEFT JOIN labels l ON l.id = mf.label_id \
-             WHERE mf.user_id = ",
+             LEFT JOIN labels l ON l.id = mf.label_id",
         );
-        query.push_bind(user_id);
-        query.push(
-            " AND mf.field_type IN ('select', 'boolean') \
-               AND (mf.label_id IS NULL OR EXISTS ( \
-                   SELECT 1 FROM document_labels dl \
-                   JOIN labels doc_label ON doc_label.id = dl.label_id AND doc_label.user_id = ",
-        );
-        query.push_bind(user_id);
-        query.push(" WHERE dl.document_id = dm.document_id AND dl.label_id = mf.label_id))");
+        push_field_label_join(&mut query, "dm.document_id");
+        query.push(" WHERE mf.user_id = ").push_bind(user_id);
+        query
+            .push(" AND mf.field_type IN ('select', 'boolean') AND ")
+            .push(FIELD_APPLIES);
         if user_role != UserRole::Admin {
             query.push(" AND d.user_id = ");
             query.push_bind(user_id);

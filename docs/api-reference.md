@@ -491,12 +491,11 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `tags` | comma-separated strings | | Documents carrying any label with one of these names |
 | `source_ids` | comma-separated UUIDs | | Documents ingested from any of these sources |
 | `source_types` | comma-separated strings | | Documents from any of these source types; `direct_upload` also matches documents without a source |
-| `metadata_field_id` | UUID | | Metadata field to match; requires `metadata_value` |
-| `metadata_value` | string | | Exact value for `metadata_field_id`: text/select verbatim, numbers as decimals, dates as `YYYY-MM-DD`, booleans as `true`/`false` |
+| `metadata` | JSON array, URL-encoded | | [Conditions on custom metadata values](#metadata-conditions); a document must meet all of them |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. An unknown `sort_by` or `ocr_status`, or `created_from` later than `created_to`, gets `400 Bad Request`.
+Filters combine with AND. An unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
 
 #### List Documents
 
@@ -708,13 +707,12 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `label_ids` | comma-separated UUIDs | | Documents carrying any of these labels; an invalid UUID is a 400 |
 | `source_ids` | comma-separated UUIDs | | Documents ingested from any of these sources |
 | `source_types` | comma-separated strings | | Documents from any of these source types; `direct_upload` also matches documents without a source |
-| `metadata_field_id` | UUID | | Metadata field to match; requires `metadata_value` |
-| `metadata_value` | string | | Exact value for `metadata_field_id`, interpreted by the field's type |
+| `metadata` | JSON array, URL-encoded | | [Conditions on custom metadata values](#metadata-conditions); a document must meet all of them |
 | `ocr_status` | string | | `pending` (also documents without a status), `processing`, `completed` or `failed` |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. A query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
+Filters combine with AND. A query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
 The examples below run against a library of three documents: a PDF "invoice for march" (added 2024-03-10, labelled Finance), a PNG "scanned invoice" (2024-03-20) and a PNG "invoice copy" (2024-06-01).
 
@@ -942,7 +940,34 @@ Metadata fields belong to the user who creates them. A field is either general (
 
 Field values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`. A label-scoped field is rejected with `400 Bad Request` unless the document carries that label. Duplicate names in the same scope get `409 Conflict` (`METADATA_DUPLICATE_FIELD_NAME`); removing a select option still in use gets `METADATA_OPTION_IN_USE`; value or applicability errors use `METADATA_INVALID_VALUE` and `METADATA_FIELD_NOT_APPLICABLE`; an unknown or foreign label gets `METADATA_LABEL_NOT_FOUND`.
 
-Document lists and searches can filter by one metadata value with `metadata_field_id` + `metadata_value` (exact match, compared against the field's typed value); both parameters must be sent together. Classification uses the existing `label_ids` filter. `/api/search/facets` lists the filterable metadata values with their scope for building filters.
+#### Metadata Conditions
+
+`GET /api/documents` and the searches filter by custom metadata with one `metadata` parameter: a URL-encoded JSON array of at most 10 conditions, which a document must all meet. This finds unpaid invoices of the third quarter over 1000:
+
+```javascript
+const conditions = [
+  { field_id: dated, op: 'gte', value: '2026-07-01' },
+  { field_id: dated, op: 'lte', value: '2026-09-30' },
+  { field_id: amount, op: 'gte', value: 1000 },
+  { field_id: paid, op: 'ne', value: true },
+];
+const url = '/api/documents?metadata=' + encodeURIComponent(JSON.stringify(conditions));
+```
+
+| `op` | `value` | Matches documents whose value |
+|------|---------|-------------------------------|
+| `eq` | string, number or boolean | equals `value` (text is case-sensitive) |
+| `ne` | string, number or boolean | differs from `value` or is not set |
+| `contains` | string | contains `value`, ignoring case; `%` and `_` are ordinary characters |
+| `gte` | number or `YYYY-MM-DD` date | is `value` or more |
+| `lte` | number or `YYYY-MM-DD` date | is `value` or less |
+| `empty` | none | is not set |
+
+`value` has the JSON type of the field: a string for `text` and `select`, a `YYYY-MM-DD` string for `date`, a number for `number`, a boolean for `boolean`. A value of another type equals nothing, so `eq`, `contains`, `gte` and `lte` find no documents and `ne` finds every document the field applies to. Text is 1 to 255 characters.
+
+Values of a label's field count only while the document carries that label. `ne` and `empty` find only documents the field applies to: those of the field's owner and, for a label's field, those carrying the label. An administrator can use any user's fields. A field that does not exist matches nothing, while malformed JSON, an unknown `op`, a `value` the `op` cannot use or an 11th condition gets `400 Bad Request`.
+
+`GET /api/search/facets` lists the values in use of the caller's own `select` and `boolean` fields, with the label each field belongs to.
 
 ### Comment Endpoints
 
