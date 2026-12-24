@@ -209,6 +209,45 @@
   gap: var(--s-2);
 }
 
+.metadataPanel,
+.valueForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* One width for every step, so the popover does not jump as the value form comes and goes. */
+.metadataPanel {
+  width: min(320px, calc(100vw - var(--s-7)));
+  /* Ten conditions and a list of options scroll here; the padding keeps focus rings unclipped. */
+  max-height: 60dvh;
+  margin: calc(-1 * var(--s-1));
+  padding: var(--s-1);
+  overflow-y: auto;
+  outline: none;
+}
+
+.conditions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.condition {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.conditionText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Search help */
 
 .help {

@@ -21,6 +21,7 @@ afterEach(() => {
 
 const LABEL_A = '11111111-1111-1111-1111-111111111111'
 const LABEL_B = '22222222-2222-2222-2222-222222222222'
+const FIELD = '44444444-4444-4444-4444-444444444444'
 
 describe('documentService.listFiltered', () => {
   it('sends no query string when called without params', async () => {
@@ -40,8 +41,10 @@ describe('documentService.listFiltered', () => {
       source_ids: ['33333333-3333-3333-3333-333333333333'],
       source_types: ['webdav', 'direct_upload'],
       tags: ['invoice', 'work'],
-      metadata_field_id: '44444444-4444-4444-4444-444444444444',
-      metadata_value: 'EUR',
+      metadata: [
+        { field_id: FIELD, op: 'contains', value: 'A+B & Söhne' },
+        { field_id: FIELD, op: 'empty' },
+      ],
       created_from: '2026-01-01T00:00:00Z',
       created_to: '2026-02-01T00:00:00Z',
     })
@@ -53,8 +56,9 @@ describe('documentService.listFiltered', () => {
         '&source_ids=33333333-3333-3333-3333-333333333333' +
         '&source_types=webdav,direct_upload' +
         '&tags=invoice,work' +
-        '&metadata_field_id=44444444-4444-4444-4444-444444444444' +
-        '&metadata_value=EUR' +
+        `&metadata=%5B%7B%22field_id%22:%22${FIELD}%22,%22op%22:%22contains%22,` +
+        '%22value%22:%22A%2BB+%26+S%C3%B6hne%22%7D,' +
+        `%7B%22field_id%22:%22${FIELD}%22,%22op%22:%22empty%22%7D%5D` +
         '&created_from=2026-01-01T00:00:00Z&created_to=2026-02-01T00:00:00Z',
     ])
   })
@@ -65,6 +69,7 @@ describe('documentService.listFiltered', () => {
       label_ids: `${LABEL_A},${LABEL_B}`,
       mime_types: [],
       source_ids: undefined,
+      metadata: [],
       created_from: new Date('2026-03-04T05:06:07.000Z'),
     })
 

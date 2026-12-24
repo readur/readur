@@ -3,10 +3,16 @@ import { render, screen } from '@testing-library/react';
 import { HighlightedText, SnippetLine, bestSnippet, byteRangesToUtf16, matchRanges } from '../Highlight';
 import { shortType } from '../../../lib/fileType';
 import { NO_MIME_MATCH, groupOf, mimeTypesFor } from '../mime';
-import { DEFAULT_SIZE, parseQuery, toParams, withQuery, type LibraryQuery } from '../urlState';
+import { DEFAULT_SIZE, NO_FILTERS, hasFilters, parseQuery, toParams, withQuery, type LibraryQuery } from '../urlState';
 import { formatBytes, formatRelative } from '../format';
+import { FIELDS } from './serviceMocks';
 
 const parse = (qs: string) => parseQuery(new URLSearchParams(qs));
+const CONDITIONS = [
+  { field_id: FIELDS.amount.id, op: 'gte', value: 1000 },
+  { field_id: FIELDS.paid.id, op: 'ne', value: true },
+];
+const META = new URLSearchParams({ meta: JSON.stringify(CONDITIONS) }).toString();
 
 describe('URL state', () => {
   test('defaults: newest first, 50 per page, page 1', () => {
@@ -15,7 +21,7 @@ describe('URL state', () => {
   });
 
   test('reads every parameter', () => {
-    const q = parse('q=tax&sort=file_size&order=asc&type=pdf,image&labels=a,b&meta_field=f1&meta_value=EUR&status=failed&source=s1,s2&from=2026-01-01&to=2026-02-01&page=3&size=100&mode=fuzzy');
+    const q = parse(`q=tax&sort=file_size&order=asc&type=pdf,image&labels=a,b&${META}&status=failed&source=s1,s2&from=2026-01-01&to=2026-02-01&page=3&size=100&mode=fuzzy`);
     expect(q).toEqual({
       q: 'tax',
       sort: 'file_size',
@@ -24,8 +30,7 @@ describe('URL state', () => {
       relevance: false,
       types: ['pdf', 'image'],
       labels: ['a', 'b'],
-      metaField: 'f1',
-      metaValue: 'EUR',
+      metadata: CONDITIONS,
       status: 'failed',
       sources: ['s1', 's2'],
       from: '2026-01-01',
@@ -54,14 +59,17 @@ describe('URL state', () => {
   });
 
   test('round-trips through the URL, leaving defaults out', () => {
-    const qs = 'q=tax&sort=filename&order=asc&type=office&labels=a&meta_field=f1&meta_value=EUR&status=pending&source=uploaded&from=2026-01-01&to=2026-01-31&mode=phrase&page=2&size=25';
+    const qs = `q=tax&sort=filename&order=asc&type=office&labels=a&${META}&status=pending&source=uploaded&from=2026-01-01&to=2026-01-31&mode=phrase&page=2&size=25`;
     expect(toParams(parse(qs)).toString()).toBe(qs);
     expect(toParams(parse('')).toString()).toBe('');
     expect(toParams({ ...parse(''), mode: 'simple' } as LibraryQuery).toString()).toBe('');
   });
 
-  test('a metadata value without its field is ignored', () => {
-    expect(parse('meta_value=EUR')).toMatchObject({ metaField: null, metaValue: null });
+  test('metadata conditions count as a filter, and clearing the filters drops them', () => {
+    expect(hasFilters(parse(''))).toBe(false);
+    expect(hasFilters(parse(META))).toBe(true);
+    expect(hasFilters(parse('meta=[broken'))).toBe(false);
+    expect(toParams({ ...parse(META), ...NO_FILTERS }).toString()).toBe('');
   });
 });
 

@@ -125,6 +125,7 @@ function LibraryBoard() {
         labels={facets.labels}
         sources={facets.sources}
         metadataFields={facets.metadataFields}
+        metadataFacets={facets.metadataFacets}
         search={
           <SearchBox
             value=""

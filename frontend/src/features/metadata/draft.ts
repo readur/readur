@@ -1,7 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { DocumentMetadataValueInput, MetadataField } from '../../types/generated';
 import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
-import { isoDay } from '../library/format';
 import { MAX_DIGITS, formatDecimal, parseDecimal } from './number';
 
 /** The server's limit for text values. */
@@ -49,6 +48,16 @@ function numberFromDraft(raw: string, lng: string, t: TFunction): DraftResult {
   };
 }
 
+/** Whether `text` is a calendar day as the server reads it: YYYY-MM-DD, years 0001-9999. */
+export function isIsoDate(text: string): boolean {
+  const date = new Date(`${text}T00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === text &&
+    !text.startsWith('0000')
+  );
+}
+
 const invalidDate = (t: TFunction): DraftResult => ({
   ok: false,
   error: t('metadata.validation.invalidDate', 'Enter a complete date from the year 1000 onwards.'),
@@ -60,6 +69,7 @@ export function draftToValue(
   raw: string,
   lng: string,
   t: TFunction,
+  maxTextChars = MAX_TEXT_CHARS,
 ): DraftResult {
   const text = raw.trim();
   if (!text) return { ok: true, value: null };
@@ -67,20 +77,18 @@ export function draftToValue(
     case 'number':
       return numberFromDraft(raw, lng, t);
     case 'date':
-      // isoDay does not pad years, so this also refuses years outside 1000-9999.
-      return isoDay(new Date(`${text}T00:00`)) === text
-        ? { ok: true, value: text }
-        : invalidDate(t);
+      // A year still being typed, such as 0202, is a mistake rather than a date.
+      return isIsoDate(text) && text >= '1000' ? { ok: true, value: text } : invalidDate(t);
     case 'boolean':
       return text === 'true' || text === 'false'
         ? { ok: true, value: text === 'true' }
         : { ok: false, error: t('metadata.errors.invalidValue', 'Invalid metadata value') };
     default:
-      return [...raw].length > MAX_TEXT_CHARS
+      return [...raw].length > maxTextChars
         ? {
             ok: false,
             error: t('metadata.validation.textTooLong', {
-              max: MAX_TEXT_CHARS,
+              max: maxTextChars,
               defaultValue: 'Use at most {{max}} characters.',
             }),
           }
@@ -99,6 +107,7 @@ export function readMetadataForm(
   drafts: MetadataDrafts,
   lng: string,
   t: TFunction,
+  maxTextChars?: number,
 ): { values: DocumentMetadataValueInput[]; errors: Record<string, string> } {
   const values: DocumentMetadataValueInput[] = [];
   const errors: Record<string, string> = {};
@@ -107,7 +116,9 @@ export function readMetadataForm(
     const halfTyped =
       field.field_type === 'date' && input instanceof HTMLInputElement && input.validity.badInput;
     if (!halfTyped && drafts[field.id] === undefined) continue;
-    const result = halfTyped ? invalidDate(t) : draftToValue(field, drafts[field.id], lng, t);
+    const result = halfTyped
+      ? invalidDate(t)
+      : draftToValue(field, drafts[field.id], lng, t, maxTextChars);
     if (result.ok === false) errors[field.id] = result.error;
     else values.push({ field_id: field.id, value: result.value });
   }

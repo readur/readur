@@ -1,4 +1,4 @@
-import type { PaginationQuery, SearchRequest } from '../../types/generated'
+import type { MetadataCondition, PaginationQuery, SearchRequest } from '../../types/generated'
 
 /**
  * The backend takes list filters as ONE comma-separated query value
@@ -15,10 +15,13 @@ const DATE_KEYS = ['created_from', 'created_to'] as const
 type ListKey = (typeof LIST_KEYS)[number]
 type DateKey = (typeof DATE_KEYS)[number]
 
-type WithTypedFilters<T> = Omit<T, ListKey | DateKey> & {
+type WithTypedFilters<T> = Omit<T, ListKey | DateKey | 'metadata'> & {
   [K in ListKey]?: CommaList
 } & {
   [K in DateKey]?: DateInput
+} & {
+  /** Conditions on metadata values, all of which must hold. */
+  metadata?: readonly MetadataCondition[]
 }
 
 /** Params for `documentService.listFiltered` (GET /documents). */
@@ -30,7 +33,7 @@ export type EnhancedSearchParams = WithTypedFilters<SearchRequest>
 /**
  * Turn typed filter params into the flat query object the backend expects:
  * undefined / null / empty values are dropped, lists are comma-joined, dates
- * are ISO strings. Key order follows the input so the query string is stable.
+ * are ISO strings, metadata conditions are one JSON array. Key order follows the input so the query string is stable.
  */
 export function serializeFilterParams(
   params: DocumentListParams | EnhancedSearchParams,
@@ -44,6 +47,9 @@ export function serializeFilterParams(
     } else if ((DATE_KEYS as readonly string[]).includes(key)) {
       const iso = value instanceof Date ? value.toISOString() : String(value)
       if (iso !== '') out[key] = iso
+    } else if (key === 'metadata') {
+      const conditions = value as readonly MetadataCondition[]
+      if (conditions.length > 0) out[key] = JSON.stringify(conditions)
     } else {
       out[key] = value as string | number | boolean
     }
