@@ -80,7 +80,7 @@ impl MetadataCondition {
 }
 
 /// Checks the number of conditions and the value of each. Whether a value suits its field is not
-/// checked: one of another type equals nothing.
+/// checked: one of another type finds no documents.
 pub(crate) fn validate_metadata_conditions(conditions: &[MetadataCondition]) -> Result<(), String> {
     if conditions.len() > MAX_METADATA_CONDITIONS {
         return Err(format!(

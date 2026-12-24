@@ -3,7 +3,7 @@
 use sqlx::{Postgres, QueryBuilder};
 
 use crate::models::metadata::{parse_iso_date, NormalizedValue};
-use crate::models::{MetadataCondition, MetadataOp};
+use crate::models::{MetadataCondition, MetadataFieldType, MetadataOp};
 
 /// Whether field `mf` applies to the document given to [`push_field_label_join`]: it is general,
 /// or the document carries its label.
@@ -59,8 +59,22 @@ fn push_having(
     query.push(")");
 }
 
+/// The types of the fields whose values can equal `operand`.
+fn comparable_types(operand: &NormalizedValue) -> Vec<&'static str> {
+    use MetadataFieldType::{Boolean, Date, Number, Select, Text};
+    let types: &[MetadataFieldType] = match operand {
+        NormalizedValue::Text(text) if parse_iso_date(text).is_some() => &[Text, Select, Date],
+        NormalizedValue::Text(_) => &[Text, Select],
+        NormalizedValue::Number(_) => &[Number],
+        NormalizedValue::Date(_) => &[Date],
+        NormalizedValue::Boolean(_) => &[Boolean],
+    };
+    types.iter().map(|field_type| field_type.as_str()).collect()
+}
+
 /// Documents of the field's owner to which the field applies and that have no value equal to
-/// `operand`, or no value at all without one.
+/// `operand`, or no value at all without one. An operand of another type than the field's is a
+/// mistake that would exclude nothing, so it finds no documents instead of all of them.
 fn push_lacking(
     query: &mut QueryBuilder<Postgres>,
     condition: &MetadataCondition,
@@ -72,6 +86,7 @@ fn push_lacking(
     );
     push_field_label_join(query, "d.id");
     query.push(" LEFT JOIN document_metadata dm ON dm.document_id = d.id AND dm.field_id = mf.id");
+    let types = operand.as_ref().map(comparable_types);
     if let Some(operand) = operand {
         query.push(" AND ");
         push_comparison(query, MetadataOp::Eq, operand);
@@ -81,7 +96,14 @@ fn push_lacking(
         .push_bind(condition.field_id)
         .push(" AND ")
         .push(FIELD_APPLIES)
-        .push(" AND dm.document_id IS NULL)");
+        .push(" AND dm.document_id IS NULL");
+    if let Some(types) = types {
+        query
+            .push(" AND mf.field_type = ANY(")
+            .push_bind(types)
+            .push(")");
+    }
+    query.push(")");
 }
 
 /// Compares the value `dm`. Only one typed column of a value is set, so an operand of another

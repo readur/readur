@@ -1105,7 +1105,7 @@ const url = '/api/documents?metadata=' + encodeURIComponent(JSON.stringify(condi
 | `lte` | number or `YYYY-MM-DD` date | is `value` or less |
 | `empty` | none | is not set |
 
-`value` has the JSON type of the field (see [Metadata Fields and Values](#metadata-fields-and-values)); a string has 1 to 255 characters and may not be only spaces. A value of another type equals nothing: `eq`, `contains`, `gte` and `lte` then find no documents, and `ne` finds every document the field applies to.
+`value` has the JSON type of the field (see [Metadata Fields and Values](#metadata-fields-and-values)); a string has 1 to 255 characters and may not be only spaces. A condition whose value has another type finds no documents, whatever its `op`.
 
 A label's field is only looked at on documents that carry the label. So `ne` and `empty` on such a field do not find documents without the label. An administrator can use any user's fields, and finds only documents of the field's owner. A field that does not exist matches nothing. Malformed JSON, an unknown `op` or key, a `value` that does not suit the `op`, or more than 10 conditions get `400 Bad Request`.
 

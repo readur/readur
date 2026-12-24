@@ -188,14 +188,14 @@ async fn conditions_match_by_type_and_combine_on_every_endpoint() {
             ]),
             vec![second],
         ),
-        // A value of another type equals nothing.
+        // A value of another type finds nothing; `ne` must not then find everything.
         (json!([is(paid, "eq", "true")]), vec![]),
         (json!([is(amount, "gte", "2026-01-01")]), vec![]),
         (json!([is(amount, "contains", "1")]), vec![]),
-        (
-            json!([is(paid, "ne", "true")]),
-            vec![first, second, third, bare],
-        ),
+        (json!([is(paid, "ne", "true")]), vec![]),
+        (json!([is(amount, "ne", "1000")]), vec![]),
+        (json!([is(currency, "ne", 1)]), vec![]),
+        (json!([is(dated, "ne", "July")]), vec![]),
         // A field that does not exist (any more) applies to nothing.
         (json!([is(Uuid::new_v4(), "eq", "EUR")]), vec![]),
         (json!([is(Uuid::new_v4(), "ne", "EUR")]), vec![]),

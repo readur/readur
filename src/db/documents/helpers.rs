@@ -329,9 +329,10 @@ mod tests {
             "source_type = ANY($6) OR source_id IS NULL",
             "dm.field_id = $7 AND (mf.label_id IS NULL OR dl.label_id IS NOT NULL) AND (dm.value_text = $8)",
             "(dm.value_text = $9) WHERE mf.id = $10",
-            "dm.field_id = $11 AND (mf.label_id IS NULL OR dl.label_id IS NOT NULL) AND position(lower($12) IN lower(dm.value_text)) > 0",
-            "created_at >= $13",
-            "created_at <= $14",
+            "mf.field_type = ANY($11)",
+            "dm.field_id = $12 AND (mf.label_id IS NULL OR dl.label_id IS NOT NULL) AND position(lower($13) IN lower(dm.value_text)) > 0",
+            "created_at >= $14",
+            "created_at <= $15",
             "ORDER BY mime_type ASC NULLS LAST, id ASC",
         ] {
             assert!(sql.contains(fragment), "missing {:?} in {}", fragment, sql);
