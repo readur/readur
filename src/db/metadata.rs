@@ -2,7 +2,7 @@
 //! fields are only available to documents carrying that label. Document values are changed only
 //! by the owner of the document, whatever that user's role.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use serde_json::Value;
@@ -137,7 +137,8 @@ impl Database {
             .begin()
             .await
             .map_err(|e| internal("starting metadata field creation", e))?;
-        let _: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        // NO KEY: uploads and other inserts referencing the user need not wait for this.
+        let _: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
             .bind(user_id)
             .fetch_one(&mut *tx)
             .await
@@ -316,8 +317,9 @@ impl Database {
     ///
     /// The document row is locked `FOR UPDATE`, the requested fields `FOR SHARE` and the document's
     /// labels are read in the same transaction, so concurrent replacements serialize and no
-    /// definition can be deleted before the commit. Values not listed are removed; every write
-    /// repeats the ownership condition.
+    /// definition can be deleted before the commit. Applicable values not listed are removed. Values
+    /// of fields whose label the document no longer carries are kept: the caller cannot see them, and
+    /// they come back with the label.
     pub async fn replace_document_metadata_for_user(
         &self,
         document_id: Uuid,
@@ -375,14 +377,12 @@ impl Database {
             return Err(MetadataError::FieldNotFound);
         }
 
-        let document_label_ids: HashSet<Uuid> =
+        let document_label_ids: Vec<Uuid> =
             sqlx::query_scalar("SELECT label_id FROM document_labels WHERE document_id = $1")
                 .bind(document_id)
                 .fetch_all(&mut *tx)
                 .await
-                .map_err(|e| internal("loading document labels for metadata", e))?
-                .into_iter()
-                .collect();
+                .map_err(|e| internal("loading document labels for metadata", e))?;
 
         let mut normalized: Vec<(Uuid, NormalizedValue)> = Vec::with_capacity(active.len());
         for input in active {
@@ -404,18 +404,16 @@ impl Database {
             normalized.push((field.id, value));
         }
 
-        sqlx::query("UPDATE documents SET updated_at = NOW() WHERE id = $1 AND user_id = $2")
-            .bind(document_id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| internal("updating document for metadata", e))?;
-
-        sqlx::query("DELETE FROM document_metadata WHERE document_id = $1")
-            .bind(document_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| internal("clearing document metadata", e))?;
+        sqlx::query(
+            "DELETE FROM document_metadata dm USING metadata_fields mf \
+             WHERE dm.document_id = $1 AND mf.id = dm.field_id \
+               AND (mf.label_id IS NULL OR mf.label_id = ANY($2))",
+        )
+        .bind(document_id)
+        .bind(&document_label_ids)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| internal("clearing document metadata", e))?;
 
         for (field_id, value) in normalized {
             let result = match value {

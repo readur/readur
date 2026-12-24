@@ -18,7 +18,7 @@ use crate::{
     mcp::{format, ReadurMcp},
     models::{
         label::Label, DocumentMetadataResponse, DocumentMetadataValueInput, MetadataField,
-        MetadataFieldType, SetDocumentMetadataRequest,
+        SetDocumentMetadataRequest,
     },
 };
 
@@ -61,10 +61,6 @@ fn metadata_failure(context: &str, error: MetadataError) -> Result<CallToolResul
     }
 }
 
-fn field_type_label(field_type: MetadataFieldType) -> &'static str {
-    field_type.as_str()
-}
-
 fn describe_schema(labels: &[Label], fields: &[MetadataField]) -> String {
     let mut lines = vec![format!("Your labels ({} total):", labels.len())];
     if labels.is_empty() {
@@ -100,7 +96,7 @@ fn describe_schema(labels: &[Label], fields: &[MetadataField]) -> String {
         lines.push(format!(
             "- {} [{}] (ID: {}, applies to {})",
             field.name,
-            field_type_label(field.field_type),
+            field.field_type.as_str(),
             field.id,
             scope
         ));
@@ -145,7 +141,7 @@ fn describe_metadata(metadata: &DocumentMetadataResponse) -> String {
 impl ReadurMcp {
     #[tool(
         description = "List your labels and metadata fields: IDs, field types, which label each \
-field applies to (all documents or one label), select options and field counts. Use the IDs with \
+field applies to (all documents or one label), select options and document counts. Use the IDs with \
 get_document_metadata, set_document_metadata, list_documents and search filters.",
         annotations(
             title = "List Metadata Schema",

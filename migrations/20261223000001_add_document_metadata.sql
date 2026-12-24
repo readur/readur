@@ -3,8 +3,7 @@
 -- Labels classify documents (a document may carry several). Metadata fields are user-owned
 -- definitions, either general (label_id IS NULL; every document) or particular to one of the
 -- user's labels (available only while the document carries that label). Values are stored one row
--- per document and field in typed columns so amounts and dates stay exact and range filters can
--- use indexes.
+-- per document and field in typed columns so amounts and dates compare as what they are.
 
 CREATE TABLE metadata_fields (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -62,15 +61,10 @@ CREATE TABLE document_metadata (
     CONSTRAINT unique_document_metadata_field UNIQUE (document_id, field_id)
 );
 
-CREATE INDEX idx_document_metadata_document_id ON document_metadata(document_id);
-CREATE INDEX idx_document_metadata_field_text
-    ON document_metadata(field_id, value_text) WHERE value_text IS NOT NULL;
-CREATE INDEX idx_document_metadata_field_number
-    ON document_metadata(field_id, value_number) WHERE value_number IS NOT NULL;
-CREATE INDEX idx_document_metadata_field_date
-    ON document_metadata(field_id, value_date) WHERE value_date IS NOT NULL;
-CREATE INDEX idx_document_metadata_field_boolean
-    ON document_metadata(field_id, value_boolean) WHERE value_boolean IS NOT NULL;
+-- Lookups by document use the unique constraint above. Lookups by field (value filters, facets and
+-- the cascade from metadata_fields) use this one. value_text is not indexed: 2000 characters can
+-- exceed the largest btree entry (2704 bytes), which would make the insert fail.
+CREATE INDEX idx_document_metadata_field_id ON document_metadata(field_id);
 
 CREATE TRIGGER update_document_metadata_updated_at
     BEFORE UPDATE ON document_metadata

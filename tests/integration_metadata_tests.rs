@@ -814,3 +814,115 @@ async fn mcp_metadata_tools_list_read_and_replace_values() {
         .await;
     assert_eq!(admin_read["isError"], json!(false), "{admin_read}");
 }
+
+#[tokio::test]
+async fn saving_metadata_keeps_values_hidden_by_a_removed_label() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let invoice = create_label(&ctx, &token, "Factura").await;
+    let supplier = create_field(&ctx, &token, None, "Proveedor", "text", None).await;
+    let amount = create_field(&ctx, &token, Some(invoice), "Importe", "number", None).await;
+
+    set_labels(&ctx, &token, document_id, &[invoice]).await;
+    let both = json!([
+        { "field_id": supplier, "value": "ACME" },
+        { "field_id": amount, "value": 12.5 }
+    ]);
+    let (status, saved) = set_metadata(&ctx, &token, document_id, both).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    // While the label is off the caller cannot see the amount, so a save must not drop it.
+    set_labels(&ctx, &token, document_id, &[]).await;
+    let visible = json!([{ "field_id": supplier, "value": "ACME SL" }]);
+    let (status, saved) = set_metadata(&ctx, &token, document_id, visible).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["values"].as_array().unwrap().len(), 1);
+
+    set_labels(&ctx, &token, document_id, &[invoice]).await;
+    let restored = values_by_field(&document_metadata(&ctx, &token, document_id).await);
+    assert_eq!(restored.get(&supplier.to_string()), Some(&json!("ACME SL")));
+    assert_eq!(restored.get(&amount.to_string()), Some(&json!(12.5)));
+
+    // With the label back on, leaving the amount out clears it as documented.
+    let (status, saved) = set_metadata(&ctx, &token, document_id, json!([])).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["values"], json!([]));
+}
+
+#[tokio::test]
+async fn the_longest_text_value_is_stored_and_filterable_in_any_script() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let notes = create_field(&ctx, &token, None, "Notas", "text", None).await;
+
+    // 2000 varied three-byte characters: 6000 bytes that barely compress.
+    let mut state = 7u32;
+    let text: String = (0..2000)
+        .map(|_| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            char::from_u32(0x4E00 + (state >> 16) % 20_000).unwrap()
+        })
+        .collect();
+    let values = json!([{ "field_id": notes, "value": text }]);
+    let (status, saved) = set_metadata(&ctx, &token, document_id, values).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["values"][0]["value"], json!(text));
+
+    let filters = readur::models::DocumentFilters {
+        metadata_field_id: Some(notes),
+        metadata_value: Some(text),
+        ..Default::default()
+    };
+    assert!(filters.validate().is_ok());
+    let found = ctx
+        .state()
+        .db
+        .count_documents_filtered(user_id, readur::models::UserRole::User, &filters)
+        .await
+        .unwrap();
+    assert_eq!(found, 1);
+}
+
+#[tokio::test]
+async fn setting_metadata_leaves_the_document_timestamp_alone() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let supplier = create_field(&ctx, &token, None, "Proveedor", "text", None).await;
+    let updated_at = || async {
+        sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            "SELECT updated_at FROM documents WHERE id = $1",
+        )
+        .bind(document_id)
+        .fetch_one(&ctx.state().db.pool)
+        .await
+        .unwrap()
+    };
+
+    // OCR monitoring reads documents.updated_at, so like label edits this must not move it.
+    let before = updated_at().await;
+    let values = json!([{ "field_id": supplier, "value": "ACME" }]);
+    let (status, saved) = set_metadata(&ctx, &token, document_id, values).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(updated_at().await, before);
+}
+
+#[tokio::test]
+async fn options_the_settings_dialog_cannot_round_trip_are_rejected() {
+    let ctx = TestContext::new().await;
+    let (_, token) = create_user_and_token(&ctx).await;
+    for option in [" EUR", "EUR ", "EUR\nUSD", "EUR\rUSD"] {
+        let (status, error) = call(
+            &ctx,
+            "POST",
+            "/api/metadata/fields",
+            Some(json!({ "name": "Moneda", "field_type": "select", "options": [option] })),
+            Some(&token),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{option:?}: {error}");
+        assert_eq!(error["code"], "METADATA_INVALID_OPTIONS");
+    }
+}

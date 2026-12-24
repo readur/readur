@@ -47,7 +47,7 @@ pub enum MetadataError {
     TooManyValues { max: usize },
 
     /// A database failure; the cause is logged, never sent to the client.
-    #[error("Internal error while saving document metadata")]
+    #[error("Internal error while handling document metadata")]
     Internal,
 }
 
@@ -107,7 +107,7 @@ impl AppError for MetadataError {
                 format!("Too many metadata values in one request (max {})", max)
             }
             MetadataError::Internal => {
-                "Could not save document metadata. Please try again later.".to_string()
+                "Could not process document metadata. Please try again later.".to_string()
             }
         }
     }
@@ -149,7 +149,7 @@ impl AppError for MetadataError {
     fn suggested_action(&self) -> Option<String> {
         match self {
             MetadataError::OptionInUse => {
-                Some("Keep the option or move document values to another option first".to_string())
+                Some("Keep the option or change the documents using it first, including any that no longer carry the field's label".to_string())
             }
             MetadataError::DuplicateFieldName { .. } => Some("Choose a different name".to_string()),
             _ => None,

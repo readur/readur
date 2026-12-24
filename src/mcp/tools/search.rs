@@ -15,8 +15,7 @@ use crate::{
     errors::{search::SearchError, AppError},
     mcp::{format, ReadurMcp},
     models::{
-        FacetItem, MetadataFieldType, SearchFacetsResponse, SearchMode, SearchRequest,
-        SearchResponse, UserRole,
+        FacetItem, SearchFacetsResponse, SearchMode, SearchRequest, SearchResponse, UserRole,
     },
     services::search::{load_search_facets, run_basic_search, run_enhanced_search},
 };
@@ -344,18 +343,16 @@ fn facets_text(facets: &SearchFacetsResponse, is_admin: bool) -> String {
         lines.push("  (none with values)".to_string());
     }
     for field in &facets.metadata_fields {
-        let kind = match field.field_type {
-            MetadataFieldType::Select => "select",
-            MetadataFieldType::Boolean => "boolean",
-            _ => field.field_type.as_str(),
-        };
         let scope = match field.label_name.as_deref() {
             Some(label_name) => format!("label {label_name}"),
             None => "all documents".to_string(),
         };
         lines.push(format!(
             "  - {} [{}] (ID: {}, {})",
-            field.field_name, kind, field.field_id, scope
+            field.field_name,
+            field.field_type.as_str(),
+            field.field_id,
+            scope
         ));
         for value in &field.values {
             let noun = if value.count == 1 {
@@ -375,6 +372,7 @@ fn facets_text(facets: &SearchFacetsResponse, is_admin: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::MetadataFieldType;
     use crate::services::search::MAX_SNIPPET_LENGTH;
 
     fn item(value: &str, count: i64) -> FacetItem {

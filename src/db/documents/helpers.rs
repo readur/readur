@@ -1,9 +1,9 @@
-use chrono::NaiveDate;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
 use crate::db::sanitize::{strip_nul, strip_nul_vec};
 
+use crate::models::metadata::parse_iso_date;
 use crate::models::{Document, DocumentFilters, DocumentSortField, SortOrder, UserRole};
 
 /// Standard document fields for SELECT queries
@@ -180,11 +180,9 @@ pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &Docu
             query.push_bind(number.to_string());
             query.push("::text AS NUMERIC)");
         }
-        if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
-            if date.format("%Y-%m-%d").to_string() == value {
-                query.push(" OR dm.value_date = ");
-                query.push_bind(date);
-            }
+        if let Some(date) = parse_iso_date(value) {
+            query.push(" OR dm.value_date = ");
+            query.push_bind(date);
         }
         if value == "true" || value == "false" {
             query.push(" OR dm.value_boolean = ");

@@ -119,16 +119,11 @@ impl MetadataFieldType {
                 let text = value.as_str().ok_or_else(|| {
                     MetadataError::invalid_value(field_id, "expected a date string YYYY-MM-DD")
                 })?;
-                let date = NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| {
-                    MetadataError::invalid_value(field_id, "expected a date YYYY-MM-DD")
-                })?;
-                if date.format("%Y-%m-%d").to_string() != text {
-                    return Err(MetadataError::invalid_value(
-                        field_id,
-                        "expected a date YYYY-MM-DD",
-                    ));
-                }
-                Ok(NormalizedValue::Date(date))
+                parse_iso_date(text)
+                    .map(NormalizedValue::Date)
+                    .ok_or_else(|| {
+                        MetadataError::invalid_value(field_id, "expected a date YYYY-MM-DD")
+                    })
             }
             MetadataFieldType::Boolean => value
                 .as_bool()
@@ -151,6 +146,17 @@ impl MetadataFieldType {
             }
         }
     }
+}
+
+/// Parses exactly `YYYY-MM-DD` with years 0001-9999: no missing padding, signs or longer years,
+/// which chrono accepts and Postgres may not.
+pub(crate) fn parse_iso_date(text: &str) -> Option<NaiveDate> {
+    let padded =
+        text.len() == 10 && text.as_bytes()[0].is_ascii_digit() && !text.starts_with("0000");
+    padded
+        .then(|| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok())
+        .flatten()
+        .filter(|date| date.format("%Y-%m-%d").to_string() == text)
 }
 
 /// The typed column representation of one metadata value.
@@ -210,6 +216,24 @@ pub struct DocumentMetadataValueInput {
 pub struct SetDocumentMetadataRequest {
     /// The complete set of values; fields not listed are cleared.
     #[serde(default)]
+    pub values: Vec<DocumentMetadataValueInput>,
+}
+
+/// Changes to one document's metadata: listed fields are set, a null value clears its field, and
+/// fields not listed keep their values.
+#[derive(Debug, Deserialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct UpdateDocumentMetadataRequest {
+    pub values: Vec<DocumentMetadataValueInput>,
+}
+
+/// The same changes for several of the caller's documents, all or nothing.
+#[derive(Debug, Deserialize, ToSchema, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct BulkUpdateDocumentMetadataRequest {
+    pub document_ids: Vec<Uuid>,
     pub values: Vec<DocumentMetadataValueInput>,
 }
 
@@ -275,9 +299,15 @@ fn validate_option_list(options: &[String]) -> Result<(), MetadataError> {
         if option.trim().is_empty() {
             return Err(MetadataError::invalid_options("options cannot be empty"));
         }
-        if option.contains('\0') {
+        // The settings dialog edits options as trimmed lines.
+        if option.trim() != option {
             return Err(MetadataError::invalid_options(
-                "options cannot contain NUL characters",
+                "options cannot start or end with whitespace",
+            ));
+        }
+        if option.contains(['\0', '\n', '\r']) {
+            return Err(MetadataError::invalid_options(
+                "options cannot contain line breaks or NUL characters",
             ));
         }
         if option.chars().count() > MAX_OPTION_CHARS {
@@ -351,5 +381,41 @@ impl SetDocumentMetadataRequest {
             });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_must_be_padded_four_digit_iso_dates() {
+        assert_eq!(
+            parse_iso_date("2026-02-28"),
+            NaiveDate::from_ymd_opt(2026, 2, 28)
+        );
+        for text in [
+            "2026-2-28",
+            "2026-02-30",
+            "28/02/2026",
+            "+10000-01-01",
+            "-0001-01-01",
+            "0000-01-01",
+            "+2026-1-01",
+            " 2026-02-28",
+            "2026-02-28 ",
+            "",
+        ] {
+            assert_eq!(parse_iso_date(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn options_must_survive_a_line_based_editor() {
+        let check = |option: &str| validate_option_list(&[option.to_string()]);
+        assert!(check("Pagada en parte").is_ok());
+        for option in ["", "  ", " EUR", "EUR ", "EUR\nUSD", "EUR\rUSD", "EUR\0"] {
+            assert!(check(option).is_err(), "{option:?}");
+        }
     }
 }
