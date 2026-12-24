@@ -85,12 +85,14 @@ impl ReadurMcp {
     }
 }
 
-/// The arguments `tool` does not declare in its input schema.
+/// The arguments `tool` does not declare in its input schema. Tools that take none ignore what
+/// they are sent: there is nothing to misspell, and some clients always send a dummy argument.
 fn unknown_arguments<'a>(tool: &Tool, request: &'a CallToolRequestParams) -> Vec<&'a str> {
     let Some(declared) = tool
         .input_schema
         .get("properties")
         .and_then(|properties| properties.as_object())
+        .filter(|properties| !properties.is_empty())
     else {
         return Vec::new();
     };

@@ -288,6 +288,16 @@ async fn misspelt_filters_are_refused_by_name() {
         assert_eq!(refused["isError"], json!(true), "{tool}: {refused}");
         assert!(text(&refused).contains("metdata"), "{tool}: {refused}");
     }
+
+    // Some clients send a dummy argument to tools that take none.
+    let dummy = ctx
+        .mcp_call_tool(
+            &token,
+            "list_metadata_schema",
+            json!({ "random_string": "" }),
+        )
+        .await;
+    assert_eq!(dummy["isError"], json!(false), "{dummy}");
 }
 
 #[tokio::test]
