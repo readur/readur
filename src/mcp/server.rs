@@ -16,8 +16,9 @@ use crate::{models::User, AppState};
 
 const INSTRUCTIONS: &str = "Readur is a document management system with OCR. Use search_documents \
 or enhanced_search to find documents by content, get_document_ocr_text to read a document's \
-extracted text, and labels to organise documents. All results are limited to what the \
-authenticated user can access.";
+extracted text, labels to organise documents, and list_metadata_schema, get_document_metadata \
+and set_document_metadata for custom metadata attached to labels and documents. All results are \
+limited to what the authenticated user can access.";
 
 /// One MCP server instance. A fresh instance is built per request (the
 /// transport is stateless), so it only holds cheap shared handles.
@@ -51,6 +52,7 @@ impl ReadurMcp {
                     + Self::documents_router()
                     + Self::search_router()
                     + Self::labels_router()
+                    + Self::metadata_router()
                     + Self::sources_router();
                 if !allow_delete {
                     router.remove_route("delete_document");
@@ -162,6 +164,8 @@ mod tests {
                 // A repeat finds nothing to cancel: same end state, success.
                 "cancel_document_ocr",
                 "remove_document_label",
+                // Repeating the same full replacement ends with the same type and values.
+                "set_document_metadata",
                 "update_label"
             ]
         );

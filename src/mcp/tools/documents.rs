@@ -37,6 +37,11 @@ pub struct ListDocumentsParams {
     pub mime_type: Option<String>,
     /// Only documents with this OCR status: pending, processing, completed or failed.
     pub ocr_status: Option<String>,
+    /// Only documents whose metadata field has the exact value in `metadata_value`.
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`: text/select verbatim, number as a decimal string,
+    /// date as YYYY-MM-DD, boolean as "true" or "false".
+    pub metadata_value: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -90,7 +95,7 @@ struct OcrTextPage {
 #[tool_router(router = documents_router, vis = "pub(crate)")]
 impl ReadurMcp {
     #[tool(
-        description = "List the documents you can access, newest first, with optional MIME type and OCR status filters and pagination. Returns each document's ID, filename, MIME type, OCR status, size and upload date. Use get_document for full metadata or get_document_ocr_text to read the content.",
+        description = "List the documents you can access, newest first, with optional MIME type, OCR status and metadata field value filters and pagination. Returns each document's ID, filename, MIME type, OCR status, size and upload date. Use get_document for full metadata or get_document_ocr_text to read the content.",
         annotations(
             title = "List Documents",
             read_only_hint = true,
@@ -108,6 +113,8 @@ impl ReadurMcp {
         let filters = DocumentFilters {
             ocr_status: p.ocr_status,
             mime_types: p.mime_type.map(|m| vec![m]),
+            metadata_field_id: p.metadata_field_id,
+            metadata_value: p.metadata_value,
             ..Default::default()
         };
         if let Err(msg) = filters.validate() {

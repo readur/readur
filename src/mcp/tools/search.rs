@@ -15,7 +15,8 @@ use crate::{
     errors::{search::SearchError, AppError},
     mcp::{format, ReadurMcp},
     models::{
-        FacetItem, SearchFacetsResponse, SearchMode, SearchRequest, SearchResponse, UserRole,
+        FacetItem, MetadataFieldType, SearchFacetsResponse, SearchMode, SearchRequest,
+        SearchResponse, UserRole,
     },
     services::search::{load_search_facets, run_basic_search, run_enhanced_search},
 };
@@ -41,6 +42,11 @@ pub struct SearchDocumentsParams {
     pub label_ids: Option<Vec<Uuid>>,
     /// Only documents with this OCR status: pending, processing, completed or failed.
     pub ocr_status: Option<String>,
+    /// Only documents whose metadata field has the exact value in `metadata_value`.
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`: text/select verbatim, number as a decimal string,
+    /// date as YYYY-MM-DD, boolean as "true" or "false".
+    pub metadata_value: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
@@ -94,6 +100,11 @@ pub struct EnhancedSearchParams {
     pub label_ids: Option<Vec<Uuid>>,
     /// Only documents with this OCR status: pending, processing, completed or failed.
     pub ocr_status: Option<String>,
+    /// Only documents whose metadata field has the exact value in `metadata_value`.
+    pub metadata_field_id: Option<Uuid>,
+    /// Exact value for `metadata_field_id`: text/select verbatim, number as a decimal string,
+    /// date as YYYY-MM-DD, boolean as "true" or "false".
+    pub metadata_value: Option<String>,
 }
 
 /// Empty filter lists mean "no filter", as an omitted REST query parameter does.
@@ -117,6 +128,8 @@ impl From<SearchDocumentsParams> for SearchRequest {
             tags: non_empty(p.tags),
             label_ids: non_empty(p.label_ids),
             ocr_status: p.ocr_status,
+            metadata_field_id: p.metadata_field_id,
+            metadata_value: p.metadata_value,
             ..Default::default()
         }
     }
@@ -139,6 +152,8 @@ impl From<EnhancedSearchParams> for SearchRequest {
             tags: non_empty(p.tags),
             label_ids: non_empty(p.label_ids),
             ocr_status: p.ocr_status,
+            metadata_field_id: p.metadata_field_id,
+            metadata_value: p.metadata_value,
             ..Default::default()
         }
     }
@@ -208,7 +223,8 @@ fn format_results(heading: &str, request: &SearchRequest, response: &SearchRespo
 impl ReadurMcp {
     #[tool(
         description = "Search documents by text in their content and OCR-extracted text, newest first. \
-Optionally filter by MIME type, label name (tags), label ID or OCR status. Returns matching documents \
+Optionally filter by MIME type, label name (tags), label ID, OCR status or a metadata field \
+value (metadata_field_id and metadata_value; see list_metadata_schema). Returns matching documents \
 with IDs you can pass to get_document or get_document_ocr_text. Use enhanced_search for relevance \
 ranking, match snippets and phrase/fuzzy/boolean matching.",
         annotations(
@@ -265,7 +281,8 @@ filters as search_documents.",
 
     #[tool(
         description = "List filter values for searching: the MIME types of the documents you can \
-search (with counts), and every label you own with how many of those documents carry it. \
+search (with counts), every label you own with how many of those documents carry it, and the \
+values in use for your select and boolean metadata fields (with the label each field belongs to). \
 Labels with no documents are listed separately; filtering on them finds nothing.",
         annotations(
             title = "Get Search Facets",
@@ -320,6 +337,37 @@ fn facets_text(facets: &SearchFacetsResponse, is_admin: bool) -> String {
             "Labels not on any document yet: {}",
             names.join(", ")
         ));
+    }
+
+    lines.push("Your filterable metadata fields (select and boolean):".to_string());
+    if facets.metadata_fields.is_empty() {
+        lines.push("  (none with values)".to_string());
+    }
+    for field in &facets.metadata_fields {
+        let kind = match field.field_type {
+            MetadataFieldType::Select => "select",
+            MetadataFieldType::Boolean => "boolean",
+            _ => field.field_type.as_str(),
+        };
+        let scope = match field.label_name.as_deref() {
+            Some(label_name) => format!("label {label_name}"),
+            None => "all documents".to_string(),
+        };
+        lines.push(format!(
+            "  - {} [{}] (ID: {}, {})",
+            field.field_name, kind, field.field_id, scope
+        ));
+        for value in &field.values {
+            let noun = if value.count == 1 {
+                "document"
+            } else {
+                "documents"
+            };
+            lines.push(format!(
+                "      - {} ({} {})",
+                value.value, value.count, noun
+            ));
+        }
     }
     lines.join("\n")
 }
@@ -432,5 +480,44 @@ mod tests {
         let text = facets_text(&facets, true);
         assert!(text.contains("MIME types (all users' documents)"), "{text}");
         assert!(text.contains("(none on any document)"), "{text}");
+    }
+
+    #[test]
+    fn metadata_values_are_listed_with_their_scope_for_filtering() {
+        let label_id = Uuid::new_v4();
+        let field_id = Uuid::new_v4();
+        let facets = SearchFacetsResponse {
+            mime_types: vec![],
+            tags: vec![],
+            metadata_fields: vec![
+                crate::models::MetadataFieldFacet {
+                    field_id,
+                    field_name: "Pagada".to_string(),
+                    field_type: MetadataFieldType::Boolean,
+                    label_id: Some(label_id),
+                    label_name: Some("Factura".to_string()),
+                    values: vec![item("true", 1), item("false", 2)],
+                },
+                crate::models::MetadataFieldFacet {
+                    field_id: Uuid::new_v4(),
+                    field_name: "Moneda".to_string(),
+                    field_type: MetadataFieldType::Select,
+                    label_id: None,
+                    label_name: None,
+                    values: vec![item("EUR", 3)],
+                },
+            ],
+        };
+        let text = facets_text(&facets, false);
+        assert!(
+            text.contains(&format!(
+                "- Pagada [boolean] (ID: {field_id}, label Factura)"
+            )),
+            "{text}"
+        );
+        assert!(text.contains("- Moneda [select] (ID: "), "{text}");
+        assert!(text.contains(", all documents)"), "{text}");
+        assert!(text.contains("- true (1 document)"), "{text}");
+        assert!(text.contains("- false (2 documents)"), "{text}");
     }
 }

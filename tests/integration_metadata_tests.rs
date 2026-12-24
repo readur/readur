@@ -638,3 +638,124 @@ async fn metadata_filters_narrow_lists_searches_and_facets() {
     assert_eq!(values.get("true"), None);
     assert_eq!(values.get("false"), Some(&1));
 }
+
+#[tokio::test]
+async fn mcp_metadata_tools_list_read_and_replace_values() {
+    let ctx = TestContext::new().await;
+    let (user_id, token) = create_user_and_token(&ctx).await;
+    let document_id = create_document(&ctx, user_id).await;
+    let label = create_label(&ctx, &token, "Factura").await;
+    let currency = create_field(
+        &ctx,
+        &token,
+        None,
+        "Moneda",
+        "select",
+        Some(vec!["EUR", "USD"]),
+    )
+    .await;
+    let paid = create_field(&ctx, &token, Some(label), "Pagada", "boolean", None).await;
+    set_labels(&ctx, &token, document_id, &[label]).await;
+
+    let schema = ctx
+        .mcp_call_tool(&token, "list_metadata_schema", json!({}))
+        .await;
+    assert_eq!(schema["isError"], json!(false), "{schema}");
+    let text = schema["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("Factura"), "{schema}");
+    assert!(text.contains("applies to label Factura"), "{schema}");
+    assert!(text.contains("applies to all documents"), "{schema}");
+
+    let set = ctx
+        .mcp_call_tool(
+            &token,
+            "set_document_metadata",
+            json!({
+                "document_id": document_id,
+                "values": [
+                    { "field_id": currency, "value": "EUR" },
+                    { "field_id": paid, "value": true }
+                ]
+            }),
+        )
+        .await;
+    assert_eq!(set["isError"], json!(false), "{set}");
+    assert_eq!(
+        set["structuredContent"]["values"].as_array().unwrap().len(),
+        2
+    );
+
+    let get = ctx
+        .mcp_call_tool(
+            &token,
+            "get_document_metadata",
+            json!({ "document_id": document_id }),
+        )
+        .await;
+    assert_eq!(get["isError"], json!(false), "{get}");
+    assert!(get["structuredContent"].get("document_type").is_none());
+
+    // Invalid value and inapplicable label field are tool errors.
+    let bad_value = ctx
+        .mcp_call_tool(
+            &token,
+            "set_document_metadata",
+            json!({ "document_id": document_id, "values": [{ "field_id": currency, "value": "GBP" }] }),
+        )
+        .await;
+    assert_eq!(bad_value["isError"], json!(true), "{bad_value}");
+    set_labels(&ctx, &token, document_id, &[]).await;
+    let not_applicable = ctx
+        .mcp_call_tool(
+            &token,
+            "set_document_metadata",
+            json!({ "document_id": document_id, "values": [{ "field_id": paid, "value": true }] }),
+        )
+        .await;
+    assert_eq!(not_applicable["isError"], json!(true), "{not_applicable}");
+    set_labels(&ctx, &token, document_id, &[label]).await;
+
+    // MCP list and search accept metadata filters.
+    for (tool, args) in [
+        (
+            "list_documents",
+            json!({ "metadata_field_id": currency, "metadata_value": "EUR" }),
+        ),
+        (
+            "search_documents",
+            json!({ "query": "", "metadata_field_id": currency, "metadata_value": "EUR" }),
+        ),
+    ] {
+        let result = ctx.mcp_call_tool(&token, tool, args).await;
+        assert_eq!(result["isError"], json!(false), "{tool}: {result}");
+        assert_eq!(
+            document_ids(&result["structuredContent"]),
+            vec![document_id.to_string()],
+            "{tool}: {result}"
+        );
+    }
+
+    let (_, other_token) = create_user_and_token(&ctx).await;
+    let foreign = ctx
+        .mcp_call_tool(
+            &other_token,
+            "set_document_metadata",
+            json!({ "document_id": document_id, "values": [] }),
+        )
+        .await;
+    assert_eq!(foreign["isError"], json!(true), "{foreign}");
+
+    let admin = ctx.auth_helper().create_admin_user().await;
+    let admin_token = ctx
+        .auth_helper()
+        .login_user(&admin.username, &admin.password)
+        .await;
+    let admin_read = ctx
+        .mcp_call_tool(
+            &admin_token,
+            "get_document_metadata",
+            json!({ "document_id": document_id }),
+        )
+        .await;
+    assert_eq!(admin_read["isError"], json!(false), "{admin_read}");
+}
