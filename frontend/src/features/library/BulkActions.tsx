@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { BulkRetryModal } from '../../components/BulkRetryModal';
 import { documentService } from '../../services/api';
 import { labelService } from '../../services/api/labels';
+import type { MetadataField } from '../../types/generated';
 import { BulkActionBar, Button, Dialog, useToast } from '../../ui';
-import { BookmarkBorder, Delete, Download, Label as LabelIcon, Refresh } from '../../ui/icons';
+import { BookmarkBorder, Delete, Download, Label as LabelIcon, Refresh, Tune } from '../../ui/icons';
 import { LabelSelector, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
 import { bulkDeleteResult, toneOf } from '../intake/attention/outcome';
+import { BulkMetadataDialog } from './BulkMetadataDialog';
 import { displayName, type LibraryRow } from './data';
 import styles from './Library.module.css';
 
@@ -15,6 +17,8 @@ interface BulkActionsProps {
   onClear: () => void;
   availableLabels: LabelData[];
   onLabelCreated: (label: LabelData) => void;
+  /** All of the user's metadata fields; without any, the bar offers no metadata action. */
+  metadataFields: MetadataField[];
   /** Refetch the page after a change that affects many rows. */
   onChanged: () => void;
   /** Called with the ids that were deleted. */
@@ -23,10 +27,19 @@ interface BulkActionsProps {
   onSaveCollection?: () => void;
 }
 
-type Open = 'label' | 'retry' | 'delete' | null;
+type Open = 'label' | 'metadata' | 'retry' | 'delete' | null;
 
 /** The floating bar for the rows the user ticked, and the dialogs behind its actions. */
-export function BulkActions({ selected, onClear, availableLabels, onLabelCreated, onChanged, onDeleted, onSaveCollection }: BulkActionsProps) {
+export function BulkActions({
+  selected,
+  onClear,
+  availableLabels,
+  onLabelCreated,
+  metadataFields,
+  onChanged,
+  onDeleted,
+  onSaveCollection,
+}: BulkActionsProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
@@ -134,6 +147,9 @@ export function BulkActions({ selected, onClear, availableLabels, onLabelCreated
             ? [{ id: 'collection', label: t('library.collection.action', 'Save as collection'), icon: <BookmarkBorder fontSize="small" />, onPress: onSaveCollection }]
             : []),
           { id: 'label', label: t('library.bulk.addLabel', 'Add label'), icon: <LabelIcon fontSize="small" />, onPress: () => setOpen('label') },
+          ...(metadataFields.length > 0
+            ? [{ id: 'metadata', label: t('library.bulk.editMetadata', 'Edit metadata'), icon: <Tune fontSize="small" />, onPress: () => setOpen('metadata') }]
+            : []),
           { id: 'retry', label: t('library.bulk.retry', 'Retry OCR'), icon: <Refresh fontSize="small" />, onPress: () => setOpen('retry') },
           {
             id: 'download',
@@ -191,6 +207,16 @@ export function BulkActions({ selected, onClear, availableLabels, onLabelCreated
       >
         {t('library.bulk.deleteBody', 'The documents and their text will be removed. This cannot be undone.')}
       </Dialog>
+
+      {open === 'metadata' ? (
+        <BulkMetadataDialog
+          selected={selected}
+          fields={metadataFields}
+          labels={availableLabels}
+          onClose={() => setOpen(null)}
+          onChanged={onChanged}
+        />
+      ) : null}
 
       {open === 'retry' ? (
         <BulkRetryModal

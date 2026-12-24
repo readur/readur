@@ -2321,7 +2321,30 @@
       "labelled_one": "Étiquettes ajoutées à 1 document",
       "retry": "Relancer l’OCR",
       "deleteNone": "Aucun document n'a été supprimé",
-      "deletedSome": "{{deleted}} documents sur {{requested}} supprimés"
+      "deletedSome": "{{deleted}} documents sur {{requested}} supprimés",
+      "editMetadata": "Modifier les métadonnées",
+      "metadataTitle": "Modifier les métadonnées de {{count}} documents",
+      "metadataTitle_one": "Modifier les métadonnées de 1 document",
+      "metadataField": "Champ",
+      "metadataFieldPlaceholder": "Choisissez un champ",
+      "metadataNoFields": "Aucun champ ne s’applique à tous",
+      "metadataFieldsHidden": "Les champs d’une étiquette ne sont proposés que si tous les documents sélectionnés portent cette étiquette.",
+      "metadataOperation": "Modification",
+      "metadataSet": "Définir une valeur",
+      "metadataClear": "Effacer la valeur",
+      "metadataSetHint": "Remplace la valeur des documents qui en ont déjà une.",
+      "metadataClearHint": "Retire la valeur de tous les documents sélectionnés.",
+      "metadataValue": "Valeur",
+      "metadataValueRequired": "Saisissez une valeur. Pour retirer la valeur actuelle, choisissez « Effacer la valeur ».",
+      "metadataApply": "Appliquer",
+      "metadataSetOn": "Définir « {{name}} » sur {{count}} documents",
+      "metadataSetOn_one": "Définir « {{name}} » sur 1 document",
+      "metadataClearOn": "Effacer « {{name}} » sur {{count}} documents",
+      "metadataClearOn_one": "Effacer « {{name}} » sur 1 document",
+      "metadataWasSet": "« {{name}} » défini sur {{count}} documents",
+      "metadataWasSet_one": "« {{name}} » défini sur 1 document",
+      "metadataWasCleared": "« {{name}} » effacé sur {{count}} documents",
+      "metadataWasCleared_one": "« {{name}} » effacé sur 1 document"
     },
     "cancel": "Annuler",
     "columns": {
@@ -3386,8 +3409,8 @@
       "textTooLong": "Utilisez au maximum {{max}} caractères."
     },
     "errors": {
-      "fieldNotFound": "Champ de métadonnées introuvable",
-      "documentNotFound": "Document introuvable",
+      "fieldNotFound": "Ce champ de métadonnées n’existe plus.",
+      "documentNotFound": "Un document ne vous appartient pas ou n’existe plus. Vous ne pouvez modifier que les métadonnées de vos propres documents.",
       "duplicateField": "Un champ de métadonnées avec ce nom existe déjà",
       "invalidFieldName": "Nom de champ de métadonnées non valide",
       "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
@@ -3396,7 +3419,7 @@
       "maxFields": "Nombre maximal de champs de métadonnées atteint",
       "invalidValue": "Valeur de métadonnées non valide",
       "duplicateFieldValue": "Un champ de métadonnées est listé plusieurs fois",
-      "fieldNotApplicable": "Un champ de métadonnées ne s'applique pas aux étiquettes du document",
+      "fieldNotApplicable": "Ce champ appartient à une étiquette qu’un document ne porte pas.",
       "tooManyValues": "Trop de valeurs de métadonnées",
       "server": "Erreur du serveur. Réessayez plus tard.",
       "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
@@ -3406,7 +3429,8 @@
       "saveFailed": "Échec de l’enregistrement",
       "deleteFailed": "Échec de la suppression",
       "invalidData": "Format de données invalide reçu du serveur",
-      "labelNotFound": "Étiquette introuvable"
+      "labelNotFound": "Étiquette introuvable",
+      "tooManyDocuments": "Trop de documents à la fois. Sélectionnez-en moins et réessayez."
     },
     "delete": {
       "fieldTitle": "Supprimer le champ de métadonnées",

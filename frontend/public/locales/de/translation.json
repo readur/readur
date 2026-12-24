@@ -2321,7 +2321,30 @@
       "labelled_one": "Labels zu 1 Dokument hinzugefügt",
       "retry": "OCR wiederholen",
       "deleteNone": "Es wurden keine Dokumente gelöscht",
-      "deletedSome": "{{deleted}} von {{requested}} Dokumenten gelöscht"
+      "deletedSome": "{{deleted}} von {{requested}} Dokumenten gelöscht",
+      "editMetadata": "Metadaten bearbeiten",
+      "metadataTitle": "Metadaten von {{count}} Dokumenten bearbeiten",
+      "metadataTitle_one": "Metadaten von 1 Dokument bearbeiten",
+      "metadataField": "Feld",
+      "metadataFieldPlaceholder": "Feld auswählen",
+      "metadataNoFields": "Kein Feld gilt für alle",
+      "metadataFieldsHidden": "Die Felder eines Labels werden nur angeboten, wenn alle ausgewählten Dokumente dieses Label haben.",
+      "metadataOperation": "Änderung",
+      "metadataSet": "Wert setzen",
+      "metadataClear": "Feld leeren",
+      "metadataSetHint": "Ersetzt den Wert bei Dokumenten, die bereits einen haben.",
+      "metadataClearHint": "Entfernt den Wert aus allen ausgewählten Dokumenten.",
+      "metadataValue": "Wert",
+      "metadataValueRequired": "Geben Sie einen Wert ein. Um den bisherigen zu entfernen, wählen Sie „Feld leeren“.",
+      "metadataApply": "Anwenden",
+      "metadataSetOn": "„{{name}}“ bei {{count}} Dokumenten setzen",
+      "metadataSetOn_one": "„{{name}}“ bei 1 Dokument setzen",
+      "metadataClearOn": "„{{name}}“ bei {{count}} Dokumenten leeren",
+      "metadataClearOn_one": "„{{name}}“ bei 1 Dokument leeren",
+      "metadataWasSet": "„{{name}}“ bei {{count}} Dokumenten gesetzt",
+      "metadataWasSet_one": "„{{name}}“ bei 1 Dokument gesetzt",
+      "metadataWasCleared": "„{{name}}“ bei {{count}} Dokumenten geleert",
+      "metadataWasCleared_one": "„{{name}}“ bei 1 Dokument geleert"
     },
     "cancel": "Abbrechen",
     "columns": {
@@ -3386,8 +3409,8 @@
       "textTooLong": "Verwenden Sie höchstens {{max}} Zeichen."
     },
     "errors": {
-      "fieldNotFound": "Metadatenfeld nicht gefunden",
-      "documentNotFound": "Dokument nicht gefunden",
+      "fieldNotFound": "Dieses Metadatenfeld gibt es nicht mehr.",
+      "documentNotFound": "Ein Dokument gehört Ihnen nicht oder existiert nicht mehr. Sie können nur die Metadaten Ihrer eigenen Dokumente ändern.",
       "duplicateField": "Ein Metadatenfeld mit diesem Namen existiert bereits",
       "invalidFieldName": "Ungültiger Name für das Metadatenfeld",
       "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein.",
@@ -3396,7 +3419,7 @@
       "maxFields": "Maximale Anzahl an Metadatenfeldern erreicht",
       "invalidValue": "Ungültiger Metadatenwert",
       "duplicateFieldValue": "Ein Metadatenfeld ist mehrfach aufgeführt",
-      "fieldNotApplicable": "Ein Metadatenfeld passt nicht zu den Labels des Dokuments",
+      "fieldNotApplicable": "Dieses Feld gehört zu einem Label, das ein Dokument nicht hat.",
       "tooManyValues": "Zu viele Metadatenwerte",
       "server": "Serverfehler. Bitte versuchen Sie es später erneut.",
       "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
@@ -3406,7 +3429,8 @@
       "saveFailed": "Speichern fehlgeschlagen",
       "deleteFailed": "Löschen fehlgeschlagen",
       "invalidData": "Ungültiges Datenformat vom Server erhalten",
-      "labelNotFound": "Label nicht gefunden"
+      "labelNotFound": "Label nicht gefunden",
+      "tooManyDocuments": "Zu viele Dokumente auf einmal. Wählen Sie weniger aus und versuchen Sie es erneut."
     },
     "delete": {
       "fieldTitle": "Metadatenfeld löschen",
