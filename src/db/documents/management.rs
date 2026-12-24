@@ -178,13 +178,13 @@ impl Database {
             .collect())
     }
 
-    /// The caller's `select` and `boolean` metadata fields with the values present on visible
-    /// documents (general fields plus fields whose label the document carries). Free-form fields
-    /// (text, number, date) are left out: their values are unbounded.
+    /// The caller's `select` and `boolean` metadata fields with the values in use, counting only
+    /// documents a field applies to. Fields have values on their owner's documents only, so this
+    /// needs no role. Free-form fields (text, number, date) are left out: their values are
+    /// unbounded.
     pub async fn get_metadata_field_facets(
         &self,
         user_id: Uuid,
-        user_role: UserRole,
     ) -> Result<Vec<MetadataFieldFacet>> {
         let mut query = QueryBuilder::<Postgres>::new(
             "SELECT mf.id AS field_id, mf.name AS field_name, mf.field_type AS field_type, \
@@ -193,7 +193,6 @@ impl Database {
                     COUNT(*) AS count \
              FROM metadata_fields mf \
              JOIN document_metadata dm ON dm.field_id = mf.id \
-             JOIN documents d ON d.id = dm.document_id \
              LEFT JOIN labels l ON l.id = mf.label_id",
         );
         push_field_label_join(&mut query, "dm.document_id");
@@ -201,10 +200,6 @@ impl Database {
         query
             .push(" AND mf.field_type IN ('select', 'boolean') AND ")
             .push(FIELD_APPLIES);
-        if user_role != UserRole::Admin {
-            query.push(" AND d.user_id = ");
-            query.push_bind(user_id);
-        }
         query.push(
             " GROUP BY mf.id, mf.name, mf.field_type, mf.label_id, l.name, \
                        dm.value_text, dm.value_boolean \

@@ -5,7 +5,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{auth::AuthUser, errors::metadata::MetadataError, AppState};
@@ -65,6 +65,7 @@ pub async fn list_metadata_fields(
         (status = 400, description = "Invalid metadata field"),
         (status = 404, description = "Label not found"),
         (status = 409, description = "Duplicate name or limit reached"),
+        (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
 )]
 pub async fn create_metadata_field(
@@ -117,6 +118,7 @@ pub async fn get_metadata_field(
         (status = 400, description = "Invalid metadata field"),
         (status = 404, description = "Metadata field not found"),
         (status = 409, description = "Duplicate name or option in use"),
+        (status = 422, description = "Body has an unknown field, such as `field_type` or `label_id`, or one of the wrong type"),
     )
 )]
 pub async fn update_metadata_field(
@@ -203,6 +205,7 @@ pub async fn get_document_metadata(
         (status = 200, description = "Applicable fields and stored values after the update", body = DocumentMetadataResponse),
         (status = 400, description = "Invalid value or field not applicable; nothing was changed"),
         (status = 404, description = "Document or metadata field not found; nothing was changed"),
+        (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
 )]
 pub async fn update_document_metadata(
@@ -211,14 +214,9 @@ pub async fn update_document_metadata(
     auth_user: AuthUser,
     Json(payload): Json<UpdateDocumentMetadataRequest>,
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
-    let user_id = auth_user.user.id;
     state
         .db
-        .update_document_metadata_for_user(&[document_id], user_id, &payload.values)
-        .await?;
-    state
-        .db
-        .get_document_metadata_for_owner(user_id, document_id)
+        .update_document_metadata_for_user(document_id, auth_user.user.id, &payload.values)
         .await
         .map(Json)
 }
@@ -233,6 +231,7 @@ pub async fn update_document_metadata(
         (status = 200, description = "Values changed on every listed document", body = BulkUpdateDocumentMetadataResponse),
         (status = 400, description = "Invalid value, field not applicable to every document, or too many documents; nothing was changed"),
         (status = 404, description = "Document or metadata field not found; nothing was changed"),
+        (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
 )]
 pub async fn bulk_update_document_metadata(
@@ -240,19 +239,14 @@ pub async fn bulk_update_document_metadata(
     auth_user: AuthUser,
     Json(payload): Json<BulkUpdateDocumentMetadataRequest>,
 ) -> Result<Json<BulkUpdateDocumentMetadataResponse>, MetadataError> {
-    state
+    let documents_updated = state
         .db
-        .update_document_metadata_for_user(
+        .bulk_update_document_metadata_for_user(
             &payload.document_ids,
             auth_user.user.id,
             &payload.values,
         )
         .await?;
-    let documents_updated = if payload.values.is_empty() {
-        0
-    } else {
-        payload.document_ids.iter().collect::<HashSet<_>>().len()
-    };
     Ok(Json(BulkUpdateDocumentMetadataResponse {
         documents_updated,
     }))

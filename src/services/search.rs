@@ -205,10 +205,7 @@ pub async fn load_search_facets(
 ) -> anyhow::Result<SearchFacetsResponse> {
     let mime_types = state.db.get_mime_type_facets(user.id, user.role).await?;
     let tags = state.db.get_tag_facets(user.id, user.role).await?;
-    let metadata_fields = state
-        .db
-        .get_metadata_field_facets(user.id, user.role)
-        .await?;
+    let metadata_fields = state.db.get_metadata_field_facets(user.id).await?;
     Ok(SearchFacetsResponse {
         mime_types,
         tags,

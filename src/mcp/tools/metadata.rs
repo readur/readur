@@ -226,22 +226,14 @@ select options.",
         Extension(parts): Extension<Parts>,
     ) -> Result<CallToolResult, McpError> {
         let user = Self::caller(&parts)?;
-        if let Err(error) = self
-            .state
-            .db
-            .update_document_metadata_for_user(&[p.document_id], user.id, &p.values)
-            .await
-        {
-            return metadata_failure("set document metadata", error);
-        }
         let metadata = match self
             .state
             .db
-            .get_document_metadata_for_owner(user.id, p.document_id)
+            .update_document_metadata_for_user(p.document_id, user.id, &p.values)
             .await
         {
             Ok(metadata) => metadata,
-            Err(error) => return metadata_failure("get document metadata", error),
+            Err(error) => return metadata_failure("set document metadata", error),
         };
         let text = format!(
             "Document metadata updated.\n\n{}",

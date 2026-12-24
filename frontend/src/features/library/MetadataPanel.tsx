@@ -11,11 +11,10 @@ import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
 import { Button, Checkbox, IconButton, Segmented, Select, SelectItem } from '../../ui';
 import { Close } from '../../ui/icons';
 import { readMetadataForm, type MetadataDrafts } from '../metadata/draft';
+import { MAX_METADATA_CONDITION_CHARS, MAX_METADATA_CONDITIONS } from '../metadata/limits';
 import { metadataValueLabel } from '../metadata/metadataData';
 import { MetadataValueInput } from '../metadata/MetadataValueInput';
 import {
-  MAX_CONDITION_CHARS,
-  MAX_METADATA_CONDITIONS,
   addConditions,
   describeConditions,
   groupConditions,
@@ -168,7 +167,14 @@ function EntryForm({ field, onApply }: ValueFormProps) {
   const inputs = Object.keys(labels).map((id) => ({ ...field, id }));
 
   const read = (form: HTMLFormElement) => {
-    const result = readMetadataForm(form, inputs, drafts, i18n.language, t, MAX_CONDITION_CHARS);
+    const result = readMetadataForm(
+      form,
+      inputs,
+      drafts,
+      i18n.language,
+      t,
+      MAX_METADATA_CONDITION_CHARS,
+    );
     if (Object.keys(result.errors).length > 0) return { added: [], errors: result.errors };
     const valueOf = (id: string) => result.values.find((v) => v.field_id === id)?.value ?? null;
     const [text, from, to] = [valueOf('text'), valueOf('from'), valueOf('to')];

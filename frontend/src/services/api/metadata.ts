@@ -1,5 +1,6 @@
 import api from './client';
 import type {
+  BulkUpdateDocumentMetadataResponse,
   CreateMetadataField,
   DocumentMetadataResponse,
   DocumentMetadataValueInput,
@@ -47,7 +48,7 @@ export const metadataService = {
 
   /** The same changes on several of the user's documents, all or nothing. */
   bulkUpdateDocumentMetadata: (documentIds: string[], values: DocumentMetadataValueInput[]) => {
-    return api.post<{ documents_updated: number }>('/metadata/bulk/documents', {
+    return api.post<BulkUpdateDocumentMetadataResponse>('/metadata/bulk/documents', {
       document_ids: documentIds,
       values,
     });

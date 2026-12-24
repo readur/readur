@@ -1,10 +1,8 @@
 import type { TFunction } from 'i18next';
 import type { DocumentMetadataValueInput, MetadataField } from '../../types/generated';
 import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
+import { MAX_METADATA_TEXT_CHARS } from './limits';
 import { MAX_DIGITS, formatDecimal, parseDecimal } from './number';
-
-/** The server's limit for text values. */
-const MAX_TEXT_CHARS = 2000;
 
 /** Edited fields only, as typed: field id to text, where '' is "not set". */
 export type MetadataDrafts = Record<string, string>;
@@ -69,7 +67,7 @@ export function draftToValue(
   raw: string,
   lng: string,
   t: TFunction,
-  maxTextChars = MAX_TEXT_CHARS,
+  maxTextChars = MAX_METADATA_TEXT_CHARS,
 ): DraftResult {
   const text = raw.trim();
   if (!text) return { ok: true, value: null };

@@ -10,6 +10,12 @@ import type {
   UpdateMetadataField,
 } from '../../../types/generated';
 import {
+  MAX_METADATA_DESCRIPTION_CHARS,
+  MAX_METADATA_NAME_CHARS,
+  MAX_OPTION_CHARS,
+  MAX_SELECT_OPTIONS,
+} from '../../metadata/limits';
+import {
   METADATA_FIELD_TYPES,
   fieldTypeLabel,
   metadataErrorMessage,
@@ -31,10 +37,6 @@ interface MetadataFieldDialogProps {
 }
 
 const GENERAL_SCOPE = '__general__';
-const MAX_NAME = 255;
-const MAX_DESCRIPTION = 1000;
-const MAX_OPTIONS = 100;
-const MAX_OPTION_CHARS = 255;
 
 const sameList = (a: string[], b: string[]) =>
   a.length === b.length && a.every((item, i) => item === b[i]);
@@ -81,7 +83,7 @@ export function MetadataFieldDialog({
     if (options.length === 0) {
       return t('metadata.validation.optionsRequired', 'Add at least one option.');
     }
-    if (options.length > MAX_OPTIONS) {
+    if (options.length > MAX_SELECT_OPTIONS) {
       return t(
         'metadata.validation.tooManyOptions',
         'A select field can have at most 100 options.',
@@ -124,11 +126,11 @@ export function MetadataFieldDialog({
     if (!trimmedName) {
       setNameError(t('metadata.validation.nameRequired', 'Name is required'));
       invalid = true;
-    } else if ([...trimmedName].length > MAX_NAME) {
+    } else if ([...trimmedName].length > MAX_METADATA_NAME_CHARS) {
       setNameError(t('metadata.validation.nameTooLong', 'Names can be at most 255 characters.'));
       invalid = true;
     }
-    if ([...trimmedDescription].length > MAX_DESCRIPTION) {
+    if ([...trimmedDescription].length > MAX_METADATA_DESCRIPTION_CHARS) {
       setDescriptionError(
         t('metadata.validation.descriptionTooLong', 'Descriptions can be at most 1000 characters.'),
       );

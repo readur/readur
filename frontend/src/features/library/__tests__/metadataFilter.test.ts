@@ -3,10 +3,9 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import de from '../../../../public/locales/de/translation.json';
 import en from '../../../../public/locales/en/translation.json';
 import type { MetadataCondition, MetadataField } from '../../../types/generated';
+import { MAX_METADATA_CONDITION_CHARS, MAX_METADATA_CONDITIONS } from '../../metadata/limits';
 import { distinctFieldLabels } from '../../metadata/metadataData';
 import {
-  MAX_CONDITION_CHARS,
-  MAX_METADATA_CONDITIONS,
   addConditions,
   describeConditions,
   groupConditions,
@@ -29,7 +28,7 @@ describe('conditions in the URL', () => {
     ['eq', -12.5],
     ['ne', false],
     ['contains', '%_'],
-    ['contains', 'ñ'.repeat(MAX_CONDITION_CHARS)],
+    ['contains', 'ñ'.repeat(MAX_METADATA_CONDITION_CHARS)],
     ['gte', 0],
     ['lte', '2026-09-30'],
     ['gte', '0001-01-01'],
@@ -48,7 +47,7 @@ describe('conditions in the URL', () => {
     ['eq', '\ud800'],
     ['eq', []],
     ['ne', {}],
-    ['contains', 'x'.repeat(MAX_CONDITION_CHARS + 1)],
+    ['contains', 'x'.repeat(MAX_METADATA_CONDITION_CHARS + 1)],
     ['contains', 12],
     ['gte', 'soon'],
     ['gte', '2026-9-1'],

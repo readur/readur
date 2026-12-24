@@ -85,7 +85,7 @@ Every failed request answers with a 4xx or 5xx status and the same JSON object, 
 
 Where an endpoint knows more than the status, `code` says so: `API_KEY_NOT_FOUND`, `USER_NOT_FOUND_BY_ID`, `LABEL_DUPLICATE_NAME`, `SOURCE_DUPLICATE_NAME`, `INVALID_QUERY`, `UPLOAD_TOO_LARGE` and so on; the per-area tables are under [Shared Links](#shared-links-error-codes), [API Keys](#api-keys-error-codes), [Document Metadata](#document-metadata-error-codes) and [Comments](#comments-error-codes). Otherwise `code` is the status's reason phrase in UPPER_SNAKE_CASE: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `UNPROCESSABLE_ENTITY`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `NOT_IMPLEMENTED`, `SERVICE_UNAVAILABLE`. Branch on `status` and `code`, not on the wording of `error`. The OpenAPI document describes the object as the `ApiErrorBody` schema.
 
-A request body that is not valid JSON gets `400 Bad Request`, and one that lacks a required field or has a field of the wrong type `422 Unprocessable Entity`, before the endpoint runs; `error` then explains what is wrong with the body (see [Invalid Request Body](#invalid-request-body)).
+A request body that is not valid JSON gets `400 Bad Request`, and one that lacks a required field, has a field of the wrong type or, where the endpoint says so, an unknown one `422 Unprocessable Entity`, before the endpoint runs; `error` then explains what is wrong with the body (see [Invalid Request Body](#invalid-request-body)).
 
 A few more conventions hold across the API:
 
@@ -495,7 +495,7 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. An unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
+Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes. A longer list, an invalid UUID, an unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
 
 #### List Documents
 
@@ -712,7 +712,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
 
-Filters combine with AND. A query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
+Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). `GET /api/search` gives them specific codes such as `SEARCH_QUERY_TOO_SHORT`, and refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
 The examples below run against a library of three documents: a PDF "invoice for march" (added 2024-03-10, labelled Finance), a PNG "scanned invoice" (2024-03-20) and a PNG "invoice copy" (2024-06-01).
 
@@ -935,7 +935,7 @@ Only the owner of a document can change its values; administrators can read them
 | `GET /api/metadata/fields` | user | The user's metadata fields: general fields first, then label fields |
 | `POST /api/metadata/fields` | user | Create a field |
 | `GET /api/metadata/fields/{id}` | user | One metadata field |
-| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change |
+| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change, and sending them is a `422 Unprocessable Entity` |
 | `DELETE /api/metadata/fields/{id}` | user | Delete a field and its values on every document |
 | `GET /api/metadata/documents/{document_id}` | user | The fields that apply to the document, and its values |
 | `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document |
@@ -976,7 +976,7 @@ Content-Type: application/json
 }
 ```
 
-`name` and `field_type` are required. Leave out `label_id` for a general field.
+`name` and `field_type` are required. Leave out `label_id` for a general field. Any key other than those shown, such as a misspelt `label_id`, is a `422 Unprocessable Entity`.
 
 **Response:** `201 Created`
 ```json

@@ -588,6 +588,36 @@ async fn setting_metadata_leaves_the_document_timestamp_alone() {
 }
 
 #[tokio::test]
+async fn unknown_keys_of_a_field_definition_are_refused() {
+    let ctx = TestContext::new().await;
+    let (_, token) = create_user_and_token(&ctx).await;
+    let label = create_label(&ctx, &token, "Factura").await;
+    let field = create_field(&ctx, &token, None, "Importe", "number", None).await;
+    let fields = "/api/metadata/fields";
+    let one = format!("{fields}/{field}");
+    let (_, before) = call(&ctx, "GET", fields, None, Some(&token)).await;
+
+    for (method, uri, body) in [
+        (
+            "POST",
+            fields,
+            json!({ "name": "NIF", "field_type": "text", "labelId": label }),
+        ),
+        ("PUT", &one, json!({ "field_type": "text" })),
+        ("PUT", &one, json!({ "name": "Total", "label_id": label })),
+    ] {
+        let (status, error) = call(&ctx, method, uri, Some(body), Some(&token)).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{method}: {error}"
+        );
+    }
+    let (_, after) = call(&ctx, "GET", fields, None, Some(&token)).await;
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
 async fn options_the_settings_dialog_cannot_round_trip_are_rejected() {
     let ctx = TestContext::new().await;
     let (_, token) = create_user_and_token(&ctx).await;

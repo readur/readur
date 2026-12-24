@@ -1,3 +1,5 @@
+use std::{fmt::Display, str::FromStr};
+
 use chrono::{DateTime, Utc};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
@@ -14,70 +16,41 @@ const MAX_COMMA_SEPARATED_LENGTH: usize = 2000;
 /// Maximum number of items in a comma-separated list (DoS protection)
 const MAX_COMMA_SEPARATED_ITEMS: usize = 50;
 
-/// Deserializes a comma-separated string into Vec<String>.
-///
-/// Handles: "a,b,c" -> vec!["a", "b", "c"]
-/// - Trims whitespace from each value
-/// - Filters empty values
-/// - Returns None if result is empty or input exceeds limits
-pub(crate) fn deserialize_comma_separated<'de, D>(
-    deserializer: D,
-) -> Result<Option<Vec<String>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt: Option<String> = Option::deserialize(deserializer)?;
-    Ok(opt.and_then(|s| {
-        // DoS protection: reject overly long inputs
-        if s.len() > MAX_COMMA_SEPARATED_LENGTH {
-            return None;
-        }
-
-        let vec: Vec<String> = s
-            .split(',')
-            .map(|x| x.trim().to_string())
-            .filter(|x| !x.is_empty())
-            .take(MAX_COMMA_SEPARATED_ITEMS)
-            .collect();
-
-        if vec.is_empty() {
-            None
-        } else {
-            Some(vec)
-        }
-    }))
+/// Refuses a list filter with too many values, naming its parameter.
+fn check_list_size(parameter: &str, size: usize) -> Result<(), String> {
+    if size > MAX_COMMA_SEPARATED_ITEMS {
+        return Err(format!(
+            "{parameter} accepts at most {MAX_COMMA_SEPARATED_ITEMS} values"
+        ));
+    }
+    Ok(())
 }
 
-/// Deserializes a comma-separated string into Vec<Uuid>.
-///
-/// Unlike `deserialize_comma_separated`, invalid input is an error rather than
-/// being silently dropped: an unparseable UUID, an overly long value or too
-/// many items all fail deserialization (surfaced as HTTP 400 by the extractor).
-pub(crate) fn deserialize_comma_separated_uuids<'de, D>(
-    deserializer: D,
-) -> Result<Option<Vec<Uuid>>, D::Error>
+/// Reads a comma-separated string, trimming the items and skipping empty ones; `None` if none are
+/// left. A malformed item or a list over the limits is an error (HTTP 400) naming the parameter:
+/// dropping or shortening the filter would show documents it was meant to exclude, or hide others.
+fn comma_separated<'de, D, T>(parameter: &str, value: D) -> Result<Option<Vec<T>>, D::Error>
 where
     D: Deserializer<'de>,
+    T: FromStr<Err: Display>,
 {
-    let opt: Option<String> = Option::deserialize(deserializer)?;
-    let Some(s) = opt else {
+    let Some(text) = named(parameter, Option::<String>::deserialize(value))? else {
         return Ok(None);
     };
-    if s.len() > MAX_COMMA_SEPARATED_LENGTH {
-        return Err(D::Error::custom("UUID list parameter is too long"));
+    if text.len() > MAX_COMMA_SEPARATED_LENGTH {
+        return Err(D::Error::custom(format_args!(
+            "{parameter} is longer than {MAX_COMMA_SEPARATED_LENGTH} bytes"
+        )));
     }
-
-    let mut ids = Vec::new();
-    for part in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        if ids.len() >= MAX_COMMA_SEPARATED_ITEMS {
-            return Err(D::Error::custom("UUID list parameter has too many items"));
-        }
-        let id = Uuid::parse_str(part)
-            .map_err(|_| D::Error::custom("UUID list parameter contains an invalid UUID"))?;
-        ids.push(id);
-    }
-
-    Ok(if ids.is_empty() { None } else { Some(ids) })
+    let items: Vec<T> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|e| D::Error::custom(format_args!("{parameter}: {e}")))?;
+    check_list_size(parameter, items.len()).map_err(D::Error::custom)?;
+    Ok((!items.is_empty()).then_some(items))
 }
 
 /// Names the query parameter in a parse error; serde does not know it for a flattened field.
@@ -86,12 +59,24 @@ fn named<T, E: serde::de::Error>(parameter: &str, result: Result<T, E>) -> Resul
 }
 
 // `deserialize_with` takes a path and no arguments, hence one function per name.
+fn mime_types<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("mime_types", value)
+}
+
 fn label_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
-    named("label_ids", deserialize_comma_separated_uuids(value))
+    comma_separated("label_ids", value)
+}
+
+fn tags<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("tags", value)
 }
 
 fn source_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
-    named("source_ids", deserialize_comma_separated_uuids(value))
+    comma_separated("source_ids", value)
+}
+
+fn source_types<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("source_types", value)
 }
 
 fn created_from<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
@@ -176,7 +161,7 @@ pub struct DocumentFilters {
     /// Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
     pub ocr_status: Option<String>,
     /// Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[serde(default, deserialize_with = "mime_types")]
     #[ts(optional = nullable, type = "string")]
     pub mime_types: Option<Vec<String>>,
     /// Filter by label IDs (comma-separated UUIDs, matches any)
@@ -184,7 +169,7 @@ pub struct DocumentFilters {
     #[ts(optional = nullable, type = "string")]
     pub label_ids: Option<Vec<Uuid>>,
     /// Filter by label names (comma-separated, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[serde(default, deserialize_with = "tags")]
     #[ts(optional = nullable, type = "string")]
     pub tags: Option<Vec<String>>,
     /// Filter by source IDs (comma-separated UUIDs, matches any)
@@ -192,7 +177,7 @@ pub struct DocumentFilters {
     #[ts(optional = nullable, type = "string")]
     pub source_ids: Option<Vec<Uuid>>,
     /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
+    #[serde(default, deserialize_with = "source_types")]
     #[ts(optional = nullable, type = "string")]
     pub source_types: Option<Vec<String>>,
     /// Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
@@ -231,8 +216,8 @@ impl DocumentFilters {
         self.check_list_sizes()
     }
 
-    /// Every list filter holds at most `MAX_COMMA_SEPARATED_ITEMS` values. REST query strings
-    /// are already cut there when parsed; this holds callers that build filters directly (MCP).
+    /// Query strings are already checked when parsed; this holds callers that build filters
+    /// directly (MCP).
     fn check_list_sizes(&self) -> Result<(), String> {
         fn count<T>(v: &Option<Vec<T>>) -> usize {
             v.as_ref().map_or(0, Vec::len)
@@ -244,12 +229,9 @@ impl DocumentFilters {
             ("source_ids", count(&self.source_ids)),
             ("source_types", count(&self.source_types)),
         ];
-        match lists.iter().find(|(_, n)| *n > MAX_COMMA_SEPARATED_ITEMS) {
-            Some((name, _)) => Err(format!(
-                "{name} accepts at most {MAX_COMMA_SEPARATED_ITEMS} values"
-            )),
-            None => Ok(()),
-        }
+        lists
+            .into_iter()
+            .try_for_each(|(parameter, size)| check_list_size(parameter, size))
     }
 
     /// True when at least one filter is set.
@@ -492,11 +474,27 @@ mod sort_filter_tests {
     }
 
     #[test]
-    fn rejects_oversized_uuid_lists() {
-        let many: Vec<String> = (0..MAX_COMMA_SEPARATED_ITEMS + 1)
-            .map(|_| Uuid::new_v4().to_string())
-            .collect();
-        assert!(parse(&format!("label_ids={}", many.join(","))).is_err());
+    fn oversized_lists_are_refused_by_name_and_never_cut() {
+        let id = Uuid::new_v4().to_string();
+        for (parameter, item) in [
+            ("mime_types", "a/b"),
+            ("label_ids", &id),
+            ("tags", "tax"),
+            ("source_ids", &id),
+            ("source_types", "s3"),
+        ] {
+            let list = |items: usize| format!("{parameter}={}", vec![item; items].join(","));
+            let filters = parse(&list(MAX_COMMA_SEPARATED_ITEMS)).unwrap().filters;
+            assert!(filters.is_active(), "{parameter}");
+            assert!(filters.validate().is_ok(), "{parameter}");
+
+            let long = format!("{parameter}={}", "x".repeat(MAX_COMMA_SEPARATED_LENGTH + 1));
+            for query in [list(MAX_COMMA_SEPARATED_ITEMS + 1), long] {
+                let error = parse(&query).unwrap_err();
+                assert!(error.contains(parameter), "{error}");
+            }
+        }
+        assert_eq!(parse("tags=%20,,").unwrap().filters.tags, None);
     }
 
     #[test]

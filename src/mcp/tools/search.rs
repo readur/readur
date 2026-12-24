@@ -350,17 +350,12 @@ fn facets_text(facets: &SearchFacetsResponse, is_admin: bool) -> String {
             field.field_id,
             scope
         ));
-        for value in &field.values {
-            let noun = if value.count == 1 {
-                "document"
-            } else {
-                "documents"
-            };
-            lines.push(format!(
-                "      - {} ({} {})",
-                value.value, value.count, noun
-            ));
-        }
+        lines.extend(
+            field
+                .values
+                .iter()
+                .map(|value| format!("    {}", line(value))),
+        );
     }
     lines.join("\n")
 }
