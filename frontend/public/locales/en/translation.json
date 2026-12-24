@@ -2422,7 +2422,8 @@
         "dateFrom": "{{field}} from {{value}}",
         "upTo": "{{field}} up to {{value}}",
         "dateUpTo": "{{field}} up to {{value}}",
-        "unreadable": "Unreadable filter"
+        "unreadable": "Unreadable filter",
+        "unknownField": "Unknown field"
       }
     },
     "help": {

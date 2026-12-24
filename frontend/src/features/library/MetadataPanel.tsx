@@ -14,11 +14,7 @@ import { focusFirstInvalid, readMetadataForm, type MetadataDrafts } from '../met
 import { MAX_METADATA_CONDITION_CHARS, MAX_METADATA_CONDITIONS } from '../metadata/limits';
 import { metadataValueLabel } from '../metadata/metadataData';
 import { MetadataValueInput } from '../metadata/MetadataValueInput';
-import {
-  addConditions,
-  describeConditions,
-  groupConditions,
-} from './metadataFilter';
+import { addConditions, describeConditions, groupConditions } from './metadataFilter';
 import { MetadataFieldsState, type MetadataFieldsLoader } from './MetadataFieldsState';
 import styles from './Library.module.css';
 
@@ -83,7 +79,7 @@ export function MetadataPanel({
       {conditions.length > 0 ? (
         <ul className={styles.conditions}>
           {groupConditions(conditions).map((group) => {
-            const text = describeConditions(group, fields, names, i18n.language, t);
+            const text = describeConditions(group, loader.data, names, i18n.language, t);
             return (
               <li key={JSON.stringify(group)} className={styles.condition}>
                 <span className={styles.conditionText}>{text}</span>

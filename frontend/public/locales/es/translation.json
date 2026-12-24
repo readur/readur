@@ -2337,7 +2337,7 @@
       "metadataSetHint": "Sustituye el valor de los documentos que ya tienen uno.",
       "metadataClearHint": "Quita el valor de todos los documentos seleccionados.",
       "metadataValue": "Valor",
-      "metadataValueRequired": "Escribe un valor. Para quitar el actual, elige «Borrar el valor».",
+      "metadataValueRequired": "Indica un valor. Para quitar el actual, elige «Borrar el valor».",
       "metadataApply": "Aplicar",
       "metadataSetOn": "Asignar «{{name}}» en {{count}} documentos",
       "metadataSetOn_one": "Asignar «{{name}}» en 1 documento",
@@ -2422,7 +2422,8 @@
         "dateFrom": "{{field}} desde el {{value}}",
         "upTo": "{{field}} hasta {{value}}",
         "dateUpTo": "{{field}} hasta el {{value}}",
-        "unreadable": "Filtro ilegible"
+        "unreadable": "Filtro ilegible",
+        "unknownField": "Campo desconocido"
       }
     },
     "help": {

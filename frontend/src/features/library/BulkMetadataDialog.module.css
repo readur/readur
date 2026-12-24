@@ -17,14 +17,17 @@
   color: var(--fg-2);
 }
 
-/* The confirm button names the field, and field names can be long: it gives way, Cancel does not. */
+/* The confirm button names the field and the number of documents: it wraps, Cancel keeps its size. */
 .cancel {
   flex: none;
 }
 
-.confirm {
-  overflow: hidden;
+button.confirm {
+  height: auto;
   min-width: 0;
+  min-height: 36px;
+  padding-block: var(--s-1);
   line-height: var(--lh-body);
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

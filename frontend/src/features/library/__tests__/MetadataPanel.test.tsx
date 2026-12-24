@@ -311,7 +311,7 @@ describe('Metadata filter on the page', () => {
       `${url([{ field_id: '99999999-9999-4999-8999-999999999999', op: 'eq', value: 'EUR' }])}`,
     );
     await loaded();
-    expect(await chip(/^Metadata …: EUR$/)).toBeInTheDocument();
+    expect(await chip(/^Metadata Unknown field: EUR$/)).toBeInTheDocument();
     await settle();
   });
 

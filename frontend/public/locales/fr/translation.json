@@ -2422,7 +2422,8 @@
         "dateFrom": "{{field}} à partir du {{value}}",
         "upTo": "{{field}} jusqu’à {{value}}",
         "dateUpTo": "{{field}} jusqu’au {{value}}",
-        "unreadable": "Filtre illisible"
+        "unreadable": "Filtre illisible",
+        "unknownField": "Champ inconnu"
       }
     },
     "help": {

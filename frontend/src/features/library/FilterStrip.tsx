@@ -19,7 +19,15 @@ import { describeConditions, groupConditions } from './metadataFilter';
 import type { MetadataFieldsLoader } from './MetadataFieldsState';
 import { MetadataPanel } from './MetadataPanel';
 import { TYPE_GROUP_LABELS } from './mime';
-import { SORT_FIELDS, UPLOADED, WATCHED, hasFilters, type LibraryQuery, type QueryPatch, type SortField } from './urlState';
+import {
+  SORT_FIELDS,
+  UPLOADED,
+  WATCHED,
+  hasFilters,
+  type LibraryQuery,
+  type QueryPatch,
+  type SortField,
+} from './urlState';
 import styles from './Library.module.css';
 
 export const SORT_LABELS: Record<SortField, { key: string; fallback: string }> = {
@@ -67,12 +75,14 @@ export function FilterStrip({
 }: FilterStripProps) {
   const { t, i18n } = useTranslation();
 
-  const typeNames = query.types.map((g) => t(TYPE_GROUP_LABELS[g].key, TYPE_GROUP_LABELS[g].fallback));
+  const typeNames = query.types.map((g) =>
+    t(TYPE_GROUP_LABELS[g].key, TYPE_GROUP_LABELS[g].fallback),
+  );
   const labelNames = query.labels.map((id) => labels.find((l) => l.id === id)?.name ?? '…');
   const fields = metadataFields.data ?? NO_FIELDS;
   const fieldNames = useMemo(() => distinctFieldLabels(fields, labels), [fields, labels]);
   const metadataTexts = groupConditions(query.metadata).map((group) =>
-    describeConditions(group, fields, fieldNames, i18n.language, t),
+    describeConditions(group, metadataFields.data, fieldNames, i18n.language, t),
   );
   const sourceNames = query.sources.map((id) =>
     id === UPLOADED
@@ -89,7 +99,11 @@ export function FilterStrip({
       : undefined;
 
   return (
-    <div className={styles.strip} role="search" aria-label={t('library.filters.region', 'Search and filter')}>
+    <div
+      className={styles.strip}
+      role="search"
+      aria-label={t('library.filters.region', 'Search and filter')}
+    >
       {search ? <div className={styles.searchGroup}>{search}</div> : null}
       <div className={styles.chips}>
         <FilterChip
@@ -104,7 +118,13 @@ export function FilterStrip({
           value={summarize(labelNames)}
           isActive={query.labels.length > 0}
           onClear={() => update({ labels: [] })}
-          popover={<LabelPanel labels={labels} value={query.labels} onChange={(ids) => update({ labels: ids })} />}
+          popover={
+            <LabelPanel
+              labels={labels}
+              value={query.labels}
+              onChange={(ids) => update({ labels: ids })}
+            />
+          }
         />
         <FilterChip
           label={t('library.filters.metadata', 'Metadata')}
@@ -126,18 +146,30 @@ export function FilterStrip({
           value={summarize(sourceNames)}
           isActive={query.sources.length > 0}
           onClear={() => update({ sources: [] })}
-          popover={<SourcePanel sources={sources} value={query.sources} onChange={(ids) => update({ sources: ids })} />}
+          popover={
+            <SourcePanel
+              sources={sources}
+              value={query.sources}
+              onChange={(ids) => update({ sources: ids })}
+            />
+          }
         />
         <FilterChip
           label={t('library.filters.added', 'Added')}
           value={addedValue}
           isActive={Boolean(query.from || query.to)}
           onClear={() => update({ from: null, to: null })}
-          popover={<AddedPanel from={query.from} to={query.to} onChange={(range) => update(range)} />}
+          popover={
+            <AddedPanel from={query.from} to={query.to} onChange={(range) => update(range)} />
+          }
         />
         <FilterChip
           label={t('library.filters.status', 'Status')}
-          value={query.status ? t(STATUS_WORDS[query.status].key, STATUS_WORDS[query.status].fallback) : undefined}
+          value={
+            query.status
+              ? t(STATUS_WORDS[query.status].key, STATUS_WORDS[query.status].fallback)
+              : undefined
+          }
           isActive={query.status !== null}
           onClear={() => update({ status: null })}
           popover={<StatusPanel value={query.status} onChange={(status) => update({ status })} />}
@@ -154,7 +186,15 @@ export function FilterStrip({
 }
 
 /** Field and direction in one menu, for screens where the table's column heads are not shown. */
-export function SortSelect({ query, update, className }: { query: LibraryQuery; update: (patch: QueryPatch) => void; className?: string }) {
+export function SortSelect({
+  query,
+  update,
+  className,
+}: {
+  query: LibraryQuery;
+  update: (patch: QueryPatch) => void;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const items = SORT_FIELDS.flatMap((f) =>
     (['desc', 'asc'] as const).map((o) => ({

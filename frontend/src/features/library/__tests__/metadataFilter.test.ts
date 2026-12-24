@@ -220,9 +220,9 @@ describe('conditions in words', () => {
   test('a field that is gone, or has another type, shows the value as it is', () => {
     const gone = metadataField('99999999-9999-4999-8999-999999999999', 'Gone', 'number');
     expect(say('en', condition(gone, 'gte', 1000), condition(gone, 'lte', 5000))).toEqual([
-      '… 1000 to 5000',
+      'Unknown field 1000 to 5000',
     ]);
-    expect(say('en', condition(gone, 'ne', true))).toEqual(['… is not true']);
+    expect(say('en', condition(gone, 'ne', true))).toEqual(['Unknown field is not true']);
     expect(say('en', condition(amount, 'eq', 'abc'))).toEqual(['Amount: abc']);
   });
 });

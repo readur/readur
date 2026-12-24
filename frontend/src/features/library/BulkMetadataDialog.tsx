@@ -169,12 +169,13 @@ export function BulkMetadataDialog({
           </Button>
           <Button
             variant={operation === 'clear' ? 'danger' : 'primary'}
+            className={styles.confirm}
             type="submit"
             form={formId}
             isPending={busy}
             isDisabled={!field || count === 0}
           >
-            <span className={styles.confirm}>{confirm}</span>
+            {confirm}
           </Button>
         </>
       }

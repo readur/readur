@@ -128,10 +128,13 @@ function conditionValueLabel(
   return suits ? metadataValueLabel(field, value, lng, t) : String(value);
 }
 
-/** One entry of `groupConditions` in words, such as "Amount 1,000 to 5,000". */
+/**
+ * One entry of `groupConditions` in words, such as "Amount 1,000 to 5,000". `fields` is undefined
+ * until they are loaded; after that, a field that is not among them was deleted or is not the user's.
+ */
 export function describeConditions(
   group: readonly MetadataCondition[],
-  fields: readonly MetadataField[],
+  fields: readonly MetadataField[] | undefined,
   names: ReadonlyMap<string, string>,
   lng: string,
   t: TFunction,
@@ -140,8 +143,10 @@ export function describeConditions(
   if (first.field_id === UNREADABLE_CONDITION.field_id) {
     return t('library.filters.condition.unreadable', 'Unreadable filter');
   }
-  const known = fields.find((f) => f.id === first.field_id);
-  const field = names.get(first.field_id) ?? '…';
+  const known = fields?.find((f) => f.id === first.field_id);
+  const field =
+    names.get(first.field_id) ??
+    (fields ? t('library.filters.condition.unknownField', 'Unknown field') : '…');
   const show = (condition: MetadataCondition) =>
     conditionValueLabel(known, condition.value, lng, t);
   const value = show(first);
