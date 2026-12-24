@@ -25,6 +25,8 @@ describe('parseDecimal', () => {
     ['123456789012345', 123456789012345],
     // What the form suggests for the ambiguous 123456789012,345.
     ['123456789012,3450', 123456789012.345],
+    // Too long to be a whole number, so it has one reading.
+    ['1234567890123,450', 1234567890123.45],
   ])('reads %j as %d', (raw, value) => {
     expect(parseDecimal(raw)).toEqual({ ok: true, value });
   });

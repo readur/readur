@@ -34,12 +34,15 @@ export function parseDecimal(raw: string): DecimalResult {
   }
 
   const digits = integer.replace(/\D/g, '');
+  const fits = (text: string) => text.replace(/^0+/, '').length <= MAX_DIGITS;
   // Zeros at the end of a fraction change nothing.
-  if ((digits + fraction.replace(/0+$/, '')).replace(/^0+/, '').length > MAX_DIGITS) {
+  if (!fits(digits + fraction.replace(/0+$/, ''))) {
     return { ok: false, reason: 'tooManyDigits' };
   }
   const value = sign * Number(`${digits || '0'}.${fraction || '0'}`);
-  if (fraction.length === 3 && PLAIN.test(integer) && Number(integer) > 0) {
+  // Without the separator it must fit too, or there is only one reading.
+  const couldBeWhole = PLAIN.test(integer) && Number(integer) > 0 && fits(digits + fraction);
+  if (fraction.length === 3 && couldBeWhole) {
     const whole = sign * Number(digits + fraction);
     return { ok: false, reason: 'ambiguous', readings: { whole, decimal: value } };
   }
