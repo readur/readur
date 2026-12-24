@@ -484,6 +484,11 @@ describe('leaving the drawer with unsaved edits', () => {
   const url = () => screen.getByRole('status', { name: 'location', hidden: true }).textContent;
   const question = () =>
     screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' }, { timeout: 5000 });
+  const askedOnReload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
 
   async function edit(user: User) {
     load(metadata());
@@ -550,28 +555,33 @@ describe('leaving the drawer with unsaved edits', () => {
     expect(screen.queryByText(/no longer has/)).not.toBeInTheDocument();
   });
 
-  it('keeps a cleared value of a field that left with its label through other saves', async () => {
-    const user = userEvent.setup();
-    const withInvoice = metadata({
-      fields: [generalField, invoiceNumber],
-      values: [{ field_id: 'f2', value: 'F-1' }],
-    });
-    load(withInvoice);
-    m.labelService.getDocumentLabels.mockResolvedValue({
-      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
-    });
-    const section = await openMetadataTab(user, { path: '/documents?document=doc-1' });
-    await user.clear(textbox(section, 'Nº factura'));
-    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
-    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
-    await screen.findByText(/no longer has: Nº factura\./);
+  it.each([
+    ['still stored', [{ field_id: 'f2', value: 'F-1' }], true],
+    ['cleared elsewhere meanwhile', [], false],
+  ])(
+    'keeps a cleared value of a field that left with its label: %s',
+    async (_name, stored, unsaved) => {
+      const user = userEvent.setup();
+      const withInvoice = (values: { field_id: string; value: string }[]) =>
+        metadata({ fields: [generalField, invoiceNumber], values });
+      load(withInvoice([{ field_id: 'f2', value: 'F-1' }]));
+      m.labelService.getDocumentLabels.mockResolvedValue({
+        data: [{ id: 't1', name: 'Factura', color: '#000000' }],
+      });
+      const section = await openMetadataTab(user, { path: '/documents?document=doc-1' });
+      await user.clear(textbox(section, 'Nº factura'));
+      m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
+      await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+      await screen.findByText(/no longer has: Nº factura\./);
 
-    // The answer has the label back, and with it the value that is stored until this is saved.
-    m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: withInvoice });
-    await user.type(textbox(section, 'Proveedor'), 'ACME');
-    await user.click(saveButton(section));
-    expect(await within(section).findByRole('textbox', { name: 'Nº factura' })).toHaveValue('');
-  });
+      // Another field is saved; by then the label is back, and its field with what is stored.
+      m.metadataService.updateDocumentMetadata.mockResolvedValue({ data: withInvoice(stored) });
+      await user.type(textbox(section, 'Proveedor'), 'ACME');
+      await user.click(saveButton(section));
+      expect(await within(section).findByRole('textbox', { name: 'Nº factura' })).toHaveValue('');
+      await waitFor(() => expect(askedOnReload()).toBe(unsaved));
+    },
+  );
 
   it('closes at once when the edits were saved', async () => {
     const user = userEvent.setup();
@@ -583,16 +593,11 @@ describe('leaving the drawer with unsaved edits', () => {
   });
 
   it('asks the browser to confirm a reload only while something is unsaved', async () => {
-    const reload = () => {
-      const event = new Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
     const user = userEvent.setup();
     const section = await edit(user);
-    expect(reload()).toBe(true);
+    expect(askedOnReload()).toBe(true);
     await user.clear(textbox(section, 'Proveedor'));
-    expect(reload()).toBe(false);
+    expect(askedOnReload()).toBe(false);
   });
 
   it('asks about an unposted comment too, from any tab', async () => {

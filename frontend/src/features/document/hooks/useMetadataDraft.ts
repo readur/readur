@@ -125,7 +125,10 @@ export function useMetadataDraft(
     drafts,
     setDraft,
     labels,
-    isDirty: Object.keys(drafts).length > 0,
+    // A kept draft may have become what is stored, for example by a change from another tab.
+    isDirty: Object.entries(drafts).some(
+      ([id, text]) => isSaving || isHidden(id) || text !== storedText(id),
+    ),
     hiddenEdits: Object.keys(drafts)
       .filter(isHidden)
       .map((id) => knownLabels.current.get(id) ?? id),
