@@ -91,7 +91,7 @@ export function SearchPage() {
   );
 
   // Results open in the document drawer over this page; ↑/↓ walks the results.
-  const drawer = useLibraryDrawer(rows, patchRow, reload);
+  const drawer = useLibraryDrawer(rows, patchRow, reload, viewKey);
 
   const pickMonths = (range: { start: string; end: string } | null) => {
     if (!range) {

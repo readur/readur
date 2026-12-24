@@ -17,23 +17,26 @@ export function useLibraryDrawer(
   rows: readonly LibraryRow[],
   patchRow: (id: string, patch: Partial<LibraryRow>) => void,
   onDeleted: (id: string) => void,
+  /** Tells one page or filter of the rows from another. */
+  page: string,
 ): DocumentDrawer {
   const drawer = useDocumentDrawer();
   const openId = drawer.id;
-  const lastIds = useRef<string[]>([]);
-  const lastRows = useRef(rows);
+  // The rows' ids while a document was last open, and the page they were on.
+  const kept = useRef<{ page: string; ids: string[] }>({ page, ids: [] });
+  const lastOpen = useRef(openId);
   const ids = useMemo(() => {
     const next = rows.map((r) => r.id);
-    const place = openId === null ? -1 : lastIds.current.indexOf(openId);
+    // After Back, the address names no document while the drawer asks about unsaved edits. Places
+    // outlast that, but not the way to another page or filter with the drawer closed.
+    const isKept = lastOpen.current === openId || kept.current.page === page;
+    const place = openId !== null && isKept ? kept.current.ids.indexOf(openId) : -1;
     if (place >= 0 && !next.includes(openId)) next.splice(place, 0, openId);
     // A failed or running load has no rows; the places are still those of the rows before it.
-    // Nor does the address name the document while the drawer asks about unsaved edits after Back;
-    // the rows are the same then, unlike after a move to another page or filter.
-    const isAsking = openId === null && rows === lastRows.current;
-    if (rows.length > 0 && !isAsking) lastIds.current = next;
-    lastRows.current = rows;
+    if (openId !== null && rows.length > 0) kept.current = { page, ids: next };
+    lastOpen.current = openId;
     return next;
-  }, [rows, openId]);
+  }, [rows, openId, page]);
   const list = useMemo<DocumentListProvider>(
     () => ({
       ids,

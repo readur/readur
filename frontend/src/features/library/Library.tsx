@@ -18,7 +18,16 @@ import { useCompactRows } from './useCompactRows';
 import { useFacets, useLastPage, useRows, useSourceName } from './useLibraryData';
 import { useLibraryDrawer } from './useLibraryDrawer';
 import { useLibraryView, type LibraryView } from './useLibraryView';
-import { NO_FILTERS, PAGE_SIZES, hasFilters, isSearch, parseQuery, useLibraryQuery, withQuery, type LibraryQuery } from './urlState';
+import {
+  NO_FILTERS,
+  PAGE_SIZES,
+  hasFilters,
+  isSearch,
+  parseQuery,
+  useLibraryQuery,
+  withQuery,
+  type LibraryQuery,
+} from './urlState';
 import styles from './Library.module.css';
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set();
@@ -32,7 +41,13 @@ export function Library() {
   const [params] = useSearchParams();
   const query = parseQuery(params);
   if (isSearch(query)) {
-    return <Navigate to={`/search?${withQuery(params, query).toString()}`} replace state={{ focusSearch: true }} />;
+    return (
+      <Navigate
+        to={`/search?${withQuery(params, query).toString()}`}
+        replace
+        state={{ focusSearch: true }}
+      />
+    );
   }
   return <LibraryBoard />;
 }
@@ -43,7 +58,11 @@ function LibraryBoard() {
   const navigate = useNavigate();
   const { query, update, clearFilters } = useLibraryQuery();
   const facets = useFacets();
-  const { rows, total, status, reload, patchRow } = useRows(query, facets.mimeTypes, facets.mimeReady);
+  const { rows, total, status, reload, patchRow } = useRows(
+    query,
+    facets.mimeTypes,
+    facets.mimeReady,
+  );
   useLastPage({ query, update, status, rows, total });
   const [compact, setCompact] = useCompactRows();
   const [view, setView] = useLibraryView();
@@ -56,7 +75,7 @@ function LibraryBoard() {
   useEffect(() => setSelection(EMPTY_SELECTION), [viewKey]);
 
   // Rows open in the document drawer (`?document=`), which walks this page's rows with ↑/↓.
-  const drawer = useLibraryDrawer(rows, patchRow, reload);
+  const drawer = useLibraryDrawer(rows, patchRow, reload, viewKey);
   const open = drawer.open;
   const closeIfDeleted = drawer.closeIfOpen;
 
@@ -75,7 +94,10 @@ function LibraryBoard() {
   }, []);
 
   // A single collection (label) filter makes this the collection's page.
-  const collection = query.labels.length === 1 ? facets.labels.find((l) => l.id === query.labels[0]) ?? null : null;
+  const collection =
+    query.labels.length === 1
+      ? (facets.labels.find((l) => l.id === query.labels[0]) ?? null)
+      : null;
   const shownRows = status === 'ready' || status === 'loading' ? rows : [];
   const emptyState = (
     <LibraryEmpty
@@ -95,7 +117,11 @@ function LibraryBoard() {
         title={
           collection ? (
             <span className={styles.collectionTitle}>
-              <span className={styles.collectionSwatch} style={swatchStyle(collection.color) as CSSProperties} aria-hidden="true" />
+              <span
+                className={styles.collectionSwatch}
+                style={swatchStyle(collection.color) as CSSProperties}
+                aria-hidden="true"
+              />
               {collection.name}
             </span>
           ) : (
@@ -107,13 +133,22 @@ function LibraryBoard() {
           <span aria-live="polite">
             {status === 'loading' && total === 0
               ? t('library.counting', 'Counting…')
-              : t('library.count', { count: total, formatted: formatCount(total, i18n.language), defaultValue: '{{formatted}} documents', defaultValue_one: '{{formatted}} document' })}
+              : t('library.count', {
+                  count: total,
+                  formatted: formatCount(total, i18n.language),
+                  defaultValue: '{{formatted}} documents',
+                  defaultValue_one: '{{formatted}} document',
+                })}
           </span>
         }
         actions={
           <>
             <MarkAllSeen kinds={SEEN_KINDS} />
-            <Button variant="primary" icon={<Add fontSize="small" />} onPress={() => navigate('/intake?section=upload')}>
+            <Button
+              variant="primary"
+              icon={<Add fontSize="small" />}
+              onPress={() => navigate('/intake?section=upload')}
+            >
               {t('library.add', 'Add documents')}
             </Button>
           </>
@@ -135,7 +170,16 @@ function LibraryBoard() {
             placeholder={t('library.search.everything', 'Search every document…')}
           />
         }
-        controls={<ViewControls view={view} onViewChange={setView} compact={compact} onCompactChange={setCompact} query={query} update={update} />}
+        controls={
+          <ViewControls
+            view={view}
+            onViewChange={setView}
+            compact={compact}
+            onCompactChange={setCompact}
+            query={query}
+            update={update}
+          />
+        }
       />
       {view === 'grid' ? (
         <LibraryGrid
@@ -152,7 +196,10 @@ function LibraryBoard() {
       ) : (
         <LibraryTable
           rows={shownRows}
-          sort={{ column: query.sort, direction: query.order === 'asc' ? 'ascending' : 'descending' }}
+          sort={{
+            column: query.sort,
+            direction: query.order === 'asc' ? 'ascending' : 'descending',
+          }}
           onSortChange={(field, order) => update({ sort: field, order })}
           selectedKeys={selectedIds}
           onSelectionChange={select}
@@ -196,14 +243,30 @@ interface ViewControlsProps {
   update: ReturnType<typeof useLibraryQuery>['update'];
 }
 
-function ViewControls({ view, onViewChange, compact, onCompactChange, query, update }: ViewControlsProps) {
+function ViewControls({
+  view,
+  onViewChange,
+  compact,
+  onCompactChange,
+  query,
+  update,
+}: ViewControlsProps) {
   const { t } = useTranslation();
   return (
     <>
       {/* The table sorts from its column heads; the grid (and a phone) needs the menu. */}
-      <SortSelect query={query} update={update} className={view === 'table' ? styles.mobileSort : styles.sort} />
+      <SortSelect
+        query={query}
+        update={update}
+        className={view === 'table' ? styles.mobileSort : styles.sort}
+      />
       {view === 'table' ? (
-        <Switch isSelected={compact} onChange={onCompactChange} className={styles.density} label={t('library.compact', 'Compact rows')} />
+        <Switch
+          isSelected={compact}
+          onChange={onCompactChange}
+          className={styles.density}
+          label={t('library.compact', 'Compact rows')}
+        />
       ) : null}
       <Segmented
         label={t('library.view.label', 'Layout')}
@@ -211,8 +274,16 @@ function ViewControls({ view, onViewChange, compact, onCompactChange, query, upd
         value={view}
         onChange={onViewChange}
         items={[
-          { id: 'grid', label: t('library.view.grid', 'Grid'), icon: <GridView fontSize="small" /> },
-          { id: 'table', label: t('library.view.table', 'Table'), icon: <TableChart fontSize="small" /> },
+          {
+            id: 'grid',
+            label: t('library.view.grid', 'Grid'),
+            icon: <GridView fontSize="small" />,
+          },
+          {
+            id: 'table',
+            label: t('library.view.table', 'Table'),
+            icon: <TableChart fontSize="small" />,
+          },
         ]}
       />
     </>
@@ -235,7 +306,15 @@ interface LibraryEmptyProps {
   onAdd: () => void;
 }
 
-function LibraryEmpty({ status, collection, onSearch, filtered, onRetry, onClear, onAdd }: LibraryEmptyProps) {
+function LibraryEmpty({
+  status,
+  collection,
+  onSearch,
+  filtered,
+  onRetry,
+  onClear,
+  onAdd,
+}: LibraryEmptyProps) {
   const { t } = useTranslation();
   if (status === 'error') {
     return (
@@ -248,8 +327,14 @@ function LibraryEmpty({ status, collection, onSearch, filtered, onRetry, onClear
   if (collection) {
     return (
       <EmptyState
-        title={t('library.empty.collection', { name: collection, defaultValue: 'Nothing in “{{name}}” yet' })}
-        description={t('library.empty.collectionHint', 'Search for documents, tick the ones that belong here and choose “Save as collection”.')}
+        title={t('library.empty.collection', {
+          name: collection,
+          defaultValue: 'Nothing in “{{name}}” yet',
+        })}
+        description={t(
+          'library.empty.collectionHint',
+          'Search for documents, tick the ones that belong here and choose “Save as collection”.',
+        )}
         action={<Button onPress={onSearch}>{t('library.empty.goSearch', 'Go to search')}</Button>}
       />
     );
@@ -258,15 +343,23 @@ function LibraryEmpty({ status, collection, onSearch, filtered, onRetry, onClear
     return (
       <EmptyState
         title={t('library.empty.noMatches', 'No matches')}
-        description={t('library.empty.noMatchesHint', 'Nothing fits the current search and filters.')}
-        action={<Button onPress={onClear}>{t('library.empty.clearFilters', 'Clear filters')}</Button>}
+        description={t(
+          'library.empty.noMatchesHint',
+          'Nothing fits the current search and filters.',
+        )}
+        action={
+          <Button onPress={onClear}>{t('library.empty.clearFilters', 'Clear filters')}</Button>
+        }
       />
     );
   }
   return (
     <EmptyState
       title={t('library.empty.none', 'No documents yet')}
-      description={t('library.empty.noneHint', 'Upload files or connect a folder to start your library.')}
+      description={t(
+        'library.empty.noneHint',
+        'Upload files or connect a folder to start your library.',
+      )}
       action={
         <Button variant="primary" icon={<Add fontSize="small" />} onPress={onAdd}>
           {t('library.add', 'Add documents')}
