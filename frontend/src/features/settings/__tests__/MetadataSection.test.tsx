@@ -248,7 +248,7 @@ describe('MetadataSection', () => {
     await waitFor(() =>
       expect(apiMock.put).toHaveBeenCalledWith('/metadata/fields/f2', {
         name: 'Total',
-        description: '',
+        description: undefined,
         options: undefined,
       }),
     );

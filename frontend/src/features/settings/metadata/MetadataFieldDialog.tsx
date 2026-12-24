@@ -136,7 +136,7 @@ export function MetadataFieldDialog({
       );
       invalid = true;
     }
-    // Left undefined when unchanged: sending the list again would undo an option added elsewhere.
+    // Left undefined when unchanged: sending the old list would undo an option added elsewhere.
     let options: string[] | undefined;
     if (fieldType === 'select') {
       const entered = parseOptionsText(optionsText);
@@ -154,8 +154,12 @@ export function MetadataFieldDialog({
     try {
       if (editingField) {
         await onUpdate(editingField.id, {
-          name: trimmedName,
-          description: trimmedDescription,
+          // As for the options: only what changed.
+          name: trimmedName === editingField.name ? undefined : trimmedName,
+          description:
+            trimmedDescription === (editingField.description ?? '')
+              ? undefined
+              : trimmedDescription,
           options,
         });
       } else {
