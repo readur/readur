@@ -39,6 +39,9 @@ impl Database {
     /// Taking it off the list lets the next sync import it. Internal clean-up
     /// of a half-created document uses `delete_document`, which records
     /// nothing.
+    ///
+    /// The documents are locked in id order first, like bulk label and metadata
+    /// edits lock them, so the two cannot deadlock.
     pub async fn bulk_delete_documents(
         &self,
         document_ids: &[Uuid],
@@ -50,13 +53,18 @@ impl Database {
             return Ok((Vec::new(), Vec::new()));
         }
 
-        let mut query =
-            QueryBuilder::<Postgres>::new("WITH deleted AS (DELETE FROM documents WHERE id = ANY(");
+        let mut query = QueryBuilder::<Postgres>::new(
+            "WITH locked AS (SELECT id FROM documents WHERE id = ANY(",
+        );
         query.push_bind(document_ids.to_vec());
         query.push(")");
         apply_role_based_filter(&mut query, user_id, user_role);
         query.push(
-            r#" RETURNING id, user_id, filename, original_filename, file_path, file_size,
+            r#" ORDER BY id FOR UPDATE
+            ),
+            deleted AS (
+                DELETE FROM documents WHERE id IN (SELECT id FROM locked)
+                RETURNING id, user_id, filename, original_filename, file_path, file_size,
                           mime_type, file_hash, source_id, source_path
             ),
             ignored AS (

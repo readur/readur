@@ -1,6 +1,6 @@
 //! Changing metadata values: `PATCH /api/metadata/documents/{document_id}`,
 //! `POST /api/metadata/bulk/documents` and the `set_document_metadata` MCP tool, which share one
-//! database function, and its locking against label deletion.
+//! database function, and its locking against label, field and document deletion.
 
 use std::time::Duration;
 
@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use readur::test_utils::TestContext;
+use readur::models::UserRole;
+use readur::test_utils::{document_helpers::create_test_document, TestContext};
 
 #[path = "support/metadata.rs"]
 mod support;
@@ -486,6 +487,48 @@ async fn saves_racing_label_removal_and_deletion_never_fail_internally() {
     tokio::time::timeout(HANG, rounds)
         .await
         .expect("the requests hang");
+}
+
+/// The documents are stored with the higher id first, so a deletion in table order would hold
+/// that one while waiting for the lower one, which a bulk edit locks first.
+#[tokio::test]
+async fn bulk_delete_locks_documents_in_the_order_bulk_edits_do() {
+    let ctx = TestContext::new().await;
+    let db = &ctx.state().db;
+    let (user_id, _) = create_user_and_token(&ctx).await;
+    let (low, high) = ordered_ids();
+    for document_id in [high, low] {
+        let mut document = create_test_document(user_id);
+        document.id = document_id;
+        document.file_hash = Some(format!("{:064x}", document_id.as_u128()));
+        db.create_document(document).await.unwrap();
+    }
+
+    let scenario = async {
+        let mut edit = db.pool.begin().await.unwrap();
+        let lock = "SELECT 1 FROM documents WHERE id = $1 FOR UPDATE NOWAIT";
+        sqlx::query(lock)
+            .bind(low)
+            .execute(&mut *edit)
+            .await
+            .unwrap();
+        let ids = [high, low];
+        let delete = db.bulk_delete_documents(&ids, user_id, UserRole::User, "test");
+        let finish_edit = async {
+            wait_for_blocked_sessions(&db.pool, 1).await;
+            let second = sqlx::query(lock).bind(high).execute(&mut *edit).await;
+            edit.rollback().await.unwrap();
+            second
+        };
+        tokio::join!(delete, finish_edit)
+    };
+    let (deleted, second_lock) = tokio::time::timeout(HANG, scenario)
+        .await
+        .expect("the sessions hang");
+    second_lock.expect("the waiting deletion holds no document yet");
+    let (deleted, failed) = deleted.unwrap();
+    assert_eq!(deleted.len(), 2);
+    assert!(failed.is_empty());
 }
 
 #[tokio::test]
