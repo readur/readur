@@ -177,6 +177,7 @@ function LibraryBoard() {
         selected={selectedRows}
         onClear={() => setSelection(EMPTY_SELECTION)}
         availableLabels={facets.labels}
+        metadataFields={facets.metadataFields}
         onLabelCreated={facets.addLabel}
         onChanged={reload}
         onDeleted={closeIfDeleted}

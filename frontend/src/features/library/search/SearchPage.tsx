@@ -279,6 +279,7 @@ export function SearchPage() {
           selected={selectedRows}
           onClear={clearSelection}
           availableLabels={facets.labels}
+          metadataFields={facets.metadataFields}
           onLabelCreated={facets.addLabel}
           onChanged={reload}
           onSaveCollection={() => setSaving(true)}
