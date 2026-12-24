@@ -94,6 +94,29 @@ describe('MetadataPanel', () => {
 
   beforeEach(() => onChange.mockReset());
 
+  test('select: a field no document uses counts 0, and unknown counts show nothing', async () => {
+    const unused = { ...currency, id: '88888888-8888-4888-8888-888888888888', name: 'Region' };
+    for (const [facets, names] of [
+      [[], ['EUR0 documents', 'USD0 documents', 'GBP0 documents', 'No value']],
+      [null, ['EUR', 'USD', 'GBP', 'No value']],
+    ] as const) {
+      const { unmount } = render(
+        <I18nextProvider i18n={i18n}>
+          <MetadataPanel
+            conditions={[]}
+            fields={{ data: [unused], error: null, isLoading: false, reload: vi.fn() }}
+            names={new Map([[unused.id, 'Region']])}
+            facets={facets ? [...facets] : null}
+            onChange={onChange}
+          />
+        </I18nextProvider>,
+      );
+      await chooseField(userEvent.setup(), 'Region');
+      expect(radioNames()).toEqual(names);
+      unmount();
+    }
+  });
+
   test('text: looks for the typed words, without the space around them', async () => {
     const user = open();
     await chooseField(user, 'Supplier');

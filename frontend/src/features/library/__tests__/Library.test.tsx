@@ -366,8 +366,8 @@ describe('Library', () => {
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
       await user.click(await screen.findByRole('button', { name: /Add a filter/ }));
       await user.click(await screen.findByRole('option', { name: 'Paid' }));
-      expect(await screen.findByRole('radio', { name: 'No' })).toBeInTheDocument();
-      await user.click(screen.getByRole('radio', { name: 'Yes' }));
+      expect(await screen.findByRole('radio', { name: /^No ?0 documents/ })).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: /^Yes/ }));
       await user.click(screen.getByRole('button', { name: 'Apply' }));
       await waitFor(() =>
         expect(currentUrl()).toBe(
@@ -385,7 +385,7 @@ describe('Library', () => {
       await user.click(screen.getByRole('button', { name: 'Metadata' }));
       await user.click(await screen.findByRole('button', { name: /Add a filter/ }));
       await user.click(await screen.findByRole('option', { name: 'Currency' }));
-      await user.click(await screen.findByRole('radio', { name: 'undefined' }));
+      await user.click(await screen.findByRole('radio', { name: /^undefined/ }));
       expect(screen.getByRole('radio', { name: 'No value' })).not.toBeChecked();
       await user.click(screen.getByRole('button', { name: 'Apply' }));
       await waitFor(() =>

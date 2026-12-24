@@ -48,7 +48,8 @@ interface FilterStripProps {
   labels: LabelData[];
   sources: LibrarySource[];
   metadataFields: MetadataFieldsLoader;
-  metadataFacets: MetadataFieldFacet[];
+  /** Null until they are known. */
+  metadataFacets: MetadataFieldFacet[] | null;
   /** The search field (and its help), at the start of the strip. */
   search?: ReactNode;
   /** View controls at the end of the strip (order, layout, density). */

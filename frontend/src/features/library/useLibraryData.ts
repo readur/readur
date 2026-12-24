@@ -34,7 +34,6 @@ const inOcr = (row: Pick<LibraryRow, 'ocr_status'>) => {
 
 const NO_LABELS: LabelData[] = [];
 const NO_SOURCES: LibrarySource[] = [];
-const NO_FACETS: MetadataFieldFacet[] = [];
 
 /** Filter values: labels, connections, the MIME types present in the library and metadata. */
 export function useFacets() {
@@ -88,7 +87,7 @@ export function useFacets() {
     mimeTypes: counts.data?.mimeTypes ?? null,
     mimeReady: counts.data !== undefined || Boolean(counts.error),
     metadataFields: { ...fields, reload: reloadMetadata } satisfies MetadataFieldsLoader,
-    metadataFacets: counts.data?.metadataFacets ?? NO_FACETS,
+    metadataFacets: counts.data?.metadataFacets ?? null,
   };
 }
 

@@ -23,8 +23,8 @@ export interface MetadataPanelProps {
   fields: MetadataFieldsLoader;
   /** Names for the fields, by id. */
   names: ReadonlyMap<string, string>;
-  /** How many documents have each value of the select and yes/no fields. */
-  facets: MetadataFieldFacet[];
+  /** How many documents have each value of the select and yes/no fields; null until known. */
+  facets: MetadataFieldFacet[] | null;
   onChange: (conditions: MetadataCondition[]) => void;
 }
 
@@ -126,7 +126,8 @@ export function MetadataPanel({
           <ChoiceForm
             key={field.id}
             field={field}
-            facet={facets.find((f) => f.field_id === field.id)}
+            // A field no document uses has no facet.
+            used={facets && (facets.find((f) => f.field_id === field.id)?.values ?? [])}
             onApply={apply}
           />
         ) : (
@@ -249,7 +250,11 @@ interface Choice {
 }
 
 /** The options of a select field, or the answers of a yes/no field. */
-function ChoiceForm({ field, facet, onApply }: ValueFormProps & { facet?: MetadataFieldFacet }) {
+function ChoiceForm({
+  field,
+  used,
+  onApply,
+}: ValueFormProps & { used: MetadataFieldFacet['values'] | null }) {
   const { t, i18n } = useTranslation();
   const [comparison, setComparison] = useState<'is' | 'isNot'>('is');
   const [picked, setPicked] = useState<string | null>(null);
@@ -269,7 +274,7 @@ function ChoiceForm({ field, facet, onApply }: ValueFormProps & { facet?: Metada
       : [
           ...values.map((value): Choice => ({
             label: metadataValueLabel(field, value, i18n.language, t),
-            count: facet && (facet.values.find((v) => v.value === String(value))?.count ?? 0),
+            count: used ? (used.find((v) => v.value === String(value))?.count ?? 0) : undefined,
             op: 'eq',
             value,
           })),

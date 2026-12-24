@@ -1,6 +1,6 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { expect, test, vi } from 'vitest';
 import {
   DocumentDrawerProvider,
@@ -13,9 +13,10 @@ const rows = (...ids: string[]) => ids.map((id) => ({ id }) as LibraryRow);
 const noop = vi.fn();
 
 /** The ids ↑/↓ walk while document `b` is open. */
-function walk(initial: LibraryRow[]) {
+function walk(initial: LibraryRow[], onNavigate?: (navigate: NavigateFunction) => void) {
   return renderHook(
     (shown: LibraryRow[]) => {
+      onNavigate?.(useNavigate());
       useLibraryDrawer(shown, noop, noop);
       return useDocumentList()?.ids;
     },
@@ -33,6 +34,15 @@ function walk(initial: LibraryRow[]) {
 test('the open document keeps its place when it leaves the rows', () => {
   const { result, rerender } = walk(rows('a', 'b', 'c'));
   rerender(rows('a', 'c'));
+  expect(result.current).toEqual(['a', 'b', 'c']);
+});
+
+test('it keeps it while the address names no document, as after an unanswered Back', () => {
+  let go: NavigateFunction = () => {};
+  const { result, rerender } = walk(rows('a', 'b', 'c'), (navigate) => (go = navigate));
+  rerender(rows('a', 'c'));
+  act(() => go('/documents'));
+  act(() => go('/documents?document=b'));
   expect(result.current).toEqual(['a', 'b', 'c']);
 });
 

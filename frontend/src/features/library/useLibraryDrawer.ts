@@ -26,7 +26,8 @@ export function useLibraryDrawer(
     const place = openId === null ? -1 : lastIds.current.indexOf(openId);
     if (place >= 0 && !next.includes(openId)) next.splice(place, 0, openId);
     // A failed or running load has no rows; the places are still those of the rows before it.
-    if (rows.length > 0) lastIds.current = next;
+    // Nor does the address name the document while the drawer asks about unsaved edits after Back.
+    if (rows.length > 0 && openId !== null) lastIds.current = next;
     return next;
   }, [rows, openId]);
   const list = useMemo<DocumentListProvider>(
