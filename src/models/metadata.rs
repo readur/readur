@@ -7,11 +7,13 @@ use std::collections::HashSet;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::FromRow;
 use ts_rs::TS;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::errors::metadata::MetadataError;
+use crate::utils::bounds::check_required;
 
 /// Most metadata fields one user may own.
 pub const MAX_METADATA_FIELDS_PER_USER: i64 = 200;
@@ -21,6 +23,8 @@ pub const MAX_METADATA_NAME_CHARS: usize = 255;
 pub const MAX_METADATA_DESCRIPTION_CHARS: usize = 1000;
 /// Longest value of a `text` metadata field, in characters.
 pub const MAX_METADATA_TEXT_CHARS: usize = 2000;
+/// A `number` value must be smaller than this in magnitude, where a double still holds every integer.
+pub const METADATA_NUMBER_LIMIT: f64 = 1e15;
 /// Most options a `select` metadata field may have.
 pub const MAX_SELECT_OPTIONS: usize = 100;
 /// Longest option of a `select` metadata field, in characters.
@@ -82,16 +86,13 @@ impl MetadataFieldType {
                 if !value.is_number() {
                     return Err(MetadataError::invalid_value(field_id, "expected a number"));
                 }
-                let Some(number) = value.as_f64() else {
+                if !value
+                    .as_f64()
+                    .is_some_and(|number| number.abs() < METADATA_NUMBER_LIMIT)
+                {
                     return Err(MetadataError::invalid_value(
                         field_id,
-                        "number is out of range",
-                    ));
-                };
-                if !number.is_finite() {
-                    return Err(MetadataError::invalid_value(
-                        field_id,
-                        "number must be finite",
+                        "number can have at most 15 digits before the decimal point",
                     ));
                 }
                 Ok(NormalizedValue::Number(value.to_string()))
@@ -132,18 +133,19 @@ impl MetadataFieldType {
 /// Checks that `text` is not blank, can be stored and has at most `max_chars` characters. The
 /// error names it `what`.
 pub(crate) fn check_text(what: &str, text: &str, max_chars: usize) -> Result<(), String> {
-    if text.trim().is_empty() {
-        return Err(format!("{what} cannot be empty"));
-    }
+    check_required(what, text, max_chars)?;
     if text.contains('\0') {
         return Err(format!("{what} cannot contain NUL characters"));
     }
-    if text.chars().count() > max_chars {
-        return Err(format!(
-            "{what} cannot be longer than {max_chars} characters"
-        ));
-    }
     Ok(())
+}
+
+impl TryFrom<String> for MetadataFieldType {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value).ok_or_else(|| format!("unknown metadata field type '{value}'"))
+    }
 }
 
 /// Parses exactly `YYYY-MM-DD` with years 0001-9999: no missing padding, signs or longer years,
@@ -166,7 +168,7 @@ pub(crate) enum NormalizedValue {
     Boolean(bool),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema, TS)]
 #[ts(export)]
 pub struct MetadataField {
     pub id: Uuid,
@@ -175,7 +177,9 @@ pub struct MetadataField {
     pub label_id: Option<Uuid>,
     pub name: String,
     pub description: Option<String>,
+    #[sqlx(try_from = "String")]
     pub field_type: MetadataFieldType,
+    #[sqlx(json(nullable))]
     pub options: Option<Vec<String>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -202,19 +206,15 @@ pub struct UpdateMetadataField {
     pub options: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct DocumentMetadataValueInput {
+    /// Metadata field ID.
     pub field_id: Uuid,
+    /// JSON scalar matching the field type: string for text/select, number for number,
+    /// "YYYY-MM-DD" string for date, true/false for boolean. Null clears the value.
     pub value: Value,
-}
-
-#[derive(Debug, Deserialize, ToSchema, TS)]
-#[ts(export, optional_fields)]
-pub struct SetDocumentMetadataRequest {
-    /// The complete set of values; fields not listed are cleared.
-    #[serde(default)]
-    pub values: Vec<DocumentMetadataValueInput>,
 }
 
 /// Changes to one document's metadata: listed fields are set, a null value clears its field, and
@@ -235,7 +235,13 @@ pub struct BulkUpdateDocumentMetadataRequest {
     pub values: Vec<DocumentMetadataValueInput>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS)]
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BulkUpdateDocumentMetadataResponse {
+    /// How many distinct documents the values were applied to.
+    pub documents_updated: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema, TS)]
 #[ts(export)]
 pub struct DocumentMetadataValue {
     pub field_id: Uuid,
@@ -251,8 +257,8 @@ pub struct DocumentMetadataResponse {
     pub values: Vec<DocumentMetadataValue>,
 }
 
-fn validate_name(name: &str, invalid: fn(String) -> MetadataError) -> Result<(), MetadataError> {
-    check_text("Name", name, MAX_METADATA_NAME_CHARS).map_err(invalid)
+fn validate_name(name: &str) -> Result<(), MetadataError> {
+    check_text("Name", name, MAX_METADATA_NAME_CHARS).map_err(MetadataError::invalid_field_name)
 }
 
 fn validate_description(description: Option<&str>) -> Result<(), MetadataError> {
@@ -311,7 +317,7 @@ fn validate_option_list(options: &[String]) -> Result<(), MetadataError> {
 
 impl CreateMetadataField {
     pub fn validate(&self) -> Result<(), MetadataError> {
-        validate_name(&self.name, MetadataError::invalid_field_name)?;
+        validate_name(&self.name)?;
         validate_description(self.description.as_deref())?;
         match self.field_type {
             MetadataFieldType::Select => {
@@ -335,7 +341,7 @@ impl CreateMetadataField {
 impl UpdateMetadataField {
     pub fn validate(&self) -> Result<(), MetadataError> {
         if let Some(name) = self.name.as_deref() {
-            validate_name(name, MetadataError::invalid_field_name)?;
+            validate_name(name)?;
         }
         validate_description(self.description.as_deref())?;
         if let Some(options) = self.options.as_deref() {
@@ -345,34 +351,28 @@ impl UpdateMetadataField {
     }
 }
 
-impl SetDocumentMetadataRequest {
-    /// Checks request-level rules that do not need the field definitions.
-    pub fn validate_shape(&self) -> Result<(), MetadataError> {
-        let mut seen = HashSet::new();
-        let mut active = 0usize;
-        for input in &self.values {
-            if input.value.is_null() {
-                continue;
-            }
-            if !seen.insert(input.field_id) {
-                return Err(MetadataError::DuplicateFieldValue {
-                    field_id: input.field_id,
-                });
-            }
-            active += 1;
-        }
-        if active > MAX_METADATA_VALUES_PER_DOCUMENT {
-            return Err(MetadataError::TooManyValues {
-                max: MAX_METADATA_VALUES_PER_DOCUMENT,
-            });
-        }
-        Ok(())
+/// Checks the rules of a list of value changes that do not need the field definitions.
+pub(crate) fn validate_value_changes(
+    values: &[DocumentMetadataValueInput],
+) -> Result<(), MetadataError> {
+    if values.len() > MAX_METADATA_VALUES_PER_DOCUMENT {
+        return Err(MetadataError::TooManyValues {
+            max: MAX_METADATA_VALUES_PER_DOCUMENT,
+        });
+    }
+    let mut seen = HashSet::new();
+    match values.iter().find(|input| !seen.insert(input.field_id)) {
+        Some(repeated) => Err(MetadataError::DuplicateFieldValue {
+            field_id: repeated.field_id,
+        }),
+        None => Ok(()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn dates_must_be_padded_four_digit_iso_dates() {
@@ -403,5 +403,166 @@ mod tests {
         for option in ["", "  ", " EUR", "EUR ", "EUR\nUSD", "EUR\rUSD", "EUR\0"] {
             assert!(check(option).is_err(), "{option:?}");
         }
+    }
+
+    fn check_value(field_type: MetadataFieldType, value: Value) -> Option<NormalizedValue> {
+        let options = ["EUR".to_string(), "USD".to_string()];
+        let options = (field_type == MetadataFieldType::Select).then_some(options.as_slice());
+        field_type.validate_value(Uuid::nil(), options, &value).ok()
+    }
+
+    #[test]
+    fn values_must_match_the_field_type() {
+        use MetadataFieldType::*;
+        let text = |text: &str| Some(NormalizedValue::Text(text.to_string()));
+        let number = |text: &str| Some(NormalizedValue::Number(text.to_string()));
+        let longest = "é".repeat(MAX_METADATA_TEXT_CHARS);
+
+        for (field_type, value, expected) in [
+            (Text, json!("ACME"), text("ACME")),
+            (Text, json!(longest), text(&longest)),
+            (Text, json!(format!("{longest}é")), None),
+            (Text, json!(""), None),
+            (Text, json!(" \n"), None),
+            (Text, json!("a\0b"), None),
+            (Text, json!(5), None),
+            (Text, json!(null), None),
+            (Number, json!(12.5), number("12.5")),
+            (Number, json!(-3), number("-3")),
+            (Number, json!(0), number("0")),
+            (
+                Number,
+                json!(999_999_999_999_999_i64),
+                number("999999999999999"),
+            ),
+            (Number, json!(1e15), None),
+            (Number, json!(-1e15), None),
+            (Number, json!(u64::MAX), None),
+            (Number, json!(1e300), None),
+            (Number, json!("12.5"), None),
+            (Number, json!(true), None),
+            (
+                Date,
+                json!("2026-02-28"),
+                NaiveDate::from_ymd_opt(2026, 2, 28).map(NormalizedValue::Date),
+            ),
+            (Date, json!("2026-02-30"), None),
+            (Date, json!(20_260_228), None),
+            (Boolean, json!(false), Some(NormalizedValue::Boolean(false))),
+            (Boolean, json!("true"), None),
+            (Boolean, json!(1), None),
+            (Select, json!("EUR"), text("EUR")),
+            (Select, json!("eur"), None),
+            (Select, json!("GBP"), None),
+            (Select, json!(["EUR"]), None),
+        ] {
+            assert_eq!(
+                check_value(field_type, value.clone()),
+                expected,
+                "{field_type:?} {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn field_definitions_are_checked_on_create_and_update() {
+        let name = |chars: usize| "é".repeat(chars);
+        for (field_name, description, valid) in [
+            (name(1), None, true),
+            (name(MAX_METADATA_NAME_CHARS), None, true),
+            (name(MAX_METADATA_NAME_CHARS + 1), None, false),
+            (" ".to_string(), None, false),
+            ("a\0b".to_string(), None, false),
+            (
+                name(1),
+                Some("é".repeat(MAX_METADATA_DESCRIPTION_CHARS)),
+                true,
+            ),
+            (
+                name(1),
+                Some("é".repeat(MAX_METADATA_DESCRIPTION_CHARS + 1)),
+                false,
+            ),
+        ] {
+            let create = CreateMetadataField {
+                label_id: None,
+                name: field_name.clone(),
+                description: description.clone(),
+                field_type: MetadataFieldType::Text,
+                options: None,
+            };
+            let update = UpdateMetadataField {
+                name: Some(field_name.clone()),
+                description: description.clone(),
+                options: None,
+            };
+            assert_eq!(create.validate().is_ok(), valid, "create {field_name:?}");
+            assert_eq!(update.validate().is_ok(), valid, "update {field_name:?}");
+        }
+    }
+
+    #[test]
+    fn only_select_fields_have_options_and_they_need_a_valid_list() {
+        let options =
+            |count: usize| Some((0..count).map(|i| i.to_string()).collect::<Vec<String>>());
+        let twice = Some(vec!["EUR".to_string(), "EUR".to_string()]);
+        let long = |chars: usize| Some(vec!["é".repeat(chars)]);
+        for (field_type, options, valid) in [
+            (MetadataFieldType::Text, None, true),
+            (MetadataFieldType::Text, options(1), false),
+            (MetadataFieldType::Select, None, false),
+            (MetadataFieldType::Select, options(0), false),
+            (MetadataFieldType::Select, options(1), true),
+            (MetadataFieldType::Select, options(MAX_SELECT_OPTIONS), true),
+            (
+                MetadataFieldType::Select,
+                options(MAX_SELECT_OPTIONS + 1),
+                false,
+            ),
+            (MetadataFieldType::Select, twice, false),
+            (MetadataFieldType::Select, long(MAX_OPTION_CHARS), true),
+            (MetadataFieldType::Select, long(MAX_OPTION_CHARS + 1), false),
+        ] {
+            let create = CreateMetadataField {
+                label_id: None,
+                name: "Moneda".to_string(),
+                description: None,
+                field_type,
+                options: options.clone(),
+            };
+            assert_eq!(
+                create.validate().is_ok(),
+                valid,
+                "{field_type:?} {options:?}"
+            );
+            if field_type == MetadataFieldType::Select && options.is_some() {
+                let update = UpdateMetadataField {
+                    name: None,
+                    description: None,
+                    options,
+                };
+                assert_eq!(update.validate().is_ok(), valid);
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_list_names_each_field_once_and_is_bounded() {
+        let change = |field_id, value| DocumentMetadataValueInput { field_id, value };
+        let field = Uuid::new_v4();
+        assert!(validate_value_changes(&[]).is_ok());
+        assert!(matches!(
+            validate_value_changes(&[change(field, json!("a")), change(field, Value::Null)]),
+            Err(MetadataError::DuplicateFieldValue { field_id }) if field_id == field
+        ));
+        let mut changes: Vec<_> = (0..MAX_METADATA_VALUES_PER_DOCUMENT)
+            .map(|_| change(Uuid::new_v4(), Value::Null))
+            .collect();
+        assert!(validate_value_changes(&changes).is_ok());
+        changes.push(change(Uuid::new_v4(), Value::Null));
+        assert!(matches!(
+            validate_value_changes(&changes),
+            Err(MetadataError::TooManyValues { .. })
+        ));
     }
 }

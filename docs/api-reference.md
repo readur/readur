@@ -926,7 +926,7 @@ The list replaces the document's labels: labels not listed are removed, and an e
 
 ### Document Metadata
 
-Metadata fields belong to the user who creates them. A field is either general (`label_id` null) or attached to one of the user's labels; a document's applicable fields are the general fields plus those of every label it carries. Only the owner of a document can change its labels and metadata values; administrators can read them. A select field has between 1 and 100 unique options; text values are at most 2000 characters; a user may own 200 metadata fields. Deleting a label removes its fields and their values; removing a label from a document hides its fields and values until the label is attached again.
+Metadata fields belong to the user who creates them. A field is either general (`label_id` null) or attached to one of the user's labels; a document's applicable fields are the general fields plus those of every label it carries. Only the owner of a document can change its labels and metadata values; administrators can read them. A select field has between 1 and 100 unique options; text values are at most 2000 characters; numbers have at most 15 digits before the decimal point; a user may own 200 metadata fields. Deleting a label removes its fields and their values; removing a label from a document hides its fields and values until the label is attached again.
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
@@ -936,9 +936,12 @@ Metadata fields belong to the user who creates them. A field is either general (
 | `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options`; the type and scope are immutable |
 | `DELETE /api/metadata/fields/{id}` | user | Delete a field and its document values |
 | `GET /api/metadata/documents/{document_id}` | user | The document's applicable fields (general plus its labels' fields) and values |
-| `PUT /api/metadata/documents/{document_id}` | user | Replace the document's metadata values atomically; fields not listed are cleared |
+| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed metadata values of the document, all or nothing; fields not listed keep theirs |
+| `POST /api/metadata/bulk/documents` | user | Make the same changes on up to 1000 of the user's documents, all or nothing |
 
-Field values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`. A label-scoped field is rejected with `400 Bad Request` unless the document carries that label. Duplicate names in the same scope get `409 Conflict` (`METADATA_DUPLICATE_FIELD_NAME`); removing a select option still in use gets `METADATA_OPTION_IN_USE`; value or applicability errors use `METADATA_INVALID_VALUE` and `METADATA_FIELD_NOT_APPLICABLE`; an unknown or foreign label gets `METADATA_LABEL_NOT_FOUND`.
+Both ways to change values take a required `values` list of `field_id` and `value` pairs. Values are JSON scalars: strings for `text` and `select`, numbers for `number`, `YYYY-MM-DD` strings for `date` and booleans for `boolean`; `null` clears the field. Each field may be listed once. An empty list changes nothing. If anything in a request is refused, none of it is saved.
+
+`400 Bad Request` answers a value that does not fit its field (`METADATA_INVALID_VALUE`), a value for a label's field when a document does not carry that label (`METADATA_FIELD_NOT_APPLICABLE`; clearing with `null` is always allowed), a field listed twice (`METADATA_DUPLICATE_FIELD_VALUE`), and more than 200 values (`METADATA_TOO_MANY_VALUES`) or 1000 documents (`METADATA_TOO_MANY_DOCUMENTS`). `404 Not Found` answers an unknown or foreign document (`METADATA_DOCUMENT_NOT_FOUND`), field (`METADATA_FIELD_NOT_FOUND`) or label (`METADATA_LABEL_NOT_FOUND`). `409 Conflict` answers a field name already used in the same scope (`METADATA_DUPLICATE_FIELD_NAME`), a user's 201st field (`METADATA_MAX_FIELDS_REACHED`) and removing a select option that documents still use (`METADATA_OPTION_IN_USE`; the message counts them, including those that no longer carry the field's label).
 
 #### Metadata Conditions
 
@@ -968,6 +971,33 @@ const url = '/api/documents?metadata=' + encodeURIComponent(JSON.stringify(condi
 Values of a label's field count only while the document carries that label. `ne` and `empty` find only documents the field applies to: those of the field's owner and, for a label's field, those carrying the label. An administrator can use any user's fields. A field that does not exist matches nothing, while malformed JSON, an unknown `op`, a `value` the `op` cannot use or an 11th condition gets `400 Bad Request`.
 
 `GET /api/search/facets` lists the values in use of the caller's own `select` and `boolean` fields, with the label each field belongs to.
+
+#### Change Metadata on Several Documents
+
+```http
+POST /api/metadata/bulk/documents
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Request body:**
+```json
+{
+  "document_ids": ["550e8400-e29b-41d4-a716-446655440000"],
+  "values": [
+    { "field_id": "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a", "value": "ACME" }
+  ]
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "documents_updated": 1
+}
+```
+
+A document listed twice counts once.
 
 ### Comment Endpoints
 

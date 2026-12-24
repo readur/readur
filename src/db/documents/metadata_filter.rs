@@ -10,7 +10,8 @@ use crate::models::{MetadataCondition, MetadataOp};
 pub(super) const FIELD_APPLIES: &str = "(mf.label_id IS NULL OR dl.label_id IS NOT NULL)";
 
 /// Joins field `mf`'s label as `dl` if the document `document_id` (a column) carries it.
-/// [`FIELD_APPLIES`] reads the result. An `EXISTS` under that `OR` could not be planned as a join.
+/// [`FIELD_APPLIES`] reads the result. An `EXISTS` under that `OR` could not be planned as a join;
+/// `db::metadata`, which looks at given documents only, states the same rule that way.
 pub(super) fn push_field_label_join(query: &mut QueryBuilder<Postgres>, document_id: &'static str) {
     query
         .push(" LEFT JOIN document_labels dl ON dl.label_id = mf.label_id AND dl.document_id = ")

@@ -2,12 +2,9 @@
 //! fields are only available to documents carrying that label. Document values are changed only
 //! by the owner of the document, whatever that user's role.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveDate;
-use serde_json::Value;
-use sqlx::postgres::PgRow;
-use sqlx::{PgConnection, Row};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::db::sanitize::{strip_nul_vec, ToDb};
@@ -15,10 +12,11 @@ use crate::db::unique_violation::violates_unique_constraint;
 use crate::db::Database;
 use crate::errors::metadata::MetadataError;
 use crate::models::metadata::{
-    CreateMetadataField, DocumentMetadataResponse, DocumentMetadataValue,
+    validate_value_changes, CreateMetadataField, DocumentMetadataResponse, DocumentMetadataValue,
     DocumentMetadataValueInput, MetadataField, MetadataFieldType, NormalizedValue,
-    SetDocumentMetadataRequest, UpdateMetadataField, MAX_METADATA_FIELDS_PER_USER,
+    UpdateMetadataField, MAX_METADATA_FIELDS_PER_USER,
 };
+use crate::utils::bounds::MAX_BULK_IDS;
 
 /// The partial unique index on general metadata field names.
 pub const METADATA_FIELD_GENERAL_UNIQUE_INDEX: &str = "idx_metadata_fields_general_unique_name";
@@ -32,54 +30,29 @@ pub fn is_metadata_field_name_taken(error: &sqlx::Error) -> bool {
         || violates_unique_constraint(error, METADATA_FIELD_LABEL_UNIQUE_INDEX)
 }
 
-/// Outcome of updating one of the user's metadata fields.
-#[derive(Debug)]
-pub enum MetadataFieldUpdateOutcome {
-    Updated(MetadataField),
-    NotFound,
-    OptionsNotAllowed,
-    OptionInUse,
-}
-
 fn internal<E: std::fmt::Display>(context: &str, error: E) -> MetadataError {
     tracing::error!("{}: {}", context, error);
     MetadataError::Internal
 }
 
-macro_rules! field_column {
-    ($row:expr, $name:literal) => {
-        $row.try_get($name)
-            .map_err(|e| internal(concat!("mapping metadata field ", $name), e))?
+/// The columns of a [`MetadataField`]. A macro so queries can `concat!` it into a static string.
+macro_rules! metadata_field_columns {
+    () => {
+        "id, user_id, label_id, name, description, field_type, options, created_at, updated_at"
     };
 }
 
-fn map_metadata_field(row: &PgRow) -> Result<MetadataField, MetadataError> {
-    let field_type_text: String = field_column!(row, "field_type");
-    let field_type = MetadataFieldType::parse(&field_type_text).ok_or_else(|| {
-        internal(
-            "decoding metadata field type",
-            format!("unknown field type '{field_type_text}'"),
+/// Whether the metadata field `mf` applies to the document with the given id expression: a general
+/// field always does, a label's field while the document carries the label.
+macro_rules! field_applies_to {
+    ($document_id:literal) => {
+        concat!(
+            "(mf.label_id IS NULL OR EXISTS (SELECT 1 FROM document_labels dl \
+              WHERE dl.document_id = ",
+            $document_id,
+            " AND dl.label_id = mf.label_id))"
         )
-    })?;
-    let raw_options: Option<Value> = field_column!(row, "options");
-    let options = raw_options
-        .map(|value| {
-            serde_json::from_value::<Vec<String>>(value)
-                .map_err(|e| internal("decoding metadata field options", e))
-        })
-        .transpose()?;
-
-    Ok(MetadataField {
-        id: field_column!(row, "id"),
-        user_id: field_column!(row, "user_id"),
-        label_id: field_column!(row, "label_id"),
-        name: field_column!(row, "name"),
-        description: field_column!(row, "description"),
-        field_type,
-        options,
-        created_at: field_column!(row, "created_at"),
-        updated_at: field_column!(row, "updated_at"),
-    })
+    };
 }
 
 impl Database {
@@ -88,19 +61,16 @@ impl Database {
         &self,
         user_id: Uuid,
     ) -> Result<Vec<MetadataField>, MetadataError> {
-        let rows = sqlx::query(
-            "SELECT id, user_id, label_id, name, description, field_type, options, \
-                    created_at, updated_at \
-             FROM metadata_fields \
-             WHERE user_id = $1 \
-             ORDER BY (label_id IS NOT NULL), name, id",
-        )
+        sqlx::query_as(concat!(
+            "SELECT ",
+            metadata_field_columns!(),
+            " FROM metadata_fields WHERE user_id = $1 \
+              ORDER BY (label_id IS NOT NULL), name, id"
+        ))
         .bind(user_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|e| internal("listing metadata fields", e))?;
-
-        rows.iter().map(map_metadata_field).collect()
+        .map_err(|e| internal("listing metadata fields", e))
     }
 
     /// One of the user's metadata fields.
@@ -109,18 +79,16 @@ impl Database {
         field_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<MetadataField>, MetadataError> {
-        let row = sqlx::query(
-            "SELECT id, user_id, label_id, name, description, field_type, options, \
-                    created_at, updated_at \
-             FROM metadata_fields WHERE id = $1 AND user_id = $2",
-        )
+        sqlx::query_as(concat!(
+            "SELECT ",
+            metadata_field_columns!(),
+            " FROM metadata_fields WHERE id = $1 AND user_id = $2"
+        ))
         .bind(field_id)
         .bind(user_id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|e| internal("fetching metadata field", e))?;
-
-        row.as_ref().map(map_metadata_field).transpose()
+        .map_err(|e| internal("fetching metadata field", e))
     }
 
     /// Inserts a metadata field for the user. Call [`CreateMetadataField::validate`] first.
@@ -159,7 +127,7 @@ impl Database {
             .options
             .as_ref()
             .map(|options| serde_json::json!(options));
-        let result = sqlx::query(
+        let result = sqlx::query_as::<_, MetadataField>(concat!(
             r#"
             WITH owned_label AS (
                 SELECT id FROM labels
@@ -170,10 +138,9 @@ impl Database {
                 (user_id, label_id, name, description, field_type, options)
             SELECT $1, $2, $3, $4, $5, $6
             WHERE $2::uuid IS NULL OR EXISTS (SELECT 1 FROM owned_label)
-            RETURNING id, user_id, label_id, name, description, field_type, options,
-                      created_at, updated_at
-            "#,
-        )
+            RETURNING "#,
+            metadata_field_columns!()
+        ))
         .bind(user_id)
         .bind(field.label_id)
         .bind(field.name.for_db())
@@ -184,8 +151,7 @@ impl Database {
         .await;
 
         let field = match result {
-            Ok(Some(row)) => map_metadata_field(&row).map(Some)?,
-            Ok(None) => None,
+            Ok(field) => field,
             Err(e) if is_metadata_field_name_taken(&e) => {
                 return Err(MetadataError::duplicate_field_name(field.name.clone()));
             }
@@ -198,50 +164,54 @@ impl Database {
     }
 
     /// Updates name, description and (for `select` fields) options of one of the user's fields.
-    /// The field type and scope are immutable; removing an option still in use is refused.
+    /// Call [`UpdateMetadataField::validate`] first. The field type and scope are immutable;
+    /// removing an option still in use is refused.
     pub async fn update_metadata_field(
         &self,
         field_id: Uuid,
         user_id: Uuid,
         changes: &UpdateMetadataField,
-    ) -> Result<MetadataFieldUpdateOutcome, MetadataError> {
+    ) -> Result<MetadataField, MetadataError> {
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|e| internal("starting metadata field update", e))?;
 
-        let row = sqlx::query(
-            "SELECT id, user_id, label_id, name, description, field_type, options, \
-                    created_at, updated_at \
-             FROM metadata_fields WHERE id = $1 AND user_id = $2 FOR UPDATE",
-        )
+        let current: MetadataField = sqlx::query_as(concat!(
+            "SELECT ",
+            metadata_field_columns!(),
+            " FROM metadata_fields WHERE id = $1 AND user_id = $2 FOR UPDATE"
+        ))
         .bind(field_id)
         .bind(user_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|e| internal("locking metadata field", e))?;
-
-        let Some(row) = row else {
-            return Ok(MetadataFieldUpdateOutcome::NotFound);
-        };
-        let current = map_metadata_field(&row)?;
+        .map_err(|e| internal("locking metadata field", e))?
+        .ok_or(MetadataError::FieldNotFound)?;
 
         if let Some(options) = changes.options.as_ref() {
             if current.field_type != MetadataFieldType::Select {
-                return Ok(MetadataFieldUpdateOutcome::OptionsNotAllowed);
+                return Err(MetadataError::invalid_options(
+                    "only select fields can have options",
+                ));
             }
-            let used_outside: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM document_metadata \
-                 WHERE field_id = $1 AND NOT (value_text = ANY($2))",
-            )
+            let (documents, without_label): (i64, i64) = sqlx::query_as(concat!(
+                "SELECT COUNT(*), COUNT(*) FILTER (WHERE NOT ",
+                field_applies_to!("dm.document_id"),
+                ") FROM document_metadata dm JOIN metadata_fields mf ON mf.id = dm.field_id \
+                 WHERE dm.field_id = $1 AND NOT (dm.value_text = ANY($2))"
+            ))
             .bind(field_id)
             .bind(strip_nul_vec(options))
             .fetch_one(&mut *tx)
             .await
             .map_err(|e| internal("checking options in use", e))?;
-            if used_outside > 0 {
-                return Ok(MetadataFieldUpdateOutcome::OptionInUse);
+            if documents > 0 {
+                return Err(MetadataError::OptionInUse {
+                    documents,
+                    without_label,
+                });
             }
         }
 
@@ -249,16 +219,16 @@ impl Database {
             .options
             .as_ref()
             .map(|options| serde_json::json!(options));
-        let result = sqlx::query(
+        let result = sqlx::query_as(concat!(
             "UPDATE metadata_fields \
              SET name = COALESCE($3, name), \
                  description = COALESCE($4, description), \
                  options = COALESCE($5, options), \
                  updated_at = NOW() \
              WHERE id = $1 AND user_id = $2 \
-             RETURNING id, user_id, label_id, name, description, field_type, options, \
-                       created_at, updated_at",
-        )
+             RETURNING ",
+            metadata_field_columns!()
+        ))
         .bind(field_id)
         .bind(user_id)
         .bind(changes.name.for_db())
@@ -267,8 +237,8 @@ impl Database {
         .fetch_one(&mut *tx)
         .await;
 
-        let row = match result {
-            Ok(row) => row,
+        let updated = match result {
+            Ok(field) => field,
             Err(e) if is_metadata_field_name_taken(&e) => {
                 return Err(MetadataError::duplicate_field_name(
                     changes.name.clone().unwrap_or_default(),
@@ -276,11 +246,10 @@ impl Database {
             }
             Err(e) => return Err(internal("updating metadata field", e)),
         };
-        let updated = map_metadata_field(&row)?;
         tx.commit()
             .await
             .map_err(|e| internal("committing metadata field update", e))?;
-        Ok(MetadataFieldUpdateOutcome::Updated(updated))
+        Ok(updated)
     }
 
     /// Deletes one of the user's metadata fields; its document values go with it by cascade.
@@ -298,35 +267,69 @@ impl Database {
         Ok(result.rows_affected() > 0)
     }
 
-    /// The metadata of one document: applicable fields and values, owned by the document's user.
-    /// The caller checks that the viewer may see the document.
+    /// The metadata of one document: the fields of its owner that apply to it, and their values in
+    /// the same order. The caller checks that the document exists and the viewer may see it.
     pub async fn get_document_metadata_for_owner(
         &self,
         owner_id: Uuid,
         document_id: Uuid,
     ) -> Result<DocumentMetadataResponse, MetadataError> {
-        let mut conn = self
-            .pool
-            .acquire()
-            .await
-            .map_err(|e| internal("acquiring metadata connection", e))?;
-        read_document_metadata(&mut conn, owner_id, document_id).await
+        let fields: Vec<MetadataField> = sqlx::query_as(concat!(
+            "SELECT ",
+            metadata_field_columns!(),
+            " FROM metadata_fields mf WHERE user_id = $1 AND ",
+            field_applies_to!("$2"),
+            " ORDER BY (label_id IS NOT NULL), name, id"
+        ))
+        .bind(owner_id)
+        .bind(document_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| internal("fetching applicable metadata fields", e))?;
+        let field_ids: Vec<Uuid> = fields.iter().map(|field| field.id).collect();
+
+        // Exactly one value column is set, and to_jsonb of a null is null.
+        let values: Vec<DocumentMetadataValue> = sqlx::query_as(
+            "SELECT field_id, \
+                    COALESCE(to_jsonb(value_text), to_jsonb(value_number), \
+                             to_jsonb(value_date), to_jsonb(value_boolean)) AS value \
+             FROM document_metadata \
+             WHERE document_id = $1 AND field_id = ANY($2) \
+             ORDER BY array_position($2, field_id)",
+        )
+        .bind(document_id)
+        .bind(&field_ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| internal("fetching document metadata values", e))?;
+
+        Ok(DocumentMetadataResponse {
+            document_id,
+            fields,
+            values,
+        })
     }
 
-    /// Replaces one of the user's document's metadata values, all or nothing.
+    /// Sets the listed fields on every listed document of the user, all or nothing. A null value
+    /// clears its field, applicable or not; fields not listed keep their values. Repeated document
+    /// ids count once.
     ///
-    /// The document row is locked `FOR UPDATE`, the requested fields `FOR SHARE` and the document's
-    /// labels are read in the same transaction, so concurrent replacements serialize and no
-    /// definition can be deleted before the commit. Applicable values not listed are removed. Values
-    /// of fields whose label the document no longer carries are kept: the caller cannot see them, and
-    /// they come back with the label.
-    pub async fn replace_document_metadata_for_user(
+    /// Locks the documents, then the labels of the listed fields, then the fields, each in id
+    /// order. The labels come first because deleting a label locks it and then its fields in any
+    /// order, which would deadlock with a session already holding one of those fields.
+    pub async fn update_document_metadata_for_user(
         &self,
-        document_id: Uuid,
+        document_ids: &[Uuid],
         user_id: Uuid,
-        request: &SetDocumentMetadataRequest,
-    ) -> Result<DocumentMetadataResponse, MetadataError> {
-        request.validate_shape()?;
+        values: &[DocumentMetadataValueInput],
+    ) -> Result<(), MetadataError> {
+        validate_value_changes(values)?;
+        if document_ids.len() > MAX_BULK_IDS {
+            return Err(MetadataError::TooManyDocuments { max: MAX_BULK_IDS });
+        }
+        if document_ids.is_empty() {
+            return Ok(());
+        }
 
         let mut tx = self
             .pool
@@ -334,293 +337,158 @@ impl Database {
             .await
             .map_err(|e| internal("starting document metadata update", e))?;
 
-        let owned_document =
-            sqlx::query("SELECT id FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE")
-                .bind(document_id)
-                .bind(user_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(|e| internal("locking document for metadata", e))?;
-        if owned_document.is_none() {
+        let requested = document_ids.iter().collect::<HashSet<_>>().len();
+        let document_ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM documents WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
+        )
+        .bind(document_ids)
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| internal("locking documents for metadata", e))?;
+        if document_ids.len() != requested {
             return Err(MetadataError::DocumentNotFound);
         }
-
-        let active: Vec<&DocumentMetadataValueInput> = request
-            .values
-            .iter()
-            .filter(|input| !input.value.is_null())
-            .collect();
-        let field_ids: Vec<Uuid> = active.iter().map(|input| input.field_id).collect();
-
-        let fields: HashMap<Uuid, MetadataField> = if field_ids.is_empty() {
-            HashMap::new()
-        } else {
-            let rows = sqlx::query(
-                "SELECT id, user_id, label_id, name, description, field_type, options, \
-                        created_at, updated_at \
-                 FROM metadata_fields \
-                 WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR SHARE",
-            )
-            .bind(&field_ids)
-            .bind(user_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(|e| internal("loading metadata fields for document", e))?;
-            let mut map = HashMap::with_capacity(rows.len());
-            for row in &rows {
-                let field = map_metadata_field(row)?;
-                map.insert(field.id, field);
-            }
-            map
-        };
-        if fields.len() != field_ids.len() {
-            return Err(MetadataError::FieldNotFound);
+        if values.is_empty() {
+            return Ok(());
         }
 
-        let document_label_ids: Vec<Uuid> =
-            sqlx::query_scalar("SELECT label_id FROM document_labels WHERE document_id = $1")
-                .bind(document_id)
-                .fetch_all(&mut *tx)
-                .await
-                .map_err(|e| internal("loading document labels for metadata", e))?;
+        let field_ids: Vec<Uuid> = values.iter().map(|input| input.field_id).collect();
+        let fields = lock_fields(&mut tx, user_id, &field_ids).await?;
 
-        let mut normalized: Vec<(Uuid, NormalizedValue)> = Vec::with_capacity(active.len());
-        for input in active {
+        let mut cleared: Vec<Uuid> = Vec::new();
+        let mut changed: Vec<(Uuid, NormalizedValue)> = Vec::new();
+        for input in values {
             let field = fields
                 .get(&input.field_id)
                 .ok_or(MetadataError::FieldNotFound)?;
-            if let Some(label_id) = field.label_id {
-                if !document_label_ids.contains(&label_id) {
-                    return Err(MetadataError::FieldNotApplicable {
-                        field_id: input.field_id,
-                    });
-                }
+            if input.value.is_null() {
+                cleared.push(field.id);
+            } else {
+                let value = field.field_type.validate_value(
+                    field.id,
+                    field.options.as_deref(),
+                    &input.value,
+                )?;
+                changed.push((field.id, value));
             }
-            let value = field.field_type.validate_value(
-                field.id,
-                field.options.as_deref(),
-                &input.value,
-            )?;
-            normalized.push((field.id, value));
         }
 
+        let changed_ids: Vec<Uuid> = changed.iter().map(|(field_id, _)| *field_id).collect();
+        check_fields_apply(&mut tx, &document_ids, &changed_ids).await?;
+
         sqlx::query(
-            "DELETE FROM document_metadata dm USING metadata_fields mf \
-             WHERE dm.document_id = $1 AND mf.id = dm.field_id \
-               AND (mf.label_id IS NULL OR mf.label_id = ANY($2))",
+            "DELETE FROM document_metadata WHERE document_id = ANY($1) AND field_id = ANY($2)",
         )
-        .bind(document_id)
-        .bind(&document_label_ids)
+        .bind(&document_ids)
+        .bind(&cleared)
         .execute(&mut *tx)
         .await
         .map_err(|e| internal("clearing document metadata", e))?;
 
-        for (field_id, value) in normalized {
-            let result = match value {
-                NormalizedValue::Text(text) => {
-                    sqlx::query(
-                        "INSERT INTO document_metadata (document_id, field_id, value_text) \
-                         VALUES ($1, $2, $3)",
-                    )
-                    .bind(document_id)
-                    .bind(field_id)
-                    .bind(text.for_db())
-                    .execute(&mut *tx)
-                    .await
-                }
-                NormalizedValue::Number(number) => {
-                    sqlx::query(
-                        "INSERT INTO document_metadata (document_id, field_id, value_number) \
-                         VALUES ($1, $2, CAST($3::text AS NUMERIC))",
-                    )
-                    .bind(document_id)
-                    .bind(field_id)
-                    .bind(number.for_db())
-                    .execute(&mut *tx)
-                    .await
-                }
-                NormalizedValue::Date(date) => {
-                    sqlx::query(
-                        "INSERT INTO document_metadata (document_id, field_id, value_date) \
-                         VALUES ($1, $2, $3)",
-                    )
-                    .bind(document_id)
-                    .bind(field_id)
-                    .bind(date)
-                    .execute(&mut *tx)
-                    .await
-                }
-                NormalizedValue::Boolean(boolean) => {
-                    sqlx::query(
-                        "INSERT INTO document_metadata (document_id, field_id, value_boolean) \
-                         VALUES ($1, $2, $3)",
-                    )
-                    .bind(document_id)
-                    .bind(field_id)
-                    .bind(boolean)
-                    .execute(&mut *tx)
-                    .await
-                }
-            };
-            result.map_err(|e| internal("saving document metadata value", e))?;
+        for (field_id, value) in &changed {
+            save_value(&mut tx, &document_ids, *field_id, value).await?;
         }
 
-        let response = read_document_metadata(&mut tx, user_id, document_id).await?;
         tx.commit()
             .await
-            .map_err(|e| internal("committing document metadata update", e))?;
-        Ok(response)
+            .map_err(|e| internal("committing document metadata update", e))
     }
 }
 
-async fn fetch_applicable_fields(
+/// Locks the labels of the given fields, then the user's fields themselves, and returns those by
+/// id. See [`Database::update_document_metadata_for_user`] for the order.
+async fn lock_fields(
     conn: &mut PgConnection,
     user_id: Uuid,
-    document_id: Uuid,
-) -> Result<Vec<MetadataField>, MetadataError> {
-    let rows = sqlx::query(
-        r#"
-        SELECT id, user_id, label_id, name, description, field_type, options,
-               created_at, updated_at
-        FROM metadata_fields
-        WHERE user_id = $1
-          AND (
-              label_id IS NULL
-              OR label_id IN (
-                  SELECT dl.label_id
-                  FROM document_labels dl
-                  JOIN labels l ON l.id = dl.label_id AND l.user_id = $1
-                  WHERE dl.document_id = $2
-              )
-          )
-        ORDER BY (label_id IS NOT NULL), name, id
-        "#,
+    field_ids: &[Uuid],
+) -> Result<HashMap<Uuid, MetadataField>, MetadataError> {
+    sqlx::query(
+        "SELECT id FROM labels \
+         WHERE user_id = $2 \
+           AND id IN (SELECT label_id FROM metadata_fields WHERE id = ANY($1)) \
+         ORDER BY id FOR KEY SHARE",
     )
+    .bind(field_ids)
     .bind(user_id)
-    .bind(document_id)
-    .fetch_all(&mut *conn)
+    .execute(&mut *conn)
     .await
-    .map_err(|e| internal("fetching applicable metadata fields", e))?;
-    rows.iter().map(map_metadata_field).collect()
-}
+    .map_err(|e| internal("locking labels for metadata", e))?;
 
-async fn fetch_document_values(
-    conn: &mut PgConnection,
-    user_id: Uuid,
-    document_id: Uuid,
-) -> Result<Vec<DocumentMetadataValue>, MetadataError> {
-    let rows = sqlx::query(
-        r#"
-        SELECT
-            dm.field_id,
-            mf.field_type,
-            dm.value_text,
-            dm.value_number::text AS value_number_text,
-            dm.value_date,
-            dm.value_boolean
-        FROM document_metadata dm
-        JOIN metadata_fields mf ON mf.id = dm.field_id
-        WHERE dm.document_id = $1
-          AND mf.user_id = $2
-          AND (
-              mf.label_id IS NULL
-              OR EXISTS (
-                  SELECT 1
-                  FROM document_labels dl
-                  JOIN labels l ON l.id = dl.label_id AND l.user_id = $2
-                  WHERE dl.document_id = dm.document_id AND dl.label_id = mf.label_id
-              )
-          )
-        ORDER BY mf.name, mf.id
-        "#,
-    )
-    .bind(document_id)
+    let fields: Vec<MetadataField> = sqlx::query_as(concat!(
+        "SELECT ",
+        metadata_field_columns!(),
+        " FROM metadata_fields WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR SHARE"
+    ))
+    .bind(field_ids)
     .bind(user_id)
     .fetch_all(&mut *conn)
     .await
-    .map_err(|e| internal("fetching document metadata values", e))?;
-
-    let mut values = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let field_id: Uuid = row
-            .try_get("field_id")
-            .map_err(|e| internal("mapping metadata value field id", e))?;
-        let field_type_text: String = row
-            .try_get("field_type")
-            .map_err(|e| internal("mapping metadata value field type", e))?;
-        let field_type = MetadataFieldType::parse(&field_type_text).ok_or_else(|| {
-            internal(
-                "decoding metadata value field type",
-                format!("unknown field type '{field_type_text}'"),
-            )
-        })?;
-        let value = match field_type {
-            MetadataFieldType::Text | MetadataFieldType::Select => {
-                let text: Option<String> = row
-                    .try_get("value_text")
-                    .map_err(|e| internal("mapping text metadata value", e))?;
-                Value::String(text.ok_or_else(|| {
-                    internal("mapping text metadata value", "empty value_text column")
-                })?)
-            }
-            MetadataFieldType::Number => {
-                let text: Option<String> = row
-                    .try_get("value_number_text")
-                    .map_err(|e| internal("mapping number metadata value", e))?;
-                let text = text.ok_or_else(|| {
-                    internal("mapping number metadata value", "empty value_number column")
-                })?;
-                serde_json::from_str::<Value>(&text)
-                    .map_err(|e| internal("decoding number metadata value", e))?
-            }
-            MetadataFieldType::Date => {
-                let date: Option<NaiveDate> = row
-                    .try_get("value_date")
-                    .map_err(|e| internal("mapping date metadata value", e))?;
-                let date = date.ok_or_else(|| {
-                    internal("mapping date metadata value", "empty value_date column")
-                })?;
-                serde_json::to_value(date)
-                    .map_err(|e| internal("encoding date metadata value", e))?
-            }
-            MetadataFieldType::Boolean => {
-                let boolean: Option<bool> = row
-                    .try_get("value_boolean")
-                    .map_err(|e| internal("mapping boolean metadata value", e))?;
-                Value::Bool(boolean.ok_or_else(|| {
-                    internal(
-                        "mapping boolean metadata value",
-                        "empty value_boolean column",
-                    )
-                })?)
-            }
-        };
-        values.push(DocumentMetadataValue { field_id, value });
-    }
-    Ok(values)
+    .map_err(|e| internal("locking metadata fields", e))?;
+    Ok(fields.into_iter().map(|field| (field.id, field)).collect())
 }
 
-async fn read_document_metadata(
+/// Refuses fields that do not apply to every one of the documents.
+async fn check_fields_apply(
     conn: &mut PgConnection,
-    owner_id: Uuid,
-    document_id: Uuid,
-) -> Result<DocumentMetadataResponse, MetadataError> {
-    let exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1)")
-            .bind(document_id)
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(|e| internal("fetching document for metadata", e))?;
-    if !exists {
-        return Err(MetadataError::DocumentNotFound);
+    document_ids: &[Uuid],
+    field_ids: &[Uuid],
+) -> Result<(), MetadataError> {
+    let not_applicable: Option<(Uuid, String, i64)> = sqlx::query_as(concat!(
+        "SELECT mf.id, mf.name, COUNT(*) \
+         FROM metadata_fields mf CROSS JOIN unnest($1) AS document(id) \
+         WHERE mf.id = ANY($2) AND NOT ",
+        field_applies_to!("document.id"),
+        " GROUP BY mf.id ORDER BY mf.name, mf.id LIMIT 1"
+    ))
+    .bind(document_ids)
+    .bind(field_ids)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|e| internal("checking metadata field labels", e))?;
+    match not_applicable {
+        Some((field_id, name, documents)) => Err(MetadataError::FieldNotApplicable {
+            field_id,
+            name,
+            documents,
+        }),
+        None => Ok(()),
     }
+}
 
-    let fields = fetch_applicable_fields(conn, owner_id, document_id).await?;
-    let values = fetch_document_values(conn, owner_id, document_id).await?;
-
-    Ok(DocumentMetadataResponse {
-        document_id,
-        fields,
-        values,
-    })
+/// Sets one field to `value` on all the documents.
+async fn save_value(
+    conn: &mut PgConnection,
+    document_ids: &[Uuid],
+    field_id: Uuid,
+    value: &NormalizedValue,
+) -> Result<(), MetadataError> {
+    let (mut text, mut number, mut date, mut boolean) = (None, None, None, None);
+    match value {
+        NormalizedValue::Text(value) => text = Some(value.for_db()),
+        NormalizedValue::Number(value) => number = Some(value.for_db()),
+        NormalizedValue::Date(value) => date = Some(*value),
+        NormalizedValue::Boolean(value) => boolean = Some(*value),
+    }
+    sqlx::query(
+        "INSERT INTO document_metadata \
+             (document_id, field_id, value_text, value_number, value_date, value_boolean) \
+         SELECT document_id, $2, $3, CAST($4::text AS NUMERIC), $5, $6 \
+         FROM unnest($1) AS document_id \
+         ON CONFLICT (document_id, field_id) DO UPDATE \
+         SET value_text = EXCLUDED.value_text, \
+             value_number = EXCLUDED.value_number, \
+             value_date = EXCLUDED.value_date, \
+             value_boolean = EXCLUDED.value_boolean",
+    )
+    .bind(document_ids)
+    .bind(field_id)
+    .bind(text)
+    .bind(number)
+    .bind(date)
+    .bind(boolean)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| internal("saving document metadata value", e))?;
+    Ok(())
 }

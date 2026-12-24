@@ -33,58 +33,66 @@ use readur::AppState;
 /// in pages.
 const FRONTEND_ENDPOINTS: &[(&str, &str)] = &[
     // Auth & API keys
-    ("POST",   "/api/auth/login"),
-    ("GET",    "/api/auth/me"),
-    ("POST",   "/api/auth/keys"),
-    ("GET",    "/api/auth/keys"),
+    ("POST", "/api/auth/login"),
+    ("GET", "/api/auth/me"),
+    ("POST", "/api/auth/keys"),
+    ("GET", "/api/auth/keys"),
     ("DELETE", "/api/auth/keys/{id}"),
     // Documents
-    ("GET",    "/api/documents"),
-    ("GET",    "/api/documents/{id}"),
-    ("GET",    "/api/documents/{id}/download"),
-    ("GET",    "/api/documents/{id}/processed/image"),
-    ("GET",    "/api/documents/failed/ocr"),
+    ("GET", "/api/documents"),
+    ("GET", "/api/documents/{id}"),
+    ("GET", "/api/documents/{id}/download"),
+    ("GET", "/api/documents/{id}/processed/image"),
+    ("GET", "/api/documents/failed/ocr"),
     ("DELETE", "/api/documents/cleanup/low/confidence"),
     ("DELETE", "/api/documents/cleanup/failed/ocr"),
+    // Custom metadata
+    ("GET", "/api/metadata/fields"),
+    ("POST", "/api/metadata/fields"),
+    ("PUT", "/api/metadata/fields/{id}"),
+    ("DELETE", "/api/metadata/fields/{id}"),
+    ("GET", "/api/metadata/documents/{id}"),
+    ("PATCH", "/api/metadata/documents/{id}"),
+    ("POST", "/api/metadata/bulk/documents"),
     // OCR retry
-    ("POST",   "/api/documents/ocr/retry/bulk"),
-    ("GET",    "/api/documents/ocr/retry/stats"),
-    ("GET",    "/api/documents/ocr/retry/recommendations"),
-    ("GET",    "/api/documents/{id}/ocr/retry/history"),
+    ("POST", "/api/documents/ocr/retry/bulk"),
+    ("GET", "/api/documents/ocr/retry/stats"),
+    ("GET", "/api/documents/ocr/retry/recommendations"),
+    ("GET", "/api/documents/{id}/ocr/retry/history"),
     // Ignored files
-    ("GET",    "/api/ignored/files"),
-    ("GET",    "/api/ignored/files/stats"),
+    ("GET", "/api/ignored/files"),
+    ("GET", "/api/ignored/files/stats"),
     ("DELETE", "/api/ignored/files/{id}"),
     ("DELETE", "/api/ignored/files/bulk/delete"),
     // Shared links
-    ("POST",   "/api/shared/links"),
-    ("GET",    "/api/shared/links"),
+    ("POST", "/api/shared/links"),
+    ("GET", "/api/shared/links"),
     ("DELETE", "/api/shared/links/{id}"),
     // Users watch directory
-    ("GET",    "/api/users/{id}/watch/directory"),
-    ("POST",   "/api/users/{id}/watch/directory"),
+    ("GET", "/api/users/{id}/watch/directory"),
+    ("POST", "/api/users/{id}/watch/directory"),
     ("DELETE", "/api/users/{id}/watch/directory"),
     // Sources
-    ("POST",   "/api/sources/test/connection"),
-    ("POST",   "/api/sources/{id}/scan/deep"),
+    ("POST", "/api/sources/test/connection"),
+    ("POST", "/api/sources/{id}/scan/deep"),
     // WebDAV
-    ("POST",   "/api/webdav/test/connection"),
-    ("POST",   "/api/webdav/crawl/estimate"),
-    ("GET",    "/api/webdav/sync/status"),
-    ("POST",   "/api/webdav/sync/start"),
-    ("POST",   "/api/webdav/sync/cancel"),
+    ("POST", "/api/webdav/test/connection"),
+    ("POST", "/api/webdav/crawl/estimate"),
+    ("GET", "/api/webdav/sync/status"),
+    ("POST", "/api/webdav/sync/start"),
+    ("POST", "/api/webdav/sync/cancel"),
     // Scan failures (nested separately in main.rs)
-    ("GET",    "/api/webdav/scan/failures"),
-    ("GET",    "/api/webdav/scan/failures/retry/candidates"),
-    ("GET",    "/api/webdav/scan/failures/{id}"),
-    ("POST",   "/api/webdav/scan/failures/{id}/retry"),
-    ("POST",   "/api/webdav/scan/failures/{id}/exclude"),
+    ("GET", "/api/webdav/scan/failures"),
+    ("GET", "/api/webdav/scan/failures/retry/candidates"),
+    ("GET", "/api/webdav/scan/failures/{id}"),
+    ("POST", "/api/webdav/scan/failures/{id}/retry"),
+    ("POST", "/api/webdav/scan/failures/{id}/exclude"),
     // Queue
-    ("POST",   "/api/queue/enqueue/pending"),
+    ("POST", "/api/queue/enqueue/pending"),
     // Notifications
-    ("POST",   "/api/notifications/read/all"),
+    ("POST", "/api/notifications/read/all"),
     // Source errors
-    ("GET",    "/api/source/errors/retry/candidates"),
+    ("GET", "/api/source/errors/retry/candidates"),
 ];
 
 #[test]
@@ -107,20 +115,36 @@ fn build_full_router(state: Arc<AppState>) -> Router {
     Router::new()
         .nest("/api/auth", readur::routes::auth::router())
         .nest("/api/documents", readur::routes::documents::router())
-        .nest("/api/ignored/files", readur::routes::ignored_files::ignored_files_routes())
+        .nest(
+            "/api/ignored/files",
+            readur::routes::ignored_files::ignored_files_routes(),
+        )
         .nest("/api/labels", readur::routes::labels::router())
+        .nest("/api/metadata", readur::routes::metadata::router())
         .nest("/api/metrics", readur::routes::metrics::router())
-        .nest("/api/notifications", readur::routes::notifications::router())
+        .nest(
+            "/api/notifications",
+            readur::routes::notifications::router(),
+        )
         .nest("/api/ocr", readur::routes::ocr::router())
         .nest("/api/queue", readur::routes::queue::router())
         .nest("/api/search", readur::routes::search::router())
         .nest("/api/settings", readur::routes::settings::router())
-        .nest("/api/source/errors", readur::routes::source_errors::router())
+        .nest(
+            "/api/source/errors",
+            readur::routes::source_errors::router(),
+        )
         .nest("/api/sources", readur::routes::sources::router())
         .nest("/api/users", readur::routes::users::router())
         .nest("/api/webdav", readur::routes::webdav::router())
-        .nest("/api/webdav/scan/failures", readur::routes::webdav_scan_failures::router())
-        .nest("/api/shared/links", readur::routes::shared_links::authenticated_router())
+        .nest(
+            "/api/webdav/scan/failures",
+            readur::routes::webdav_scan_failures::router(),
+        )
+        .nest(
+            "/api/shared/links",
+            readur::routes::shared_links::authenticated_router(),
+        )
         .nest("/api/comments", readur::routes::comments::router())
         .with_state(state)
 }
@@ -189,7 +213,11 @@ async fn every_frontend_endpoint_accepts_declared_method() {
             Body::empty()
         };
 
-        let response = app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+        let response = app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
         let status = response.status();
 
         if status == StatusCode::METHOD_NOT_ALLOWED {

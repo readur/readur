@@ -164,7 +164,7 @@ mod tests {
                 // A repeat finds nothing to cancel: same end state, success.
                 "cancel_document_ocr",
                 "remove_document_label",
-                // Repeating the same full replacement ends with the same values.
+                // Repeating the same changes ends with the same values.
                 "set_document_metadata",
                 "update_label"
             ]

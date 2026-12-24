@@ -1,21 +1,28 @@
 use anyhow::Result;
-use sqlx::{QueryBuilder, Postgres, Row};
+use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
-use crate::models::{Document, DocumentFilters, UserRole, FailedDocument};
-use super::helpers::{map_row_to_document, apply_document_filters, apply_role_based_filter, DOCUMENT_FIELDS};
-use crate::db::Database;
+use super::helpers::{
+    apply_document_filters, apply_role_based_filter, map_row_to_document, DOCUMENT_FIELDS,
+};
 use crate::db::constraint_validation::ConstraintValidator;
 use crate::db::sanitize::ToDb;
+use crate::db::Database;
+use crate::models::{Document, DocumentFilters, FailedDocument, UserRole};
 
 impl Database {
     /// Deletes a single document with role-based access control, recording
     /// nothing else: for discarding a document the server itself created.
     /// User-requested deletions go through `delete_document_by_user`.
-    pub async fn delete_document(&self, document_id: Uuid, user_id: Uuid, user_role: UserRole) -> Result<bool> {
+    pub async fn delete_document(
+        &self,
+        document_id: Uuid,
+        user_id: Uuid,
+        user_role: UserRole,
+    ) -> Result<bool> {
         let mut query = QueryBuilder::<Postgres>::new("DELETE FROM documents WHERE id = ");
         query.push_bind(document_id);
-        
+
         apply_role_based_filter(&mut query, user_id, user_role);
 
         let result = query.build().execute(&self.pool).await?;
@@ -32,6 +39,9 @@ impl Database {
     /// Taking it off the list lets the next sync import it. Internal clean-up
     /// of a half-created document uses `delete_document`, which records
     /// nothing.
+    ///
+    /// The documents are locked in id order first, like bulk label and metadata
+    /// edits lock them, so the two cannot deadlock.
     pub async fn bulk_delete_documents(
         &self,
         document_ids: &[Uuid],
@@ -44,13 +54,17 @@ impl Database {
         }
 
         let mut query = QueryBuilder::<Postgres>::new(
-            "WITH deleted AS (DELETE FROM documents WHERE id = ANY(",
+            "WITH locked AS (SELECT id FROM documents WHERE id = ANY(",
         );
         query.push_bind(document_ids.to_vec());
         query.push(")");
         apply_role_based_filter(&mut query, user_id, user_role);
         query.push(
-            r#" RETURNING id, user_id, filename, original_filename, file_path, file_size,
+            r#" ORDER BY id FOR UPDATE
+            ),
+            deleted AS (
+                DELETE FROM documents WHERE id IN (SELECT id FROM locked)
+                RETURNING id, user_id, filename, original_filename, file_path, file_size,
                           mime_type, file_hash, source_id, source_path
             ),
             ignored AS (
@@ -104,7 +118,14 @@ impl Database {
     }
 
     /// Finds documents with OCR confidence below threshold
-    pub async fn find_documents_by_confidence_threshold(&self, user_id: Uuid, user_role: UserRole, max_confidence: f32, limit: i64, offset: i64) -> Result<Vec<Document>> {
+    pub async fn find_documents_by_confidence_threshold(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+        max_confidence: f32,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Document>> {
         let mut query = QueryBuilder::<Postgres>::new("SELECT ");
         query.push(DOCUMENT_FIELDS);
         query.push(" FROM documents WHERE ocr_confidence IS NOT NULL AND ocr_confidence <= ");
@@ -122,7 +143,13 @@ impl Database {
     }
 
     /// Finds documents with failed OCR processing
-    pub async fn find_failed_ocr_documents(&self, user_id: Uuid, user_role: UserRole, limit: i64, offset: i64) -> Result<Vec<Document>> {
+    pub async fn find_failed_ocr_documents(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Document>> {
         let mut query = QueryBuilder::<Postgres>::new("SELECT ");
         query.push(DOCUMENT_FIELDS);
         query.push(" FROM documents WHERE ocr_status = 'failed'");
@@ -139,7 +166,14 @@ impl Database {
     }
 
     /// Finds both low confidence and failed OCR documents
-    pub async fn find_low_confidence_and_failed_documents(&self, user_id: Uuid, user_role: UserRole, max_confidence: f32, limit: i64, offset: i64) -> Result<Vec<Document>> {
+    pub async fn find_low_confidence_and_failed_documents(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+        max_confidence: f32,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Document>> {
         let mut query = QueryBuilder::<Postgres>::new("SELECT ");
         query.push(DOCUMENT_FIELDS);
         query.push(" FROM documents WHERE (ocr_status = 'failed' OR (ocr_confidence IS NOT NULL AND ocr_confidence <= ");
@@ -158,7 +192,10 @@ impl Database {
     }
 
     /// Creates a failed document record
-    pub async fn create_failed_document(&self, failed_document: FailedDocument) -> Result<FailedDocument> {
+    pub async fn create_failed_document(
+        &self,
+        failed_document: FailedDocument,
+    ) -> Result<FailedDocument> {
         let (failure_reason, failure_stage, error_message) = ConstraintValidator::storable_failure(
             &failed_document.failure_reason,
             &failed_document.failure_stage,
@@ -233,7 +270,13 @@ impl Database {
     }
 
     /// Creates a failed document record from an existing document
-    pub async fn create_failed_document_from_document(&self, document: &Document, failure_reason: &str, failure_stage: &str, error_message: Option<&str>) -> Result<FailedDocument> {
+    pub async fn create_failed_document_from_document(
+        &self,
+        document: &Document,
+        failure_reason: &str,
+        failure_stage: &str,
+        error_message: Option<&str>,
+    ) -> Result<FailedDocument> {
         let failed_doc = FailedDocument {
             id: Uuid::new_v4(),
             user_id: document.user_id,
@@ -265,13 +308,18 @@ impl Database {
     }
 
     /// Updates OCR retry information for a document
-    pub async fn update_document_ocr_retry(&self, document_id: Uuid, retry_count: i32, failure_reason: Option<&str>) -> Result<()> {
+    pub async fn update_document_ocr_retry(
+        &self,
+        document_id: Uuid,
+        retry_count: i32,
+        failure_reason: Option<&str>,
+    ) -> Result<()> {
         sqlx::query(
             r#"
             UPDATE documents 
             SET ocr_retry_count = $2, ocr_failure_reason = $3, updated_at = NOW()
             WHERE id = $1
-            "#
+            "#,
         )
         .bind(document_id)
         .bind(retry_count)
@@ -293,7 +341,7 @@ impl Database {
             UPDATE documents 
             SET ocr_status = 'completed', ocr_completed_at = NOW(), updated_at = NOW()
             WHERE id = ANY($1)
-            "#
+            "#,
         )
         .bind(document_ids)
         .execute(&self.pool)
@@ -303,7 +351,11 @@ impl Database {
     }
 
     /// Counts documents by OCR status
-    pub async fn count_documents_by_ocr_status(&self, user_id: Uuid, user_role: UserRole) -> Result<(i64, i64, i64, i64)> {
+    pub async fn count_documents_by_ocr_status(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+    ) -> Result<(i64, i64, i64, i64)> {
         let mut query = QueryBuilder::<Postgres>::new(
             r#"
             SELECT 
@@ -312,7 +364,7 @@ impl Database {
                 COUNT(CASE WHEN ocr_status = 'completed' THEN 1 END) as completed,
                 COUNT(CASE WHEN ocr_status = 'failed' THEN 1 END) as failed
             FROM documents WHERE 1=1
-            "#
+            "#,
         );
 
         apply_role_based_filter(&mut query, user_id, user_role);
@@ -328,8 +380,13 @@ impl Database {
     }
 
     /// Counts total documents for a user with role-based access control
-    pub async fn count_documents_by_user_with_role(&self, user_id: Uuid, user_role: UserRole) -> Result<i64> {
-        self.count_documents_filtered(user_id, user_role, &DocumentFilters::default()).await
+    pub async fn count_documents_by_user_with_role(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+    ) -> Result<i64> {
+        self.count_documents_filtered(user_id, user_role, &DocumentFilters::default())
+            .await
     }
 
     /// Counts documents for a user with role-based access control and OCR status filtering
@@ -337,15 +394,25 @@ impl Database {
         &self,
         user_id: Uuid,
         user_role: UserRole,
-        ocr_status: Option<&str>
+        ocr_status: Option<&str>,
     ) -> Result<i64> {
-        let filters = DocumentFilters { ocr_status: ocr_status.map(str::to_string), ..Default::default() };
-        self.count_documents_filtered(user_id, user_role, &filters).await
+        let filters = DocumentFilters {
+            ocr_status: ocr_status.map(str::to_string),
+            ..Default::default()
+        };
+        self.count_documents_filtered(user_id, user_role, &filters)
+            .await
     }
 
     /// Counts documents matching `filters` with role-based access control
-    pub async fn count_documents_filtered(&self, user_id: Uuid, user_role: UserRole, filters: &DocumentFilters) -> Result<i64> {
-        let mut query = QueryBuilder::<Postgres>::new("SELECT COUNT(*) as total FROM documents WHERE 1=1");
+    pub async fn count_documents_filtered(
+        &self,
+        user_id: Uuid,
+        user_role: UserRole,
+        filters: &DocumentFilters,
+    ) -> Result<i64> {
+        let mut query =
+            QueryBuilder::<Postgres>::new("SELECT COUNT(*) as total FROM documents WHERE 1=1");
         apply_role_based_filter(&mut query, user_id, user_role);
         apply_document_filters(&mut query, filters);
         let row = query.build().fetch_one(&self.pool).await?;

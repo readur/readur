@@ -136,7 +136,7 @@ With `search_mode: "boolean"`, `enhanced_search` (and the web UI's operator mode
 | `update_label` | Rename or restyle a label |
 | `get_document_labels` | The labels on a document |
 | `add_document_label` | Add a label to a document |
-| `remove_document_label` | Remove a label from a document |
+| `remove_document_label` | Remove a label from a document; the values of the label's metadata fields are hidden until it is added again |
 
 ### Document metadata
 
@@ -144,7 +144,7 @@ With `search_mode: "boolean"`, `enhanced_search` (and the web UI's operator mode
 |------|--------------|
 | `list_metadata_schema` | Your labels and metadata fields with IDs, field types, label scopes, select options and counts |
 | `get_document_metadata` | One document's applicable fields (general plus its labels' fields) and stored values |
-| `set_document_metadata` | Replace a document's metadata values (a full replacement: omitted values are cleared) |
+| `set_document_metadata` | Change the listed metadata values of a document; `null` clears a value and the others stay as they are |
 
 ### Sources
 

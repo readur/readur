@@ -28,8 +28,11 @@ pub enum MetadataError {
     #[error("Invalid metadata field options: {reason}")]
     InvalidOptions { reason: String },
 
-    #[error("A select option is still in use by document values")]
-    OptionInUse,
+    #[error(
+        "Removed options are still in use. Documents using them: {documents}, \
+         of which no longer carry the field's label: {without_label}"
+    )]
+    OptionInUse { documents: i64, without_label: i64 },
 
     #[error("Maximum number of metadata fields ({max}) reached")]
     MaxMetadataFieldsReached { max: i64 },
@@ -40,11 +43,21 @@ pub enum MetadataError {
     #[error("Metadata field {field_id} is listed more than once")]
     DuplicateFieldValue { field_id: Uuid },
 
-    #[error("Metadata field {field_id} does not apply to the document's labels")]
-    FieldNotApplicable { field_id: Uuid },
+    #[error(
+        "Metadata field '{name}' ({field_id}) only applies to documents that carry its label. \
+         Documents without it: {documents}"
+    )]
+    FieldNotApplicable {
+        field_id: Uuid,
+        name: String,
+        documents: i64,
+    },
 
     #[error("Too many metadata values in one request (max: {max})")]
     TooManyValues { max: usize },
+
+    #[error("Too many documents in one request (max: {max})")]
+    TooManyDocuments { max: usize },
 
     /// A database failure; the cause is logged, never sent to the client.
     #[error("Internal error while handling document metadata")]
@@ -58,7 +71,7 @@ impl AppError for MetadataError {
             | MetadataError::FieldNotFound
             | MetadataError::DocumentNotFound => StatusCode::NOT_FOUND,
             MetadataError::DuplicateFieldName { .. }
-            | MetadataError::OptionInUse
+            | MetadataError::OptionInUse { .. }
             | MetadataError::MaxMetadataFieldsReached { .. } => StatusCode::CONFLICT,
             MetadataError::InvalidFieldName { .. }
             | MetadataError::DescriptionTooLong { .. }
@@ -66,7 +79,8 @@ impl AppError for MetadataError {
             | MetadataError::InvalidValue { .. }
             | MetadataError::DuplicateFieldValue { .. }
             | MetadataError::FieldNotApplicable { .. }
-            | MetadataError::TooManyValues { .. } => StatusCode::BAD_REQUEST,
+            | MetadataError::TooManyValues { .. }
+            | MetadataError::TooManyDocuments { .. } => StatusCode::BAD_REQUEST,
             MetadataError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -88,9 +102,7 @@ impl AppError for MetadataError {
             MetadataError::InvalidOptions { reason } => {
                 format!("Invalid metadata field options: {}", reason)
             }
-            MetadataError::OptionInUse => {
-                "A select option is still used by document values".to_string()
-            }
+            MetadataError::OptionInUse { .. } => self.to_string(),
             MetadataError::MaxMetadataFieldsReached { max } => {
                 format!("Maximum number of metadata fields ({}) reached", max)
             }
@@ -100,11 +112,20 @@ impl AppError for MetadataError {
             MetadataError::DuplicateFieldValue { .. } => {
                 "A metadata field is listed more than once".to_string()
             }
-            MetadataError::FieldNotApplicable { .. } => {
-                "A metadata field does not apply to the document's labels".to_string()
+            MetadataError::FieldNotApplicable {
+                name, documents, ..
+            } => {
+                format!(
+                    "Metadata field '{}' only applies to documents that carry its label. \
+                     Documents without it: {}",
+                    name, documents
+                )
             }
             MetadataError::TooManyValues { max } => {
                 format!("Too many metadata values in one request (max {})", max)
+            }
+            MetadataError::TooManyDocuments { max } => {
+                format!("Too many documents in one request (max {})", max)
             }
             MetadataError::Internal => {
                 "Could not process document metadata. Please try again later.".to_string()
@@ -121,12 +142,13 @@ impl AppError for MetadataError {
             MetadataError::InvalidFieldName { .. } => "METADATA_INVALID_FIELD_NAME",
             MetadataError::DescriptionTooLong { .. } => "METADATA_DESCRIPTION_TOO_LONG",
             MetadataError::InvalidOptions { .. } => "METADATA_INVALID_OPTIONS",
-            MetadataError::OptionInUse => "METADATA_OPTION_IN_USE",
+            MetadataError::OptionInUse { .. } => "METADATA_OPTION_IN_USE",
             MetadataError::MaxMetadataFieldsReached { .. } => "METADATA_MAX_FIELDS_REACHED",
             MetadataError::InvalidValue { .. } => "METADATA_INVALID_VALUE",
             MetadataError::DuplicateFieldValue { .. } => "METADATA_DUPLICATE_FIELD_VALUE",
             MetadataError::FieldNotApplicable { .. } => "METADATA_FIELD_NOT_APPLICABLE",
             MetadataError::TooManyValues { .. } => "METADATA_TOO_MANY_VALUES",
+            MetadataError::TooManyDocuments { .. } => "METADATA_TOO_MANY_DOCUMENTS",
             MetadataError::Internal => "METADATA_INTERNAL_ERROR",
         }
     }
@@ -148,7 +170,7 @@ impl AppError for MetadataError {
 
     fn suggested_action(&self) -> Option<String> {
         match self {
-            MetadataError::OptionInUse => {
+            MetadataError::OptionInUse { .. } => {
                 Some("Keep the option or change the documents using it first, including any that no longer carry the field's label".to_string())
             }
             MetadataError::DuplicateFieldName { .. } => Some("Choose a different name".to_string()),

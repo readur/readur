@@ -32,6 +32,20 @@ pub fn check_text(value: &str, max_chars: usize) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 
+/// Checks text the user must provide: not blank and at most `max_chars` characters. The error
+/// names it `what`.
+pub fn check_required(what: &str, text: &str, max_chars: usize) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err(format!("{what} cannot be empty"));
+    }
+    if text.chars().count() > max_chars {
+        return Err(format!(
+            "{what} cannot be longer than {max_chars} characters"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
