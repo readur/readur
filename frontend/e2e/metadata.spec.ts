@@ -124,6 +124,8 @@ test.describe('Document metadata', () => {
     const question = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
     await question.getByRole('button', { name: 'Keep editing' }).click();
     await expect(amount).toHaveValue('12');
+    // Focus returns a frame after the question closes; Escape pressed before that is lost.
+    await expect(amount).toBeFocused();
     await page.keyboard.press('Escape');
     await question.getByRole('button', { name: 'Discard' }).click();
     await expect(page).toHaveURL(/\/documents$/);
