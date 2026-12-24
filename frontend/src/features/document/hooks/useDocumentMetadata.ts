@@ -1,84 +1,50 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import {
   metadataService,
   type DocumentMetadataResponse,
-  type SetDocumentMetadataRequest,
+  type DocumentMetadataValueInput,
 } from '../../../services/api';
-
-export type DocumentMetadataLoadState = 'loading' | 'ready' | 'error';
+import { useLoader } from '../../intake/shared/useLoader';
 
 export interface UseDocumentMetadataResult {
+  /** The last answer from the server; kept while it is read again and when that fails. */
   metadata: DocumentMetadataResponse | null;
-  state: DocumentMetadataLoadState;
-  retry: () => void;
-  /** Reloads the applicable fields and values, for example after labels change. */
-  reload: () => void;
-  /** Saves the values atomically and replaces the local copy with the server's answer. */
-  save: (request: SetDocumentMetadataRequest) => Promise<DocumentMetadataResponse>;
+  isLoading: boolean;
+  /** The last read failed. */
+  failed: boolean;
+  /** Reads the applicable fields and values again, for example after labels change. */
+  reload: () => Promise<void>;
+  /** Saves changes to the listed fields and shows the server's answer; throws when refused. */
+  save: (values: DocumentMetadataValueInput[]) => Promise<void>;
 }
 
-function isMetadataResponse(value: unknown): value is DocumentMetadataResponse {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Partial<DocumentMetadataResponse>;
-  return (
-    typeof candidate.document_id === 'string' &&
-    Array.isArray(candidate.fields) &&
-    Array.isArray(candidate.values)
-  );
+function parseMetadata(response: { data?: unknown }): DocumentMetadataResponse {
+  const data = response?.data as Partial<DocumentMetadataResponse> | null | undefined;
+  if (!data || !Array.isArray(data.fields) || !Array.isArray(data.values)) {
+    throw new Error('Invalid metadata response');
+  }
+  return data as DocumentMetadataResponse;
 }
 
-/**
- * Custom metadata of one document (applicable fields and values). Loads once per document;
- * `retry` reloads after an error.
- */
-export function useDocumentMetadata(documentId: string | undefined): UseDocumentMetadataResult {
-  const [metadata, setMetadata] = useState<DocumentMetadataResponse | null>(null);
-  const [state, setState] = useState<DocumentMetadataLoadState>('loading');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!documentId) {
-      setMetadata(null);
-      setState('error');
-      return undefined;
-    }
-    let cancelled = false;
-    setState('loading');
-    metadataService
-      .getDocumentMetadata(documentId)
-      .then((response) => {
-        if (cancelled) return;
-        if (isMetadataResponse(response?.data)) {
-          setMetadata(response.data);
-          setState('ready');
-        } else {
-          setMetadata(null);
-          setState('error');
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setMetadata(null);
-        setState('error');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [documentId, attempt]);
-
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-
-  const save = useCallback(
-    async (request: SetDocumentMetadataRequest): Promise<DocumentMetadataResponse> => {
-      if (!documentId) throw new Error('Missing document id');
-      const response = await metadataService.setDocumentMetadata(documentId, request);
-      if (!isMetadataResponse(response?.data)) throw new Error('Invalid metadata response');
-      setMetadata(response.data);
-      setState('ready');
-      return response.data;
-    },
+/** Custom metadata of one document: the fields that apply to it and their values. */
+export function useDocumentMetadata(documentId: string): UseDocumentMetadataResult {
+  const { data, error, isLoading, reload, setData } = useLoader(
+    async () => parseMetadata(await metadataService.getDocumentMetadata(documentId)),
     [documentId],
   );
+  const failed = Boolean(error);
+  const needsReading = useRef(false);
+  needsReading.current = isLoading || failed;
 
-  return { metadata, state, retry: reload, reload, save };
+  const save = useCallback(
+    async (values: DocumentMetadataValueInput[]) => {
+      setData(parseMetadata(await metadataService.updateDocumentMetadata(documentId, values)));
+      // A read under way may hold the values from before this save, so start it again. After a
+      // failed one, a new read clears the failure.
+      if (needsReading.current) void reload();
+    },
+    [documentId, reload, setData],
+  );
+
+  return { metadata: data ?? null, isLoading, failed, reload, save };
 }

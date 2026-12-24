@@ -62,6 +62,8 @@ export interface ConfirmDialogProps {
   title: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
+  /** Default "Cancel". */
+  cancelLabel?: string;
   onConfirm: () => void | Promise<void>;
   tone?: 'danger' | 'danger-solid' | 'primary';
   isPending?: boolean;
@@ -74,6 +76,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel,
   onConfirm,
   tone = 'danger',
   isPending,
@@ -89,7 +92,7 @@ export function ConfirmDialog({
       actions={
         <>
           <Button variant="ghost" onPress={() => onOpenChange(false)} isDisabled={isPending}>
-            {t('intake.actions.cancel', 'Cancel')}
+            {cancelLabel ?? t('intake.actions.cancel', 'Cancel')}
           </Button>
           <Button variant={tone} onPress={() => void onConfirm()} isPending={isPending}>
             {confirmLabel}

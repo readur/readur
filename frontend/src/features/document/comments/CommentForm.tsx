@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, TextField } from '../../../ui';
+import { useUnsavedChanges } from '../drawer/UnsavedChanges';
 import styles from './Comments.module.css';
 
 export interface CommentFormProps {
@@ -28,6 +29,7 @@ export function CommentForm({
   const [content, setContent] = useState(initialValue);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useUnsavedChanges(content.trim() !== initialValue.trim());
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();

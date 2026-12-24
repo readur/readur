@@ -4,7 +4,6 @@ import type {
   DocumentMetadataResponse,
   DocumentMetadataValueInput,
   MetadataField,
-  SetDocumentMetadataRequest,
   UpdateMetadataField,
 } from '../../types/generated';
 
@@ -12,9 +11,9 @@ export type {
   CreateMetadataField,
   DocumentMetadataResponse,
   DocumentMetadataResponse as DocumentMetadata,
+  DocumentMetadataValueInput,
   MetadataField,
   MetadataFieldType,
-  SetDocumentMetadataRequest,
   UpdateMetadataField,
 } from '../../types/generated';
 
@@ -52,10 +51,5 @@ export const metadataService = {
       document_ids: documentIds,
       values,
     });
-  },
-
-  /** Replace a document's metadata values. */
-  setDocumentMetadata: (documentId: string, data: SetDocumentMetadataRequest) => {
-    return api.put<DocumentMetadataResponse>(`/metadata/documents/${documentId}`, data);
   },
 };

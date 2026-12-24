@@ -2046,6 +2046,12 @@
       "confirm": "Löschen",
       "message": "<0>{{filename}}</0> wird mit extrahiertem Text, Labels, Kommentaren und Freigabelinks entfernt. Das lässt sich nicht rückgängig machen."
     },
+    "unsaved": {
+      "title": "Nicht gespeicherte Änderungen verwerfen?",
+      "message": "Ihre Eingaben zu diesem Dokument wurden noch nicht gespeichert.",
+      "keep": "Weiter bearbeiten",
+      "discard": "Verwerfen"
+    },
     "processed": {
       "title": "Verarbeitetes Bild",
       "close": "Schließen",
@@ -3373,7 +3379,11 @@
       "tooManyOptions": "Ein Auswahlfeld kann höchstens 100 Optionen haben.",
       "optionTooLong": "Optionen dürfen höchstens 255 Zeichen lang sein.",
       "optionsUnique": "Optionen müssen eindeutig sein.",
-      "invalidNumber": "„{{name}}“ muss eine Zahl sein."
+      "invalidNumber": "Geben Sie eine Zahl ein, zum Beispiel {{example}}.",
+      "ambiguousNumber": "„{{value}}“ ist nicht eindeutig. Geben Sie {{whole}} oder {{decimal}} ein.",
+      "numberTooLong": "Zahlen dürfen höchstens {{max}} Ziffern haben.",
+      "invalidDate": "Geben Sie ein vollständiges Datum ab dem Jahr 1000 ein.",
+      "textTooLong": "Verwenden Sie höchstens {{max}} Zeichen."
     },
     "errors": {
       "fieldNotFound": "Metadatenfeld nicht gefunden",
@@ -3412,7 +3422,9 @@
       "yes": "Ja",
       "no": "Nein",
       "notSet": "Nicht festgelegt",
-      "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder."
+      "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder.",
+      "fieldsGone": "Es wurde nichts gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre anderen Änderungen stehen noch im Formular.",
+      "noChanges": "Keine Änderungen zu speichern"
     }
   }
 }

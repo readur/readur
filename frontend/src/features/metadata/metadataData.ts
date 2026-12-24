@@ -1,6 +1,9 @@
 import type { TFunction } from 'i18next';
 import { ErrorCodes, apiErrorMessage } from '../../services/errors';
-import type { MetadataFieldType } from '../../types/generated';
+import type { MetadataField, MetadataFieldType } from '../../types/generated';
+import type { JsonValue } from '../../types/generated/serde_json/JsonValue';
+import { formatDate } from '../document/format';
+import { formatDecimal } from './number';
 
 /** Dispatched on `window` after document metadata values are saved, so filter choices refresh. */
 export const METADATA_CHANGED_EVENT = 'readur:metadata-changed';
@@ -38,9 +41,58 @@ export function parseOptionsText(text: string): string[] {
     .filter(Boolean);
 }
 
+/** A field's name, followed by its label's when it belongs to one. */
+export function metadataFieldLabel(name: string, labelName?: string | null): string {
+  return labelName ? `${name} (${labelName})` : name;
+}
+
+/** Names for a list of fields, by id: the label is added only where two fields share a name. */
+export function distinctFieldLabels(
+  fields: readonly MetadataField[],
+  labels: readonly { id: string; name: string }[],
+): Map<string, string> {
+  const count = new Map<string, number>();
+  const key = (field: MetadataField) => field.name.toLowerCase();
+  for (const field of fields) count.set(key(field), (count.get(key(field)) ?? 0) + 1);
+  return new Map(
+    fields.map((field) => {
+      const label = count.get(key(field)) > 1 && labels.find((l) => l.id === field.label_id);
+      return [field.id, metadataFieldLabel(field.name, label ? label.name : null)];
+    }),
+  );
+}
+
+/** A value as people read it: dates and numbers in their language, yes/no as words. */
+export function metadataValueLabel(
+  field: Pick<MetadataField, 'field_type'>,
+  value: JsonValue,
+  lng: string,
+  t: TFunction,
+): string {
+  switch (field.field_type) {
+    case 'boolean':
+      return String(value) === 'true'
+        ? t('metadata.document.yes', 'Yes')
+        : t('metadata.document.no', 'No');
+    case 'number':
+      return formatDecimal(Number(value), lng);
+    case 'date':
+      // Without a time the day would be read as UTC and shown a day early in the Americas.
+      return formatDate(`${String(value)}T00:00`, lng);
+    default:
+      return String(value);
+  }
+}
+
+/** The `code` of a failed metadata API call. */
+export function metadataErrorCode(error: unknown): string | undefined {
+  const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
 /** User-facing message for a failed metadata API call, preferring translated known codes. */
 export function metadataErrorMessage(error: unknown, t: TFunction, fallback: string): string {
-  const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code;
+  const code = metadataErrorCode(error);
   const known: Record<string, string> = {
     [ErrorCodes.METADATA_LABEL_NOT_FOUND]: t('metadata.errors.labelNotFound', 'Label not found'),
     [ErrorCodes.METADATA_FIELD_NOT_FOUND]: t(
@@ -96,6 +148,6 @@ export function metadataErrorMessage(error: unknown, t: TFunction, fallback: str
       'Server error. Please try again later.',
     ),
   };
-  if (typeof code === 'string' && known[code]) return known[code];
+  if (code && known[code]) return known[code];
   return apiErrorMessage(error) || fallback;
 }

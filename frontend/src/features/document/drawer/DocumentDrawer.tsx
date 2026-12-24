@@ -18,13 +18,14 @@ import {
   useToast,
 } from '../../../ui';
 import { useAuth } from '../../../contexts/AuthContext';
-import type { SetDocumentMetadataRequest } from '../../../types/generated';
+import type { DocumentMetadataValueInput } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
 import type { LabelData } from '../../labels';
 import { notifyMetadataChanged } from '../../metadata/metadataData';
 import { CommentsPanel, useComments } from '../comments/CommentsPanel';
 import { DocumentDetails } from '../details/DocumentDetails';
 import { useDocumentMetadata } from '../hooks/useDocumentMetadata';
+import { useMetadataDraft } from '../hooks/useMetadataDraft';
 import { DeleteDocumentDialog, ProcessedImageDialog } from '../DocumentDialogs';
 import { saveBlob } from '../download';
 import { fileKind } from '../format';
@@ -43,6 +44,7 @@ import {
 } from './DocumentDrawerContext';
 import { DrawerActions, DrawerHead } from './DrawerHead';
 import { DrawerLabels } from './DrawerLabels';
+import { UnsavedChangesGuard, useUnsavedChanges } from './UnsavedChanges';
 import { PREVIEW_MIN, usePreviewHeight } from './usePreviewHeight';
 import { ocrRetryOutcome } from '../../../lib/ocrRetry';
 import styles from './DocumentDrawer.module.css';
@@ -86,38 +88,41 @@ export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerPr
   }, [isOpen]);
 
   const index = list ? list.ids.indexOf(id) : -1;
-  const onNavigate =
-    list && index >= 0
-      ? (direction: 'previous' | 'next') => {
-          const next = list.ids[index + (direction === 'next' ? 1 : -1)];
-          if (next) onStep(next);
-        }
-      : undefined;
-
   const name = title ?? list?.peek?.(id)?.name ?? t('document.drawer.title', 'Document');
 
   return (
-    <SlideOver
-      title={<TruncatedText>{name}</TruncatedText>}
-      isOpen={isOpen}
-      onOpenChange={(open) => !open && onClose()}
-      onNavigate={onNavigate}
-      resizable
-      storageKey="document"
-      defaultShare={0.6}
-      layout="fill"
-    >
-      <DocumentBody
-        key={id}
-        id={id}
-        list={list}
-        tab={tab}
-        onTabChange={setTab}
-        delayPreview={stepped}
-        onTitle={setTitle}
-        onClose={onClose}
-      />
-    </SlideOver>
+    <UnsavedChangesGuard>
+      {(confirmLeave) => (
+        <SlideOver
+          title={<TruncatedText>{name}</TruncatedText>}
+          isOpen={isOpen}
+          onOpenChange={(open) => !open && confirmLeave(onClose)}
+          onNavigate={
+            list && index >= 0
+              ? (direction) => {
+                  const next = list.ids[index + (direction === 'next' ? 1 : -1)];
+                  if (next) confirmLeave(() => onStep(next));
+                }
+              : undefined
+          }
+          resizable
+          storageKey="document"
+          defaultShare={0.6}
+          layout="fill"
+        >
+          <DocumentBody
+            key={id}
+            id={id}
+            list={list}
+            tab={tab}
+            onTabChange={setTab}
+            delayPreview={stepped}
+            onTitle={setTitle}
+            onClose={onClose}
+          />
+        </SlideOver>
+      )}
+    </UnsavedChangesGuard>
   );
 }
 
@@ -154,6 +159,8 @@ function DocumentBody({
   const labels = useDocumentLabels(id);
   const metadataState = useDocumentMetadata(id);
   const metadata = metadataState.metadata;
+  const metadataDraft = useMetadataDraft(metadataState, labels.available);
+  useUnsavedChanges(metadataDraft.isDirty);
   const canEditMetadata = Boolean(user && doc && user.id === doc.user_id);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
@@ -320,7 +327,7 @@ function DocumentBody({
     list?.onChanged?.(doc.id, { labels: next });
     const result = await labels.save(next);
     if (result.ok) {
-      metadataState.reload();
+      void metadataState.reload();
       return;
     }
     if (result.restored) list?.onChanged?.(doc.id, { labels: result.restored });
@@ -330,29 +337,19 @@ function DocumentBody({
     });
   };
 
-  const saveMetadata = async (request: SetDocumentMetadataRequest): Promise<boolean> => {
-    try {
-      await metadataState.save(request);
-      notifyMetadataChanged();
-      toast.show({
-        title: t('metadata.document.saved', 'Metadata saved'),
-        tone: 'success',
-      });
-      return true;
-    } catch (error) {
-      const serverMessage = (error as { response?: { data?: { error?: unknown } } } | null)
-        ?.response?.data?.error;
-      toast.show({
-        title:
-          typeof serverMessage === 'string' && serverMessage
-            ? serverMessage
-            : t('metadata.document.saveFailed', 'Could not save the metadata.'),
-        tone: 'danger',
-      });
-      return false;
+  const saveMetadata = async (values: DocumentMetadataValueInput[]) => {
+    if (values.length === 0) {
+      toast.show({ title: t('metadata.document.noChanges', 'No changes to save'), tone: 'info' });
+      return;
     }
+    if (!(await metadataDraft.save(values))) return;
+    notifyMetadataChanged();
+    toast.show({ title: t('metadata.document.saved', 'Metadata saved'), tone: 'success' });
   };
 
+  const metadataSkeleton = (
+    <Skeleton lines={5} label={t('metadata.loading', 'Loading document metadata…')} />
+  );
   const noPreview = fileKind(doc.mime_type) === 'other';
 
   return (
@@ -437,23 +434,29 @@ function DocumentBody({
         <TabPanel id="metadata" className={styles.panel}>
           <div className={styles.detailsStack}>
             {metadata && metadata.fields.length > 0 ? (
-              <Suspense fallback={null}>
+              <Suspense fallback={metadataSkeleton}>
                 <DocumentMetadataEditor
                   metadata={metadata}
+                  draft={metadataDraft}
                   editable={canEditMetadata}
-                  onSave={saveMetadata}
+                  onSave={(values) => void saveMetadata(values)}
                 />
               </Suspense>
-            ) : metadataState.state === 'ready' ? (
+            ) : metadata ? (
               <p className={styles.emptyMetadata}>
                 {t('metadata.document.noFields', 'No custom metadata fields for this document.')}
               </p>
+            ) : metadataState.isLoading ? (
+              metadataSkeleton
             ) : null}
-            {metadataState.state === 'error' ? (
+            {metadataDraft.saveError ? (
+              <Notice tone="danger">{metadataDraft.saveError}</Notice>
+            ) : null}
+            {metadataState.failed && !metadataState.isLoading ? (
               <Notice
                 tone="danger"
                 action={
-                  <Button size="sm" variant="ghost" onPress={metadataState.retry}>
+                  <Button size="sm" variant="ghost" onPress={() => void metadataState.reload()}>
                     {t('document.retry', 'Try again')}
                   </Button>
                 }

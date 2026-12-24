@@ -2046,6 +2046,12 @@
       "confirm": "Eliminar",
       "message": "Se eliminará <0>{{filename}}</0> junto con su texto extraído, etiquetas, comentarios y enlaces compartidos. No se puede deshacer."
     },
+    "unsaved": {
+      "title": "¿Descartar los cambios sin guardar?",
+      "message": "Lo que has escrito para este documento no se ha guardado.",
+      "keep": "Seguir editando",
+      "discard": "Descartar"
+    },
     "processed": {
       "title": "Imagen procesada",
       "close": "Cerrar",
@@ -3373,7 +3379,11 @@
       "tooManyOptions": "Un campo de selección puede tener como máximo 100 opciones.",
       "optionTooLong": "Las opciones pueden tener como máximo 255 caracteres.",
       "optionsUnique": "Las opciones deben ser únicas.",
-      "invalidNumber": "«{{name}}» debe ser un número."
+      "invalidNumber": "Escribe un número, por ejemplo {{example}}.",
+      "ambiguousNumber": "«{{value}}» se puede leer de dos maneras. Escribe {{whole}} o {{decimal}}.",
+      "numberTooLong": "Los números pueden tener como máximo {{max}} dígitos.",
+      "invalidDate": "Escribe una fecha completa a partir del año 1000.",
+      "textTooLong": "Usa como máximo {{max}} caracteres."
     },
     "errors": {
       "fieldNotFound": "Campo de metadatos no encontrado",
@@ -3412,7 +3422,9 @@
       "yes": "Sí",
       "no": "No",
       "notSet": "Sin definir",
-      "noFields": "Este documento no tiene campos de metadatos personalizados."
+      "noFields": "Este documento no tiene campos de metadatos personalizados.",
+      "fieldsGone": "No se guardó nada porque este documento ya no tiene estos campos: {{fields}}. Tus otros cambios siguen en el formulario.",
+      "noChanges": "No hay cambios que guardar"
     }
   }
 }
