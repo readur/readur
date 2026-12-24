@@ -406,12 +406,12 @@ mod tests {
     }
 
     #[test]
-    fn filter_lists_over_50_items_are_a_tool_validation_error() {
+    fn oversized_filter_lists_are_a_tool_validation_error() {
         use crate::services::search::validate_search_request;
         let many = |n: usize| (0..n).map(|i| format!("v{i}")).collect::<Vec<_>>();
         let ids = |n: usize| (0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>();
         let params = [
-            serde_json::json!({ "query": "invoice", "mime_types": many(51) }),
+            serde_json::json!({ "query": "invoice", "mime_types": many(201) }),
             serde_json::json!({ "query": "invoice", "tags": many(51) }),
             serde_json::json!({ "query": "invoice", "label_ids": ids(51) }),
         ];
