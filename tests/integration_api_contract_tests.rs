@@ -46,6 +46,14 @@ const FRONTEND_ENDPOINTS: &[(&str, &str)] = &[
     ("GET", "/api/documents/failed/ocr"),
     ("DELETE", "/api/documents/cleanup/low/confidence"),
     ("DELETE", "/api/documents/cleanup/failed/ocr"),
+    // Custom metadata
+    ("GET", "/api/metadata/fields"),
+    ("POST", "/api/metadata/fields"),
+    ("PUT", "/api/metadata/fields/{id}"),
+    ("DELETE", "/api/metadata/fields/{id}"),
+    ("GET", "/api/metadata/documents/{id}"),
+    ("PATCH", "/api/metadata/documents/{id}"),
+    ("POST", "/api/metadata/bulk/documents"),
     // OCR retry
     ("POST", "/api/documents/ocr/retry/bulk"),
     ("GET", "/api/documents/ocr/retry/stats"),
@@ -112,6 +120,7 @@ fn build_full_router(state: Arc<AppState>) -> Router {
             readur::routes::ignored_files::ignored_files_routes(),
         )
         .nest("/api/labels", readur::routes::labels::router())
+        .nest("/api/metadata", readur::routes::metadata::router())
         .nest("/api/metrics", readur::routes::metrics::router())
         .nest(
             "/api/notifications",

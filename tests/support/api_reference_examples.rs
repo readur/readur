@@ -16,6 +16,7 @@ use readur::models::{
     api_key::CreateApiKeyRequest,
     comment::CreateCommentRequest,
     label::{CreateLabel, LabelAssignment},
+    metadata::{BulkUpdateDocumentMetadataRequest, DocumentMetadataValueInput},
     shared_link::{CreateSharedLinkRequest, SharedLinkPasswordRequest},
     ChangePasswordRequest, CreateNotification, CreateSource, CreateUser, LoginRequest,
     RegisterRequest, UpdateUser, UserRole, WebDAVSourceConfig,
@@ -48,6 +49,7 @@ pub const EXAMPLES: &[(&str, Option<&str>)] = &[
     ("Search Facets", Some(SEARCH_TEST)),
     ("Create a Label", None),
     ("Set a Document's Labels", None),
+    ("Change Metadata on Several Documents", None),
     ("Notification Summary", None),
     ("Queue Statistics", None),
     ("Create a Source", None),
@@ -69,6 +71,7 @@ const SEARCH_TEST: &str = "integration_api_reference_search_docs_tests";
 /// The ids the reference writes in request bodies, mapped to real ids by the setups.
 pub const DOC_DOCUMENT_ID: &str = "550e8400-e29b-41d4-a716-446655440000";
 pub const DOC_LABEL_ID: &str = "6f1c2a8e-3b7d-4c1e-9a2f-0d4b5e6f7a8b";
+pub const DOC_METADATA_FIELD_ID: &str = "3d6f0a52-8c1b-4e7d-b2a9-5f4c3e2d1b0a";
 
 /// The documented passwords of the fixture accounts and links.
 pub const ALICE_PASSWORD: &str = "alice-password-1";
@@ -183,6 +186,19 @@ impl Fixture {
         label["id"].as_str().unwrap().parse().unwrap()
     }
 
+    /// Alice's general text metadata field "Supplier".
+    async fn metadata_field(&self) -> Uuid {
+        let field = self
+            .call(
+                Who::Alice,
+                "POST",
+                "/api/metadata/fields",
+                json!({"name": "Supplier", "field_type": "text"}),
+            )
+            .await;
+        field["id"].as_str().unwrap().parse().unwrap()
+    }
+
     /// A shared link to `document`, optionally password-protected; returns its token.
     async fn shared_link(&self, document: Uuid, password: Option<&str>) -> String {
         let link = self
@@ -286,6 +302,11 @@ pub async fn setup(heading: &str, fx: &Fixture) -> Setup {
             .subst("{document_id}", fx.document().await)
             .subst(DOC_LABEL_ID, fx.label().await)
             .schema::<LabelAssignment>(""),
+        "Change Metadata on Several Documents" => Setup::new(Alice)
+            .subst(DOC_DOCUMENT_ID, fx.document().await)
+            .subst(DOC_METADATA_FIELD_ID, fx.metadata_field().await)
+            .schema::<BulkUpdateDocumentMetadataRequest>("")
+            .schema::<DocumentMetadataValueInput>("/values/0"),
         "Notification Summary" => {
             let notification = CreateNotification {
                 notification_type: "success".to_string(),

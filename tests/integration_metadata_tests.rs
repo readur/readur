@@ -1,149 +1,14 @@
 use std::collections::HashMap;
 
-use axum::{
-    body::Body,
-    http::{Method, Request, StatusCode},
-};
+use axum::http::StatusCode;
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
 
-use readur::test_utils::{document_helpers::create_test_document, TestContext};
+use readur::test_utils::TestContext;
 
-async fn call(
-    ctx: &TestContext,
-    method: &str,
-    uri: &str,
-    body: Option<Value>,
-    token: Option<&str>,
-) -> (StatusCode, Value) {
-    let mut request = Request::builder()
-        .method(Method::from_bytes(method.as_bytes()).unwrap())
-        .uri(uri)
-        .header("content-type", "application/json");
-    if let Some(token) = token {
-        request = request.header("authorization", format!("Bearer {token}"));
-    }
-    let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
-    let response = ctx
-        .app()
-        .clone()
-        .oneshot(request.body(body).unwrap())
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
-}
-
-async fn create_user_and_token(ctx: &TestContext) -> (Uuid, String) {
-    let auth = ctx.auth_helper();
-    let user = auth.create_test_user().await;
-    (
-        user.user_response.id,
-        auth.login_user(&user.username, &user.password).await,
-    )
-}
-
-async fn create_document(ctx: &TestContext, user_id: Uuid) -> Uuid {
-    let mut document = create_test_document(user_id);
-    document.file_hash = Some(format!("{:064x}", Uuid::new_v4().as_u128()));
-    ctx.state().db.create_document(document).await.unwrap().id
-}
-
-async fn create_label(ctx: &TestContext, token: &str, name: &str) -> Uuid {
-    let (status, body) = call(
-        ctx,
-        "POST",
-        "/api/labels",
-        Some(json!({ "name": name, "color": "#0969da" })),
-        Some(token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    body["id"].as_str().unwrap().parse().unwrap()
-}
-
-async fn set_labels(ctx: &TestContext, token: &str, document_id: Uuid, label_ids: &[Uuid]) {
-    let (status, body) = call(
-        ctx,
-        "PUT",
-        &format!("/api/labels/documents/{document_id}"),
-        Some(json!({ "label_ids": label_ids })),
-        Some(token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-}
-
-async fn create_field(
-    ctx: &TestContext,
-    token: &str,
-    label_id: Option<Uuid>,
-    name: &str,
-    field_type: &str,
-    options: Option<Vec<&str>>,
-) -> Uuid {
-    let mut body = json!({ "name": name, "field_type": field_type });
-    if let Some(label_id) = label_id {
-        body["label_id"] = json!(label_id);
-    }
-    if let Some(options) = options {
-        body["options"] = json!(options);
-    }
-    let (status, response) =
-        call(ctx, "POST", "/api/metadata/fields", Some(body), Some(token)).await;
-    assert_eq!(status, StatusCode::CREATED, "{response}");
-    response["id"].as_str().unwrap().parse().unwrap()
-}
-
-async fn set_metadata(
-    ctx: &TestContext,
-    token: &str,
-    document_id: Uuid,
-    values: Value,
-) -> (StatusCode, Value) {
-    call(
-        ctx,
-        "PUT",
-        &format!("/api/metadata/documents/{document_id}"),
-        Some(json!({ "values": values })),
-        Some(token),
-    )
-    .await
-}
-
-async fn document_metadata(ctx: &TestContext, token: &str, document_id: Uuid) -> Value {
-    let (status, metadata) = call(
-        ctx,
-        "GET",
-        &format!("/api/metadata/documents/{document_id}"),
-        None,
-        Some(token),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{metadata}");
-    metadata
-}
-
-fn values_by_field(metadata: &Value) -> HashMap<String, Value> {
-    metadata["values"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|value| {
-            (
-                value["field_id"].as_str().unwrap().to_string(),
-                value["value"].clone(),
-            )
-        })
-        .collect()
-}
+#[path = "support/metadata.rs"]
+mod support;
+use support::*;
 
 fn document_ids(body: &Value) -> Vec<String> {
     let mut ids: Vec<String> = body["documents"]
@@ -201,7 +66,6 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
 
     let metadata = document_metadata(&ctx, &token, document_id).await;
     assert_eq!(metadata["fields"].as_array().unwrap().len(), 3);
-    assert!(metadata.get("document_type").is_none());
 
     set_labels(&ctx, &token, document_id, &[invoice_label]).await;
     let metadata = document_metadata(&ctx, &token, document_id).await;
@@ -225,6 +89,11 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(status, StatusCode::OK, "{saved}");
     let values = values_by_field(&saved);
     assert_eq!(values.get(&supplier.to_string()), Some(&json!("ACME")));
+    assert_eq!(
+        values.get(&invoice_date.to_string()),
+        Some(&json!("2026-12-23"))
+    );
+    assert_eq!(values.get(&currency.to_string()), Some(&json!("EUR")));
     assert_eq!(values.get(&amount.to_string()), Some(&json!(12.5)));
     assert_eq!(values.get(&nif.to_string()), Some(&json!("B12345678")));
 
@@ -237,7 +106,6 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{document}");
-    assert!(document.get("document_type").is_none());
     assert!(document["labels"]
         .as_array()
         .unwrap()
@@ -294,16 +162,18 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(visible["fields"].as_array().unwrap().len(), 6);
     assert_eq!(visible["values"].as_array().unwrap().len(), 6);
 
-    // A save replaces the complete set and clears values not listed.
-    let (status, cleared) = set_metadata(
+    // Only the listed value changes.
+    let (status, saved) = set_metadata(
         &ctx,
         &token,
         document_id,
         json!([{ "field_id": supplier, "value": "ACME SL" }]),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{cleared}");
-    assert_eq!(cleared["values"].as_array().unwrap().len(), 1);
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let values = values_by_field(&saved);
+    assert_eq!(values.len(), 6);
+    assert_eq!(values.get(&supplier.to_string()), Some(&json!("ACME SL")));
 
     // Other users cannot read or change these fields, nor attach a field to a foreign label.
     let (_, other_token) = create_user_and_token(&ctx).await;
@@ -340,7 +210,7 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
     assert_eq!(error["code"], "METADATA_DOCUMENT_NOT_FOUND");
 
-    // Administrators read the metadata but cannot edit it.
+    // Administrators read the owner's fields and values but cannot edit them.
     let admin = ctx.auth_helper().create_admin_user().await;
     let admin_token = ctx
         .auth_helper()
@@ -355,11 +225,14 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{metadata}");
+    assert_eq!(metadata["fields"].as_array().unwrap().len(), 6);
+    let values = values_by_field(&metadata);
+    assert_eq!(values.get(&nif.to_string()), Some(&json!("B12345678")));
     let (status, error) = set_metadata(&ctx, &admin_token, document_id, json!([])).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
     assert_eq!(error["code"], "METADATA_DOCUMENT_NOT_FOUND");
 
-    // Public shared links expose no custom metadata values.
+    // Public shared links expose no custom metadata values, although the document has some now.
     let (status, link) = call(
         &ctx,
         "POST",
@@ -380,7 +253,6 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     .await;
     assert_eq!(status, StatusCode::OK, "{shared}");
     let text = shared.to_string();
-    assert!(!text.contains("document_type"));
     assert!(!text.contains("B12345678"));
     assert!(!text.contains("ACME"));
 
@@ -396,8 +268,9 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let metadata = document_metadata(&ctx, &token, document_id).await;
     assert_eq!(metadata["fields"].as_array().unwrap().len(), 3);
-    assert_eq!(metadata["values"].as_array().unwrap().len(), 1);
-    assert_eq!(metadata["values"][0]["field_id"], json!(supplier));
+    let values = values_by_field(&metadata);
+    assert_eq!(values.len(), 3);
+    assert_eq!(values.get(&supplier.to_string()), Some(&json!("ACME SL")));
     let label_fields: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM metadata_fields WHERE label_id = $1")
             .bind(invoice_label)
@@ -417,7 +290,9 @@ async fn label_metadata_roundtrip_lists_updates_and_cascades() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let metadata = document_metadata(&ctx, &token, document_id).await;
     assert_eq!(metadata["fields"].as_array().unwrap().len(), 2);
-    assert_eq!(metadata["values"].as_array().unwrap().len(), 0);
+    let values = values_by_field(&metadata);
+    assert_eq!(values.len(), 2);
+    assert!(!values.contains_key(&supplier.to_string()));
 }
 
 #[tokio::test]
@@ -695,7 +570,7 @@ async fn metadata_filters_narrow_lists_searches_and_facets() {
 }
 
 #[tokio::test]
-async fn mcp_metadata_tools_list_read_and_replace_values() {
+async fn mcp_metadata_tools_list_read_and_change_values() {
     let ctx = TestContext::new().await;
     let (user_id, token) = create_user_and_token(&ctx).await;
     let document_id = create_document(&ctx, user_id).await;
@@ -748,7 +623,9 @@ async fn mcp_metadata_tools_list_read_and_replace_values() {
         )
         .await;
     assert_eq!(get["isError"], json!(false), "{get}");
-    assert!(get["structuredContent"].get("document_type").is_none());
+    let values = values_by_field(&get["structuredContent"]);
+    assert_eq!(values.get(&currency.to_string()), Some(&json!("EUR")));
+    assert_eq!(values.get(&paid.to_string()), Some(&json!(true)));
 
     // Invalid value and inapplicable label field are tool errors.
     let bad_value = ctx
@@ -844,10 +721,10 @@ async fn saving_metadata_keeps_values_hidden_by_a_removed_label() {
     assert_eq!(restored.get(&supplier.to_string()), Some(&json!("ACME SL")));
     assert_eq!(restored.get(&amount.to_string()), Some(&json!(12.5)));
 
-    // With the label back on, leaving the amount out clears it as documented.
+    // An empty list changes nothing and returns the current metadata.
     let (status, saved) = set_metadata(&ctx, &token, document_id, json!([])).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
-    assert_eq!(saved["values"], json!([]));
+    assert_eq!(values_by_field(&saved), restored);
 }
 
 #[tokio::test]

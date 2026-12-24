@@ -105,7 +105,6 @@ export type { SearchResponse } from './SearchResponse';
 export type { SearchSnippet } from './SearchSnippet';
 export type { SelectionMode } from './SelectionMode';
 export type { ServerConfiguration } from './ServerConfiguration';
-export type { SetDocumentMetadataRequest } from './SetDocumentMetadataRequest';
 export type { Settings } from './Settings';
 export type { SettingsResponse } from './SettingsResponse';
 export type { SharedDocumentMetadata } from './SharedDocumentMetadata';

@@ -10,9 +10,9 @@ use crate::{
         LabelQuery, UpdateLabel,
     },
     models::metadata::{
-        CreateMetadataField, DocumentMetadataResponse, DocumentMetadataValue,
-        DocumentMetadataValueInput, MetadataField, MetadataFieldType, SetDocumentMetadataRequest,
-        UpdateMetadataField,
+        BulkUpdateDocumentMetadataRequest, BulkUpdateDocumentMetadataResponse, CreateMetadataField,
+        DocumentMetadataResponse, DocumentMetadataValue, DocumentMetadataValueInput, MetadataField,
+        MetadataFieldType, UpdateDocumentMetadataRequest, UpdateMetadataField,
     },
     models::source::{
         WebDAVConnectionResult, WebDAVCrawlEstimate, WebDAVSyncStatus, WebDAVTestConnection,
@@ -85,7 +85,8 @@ use crate::{
         crate::routes::metadata::update_metadata_field,
         crate::routes::metadata::delete_metadata_field,
         crate::routes::metadata::get_document_metadata,
-        crate::routes::metadata::set_document_metadata,
+        crate::routes::metadata::update_document_metadata,
+        crate::routes::metadata::bulk_update_document_metadata,
         // Search endpoints
         crate::routes::search::search_documents,
         crate::routes::search::enhanced_search_documents,
@@ -204,7 +205,8 @@ use crate::{
             // Document metadata schemas
             MetadataField, MetadataFieldType, CreateMetadataField, UpdateMetadataField,
             DocumentMetadataResponse, DocumentMetadataValue, DocumentMetadataValueInput,
-            SetDocumentMetadataRequest,
+            UpdateDocumentMetadataRequest, BulkUpdateDocumentMetadataRequest,
+            BulkUpdateDocumentMetadataResponse,
             // Document schemas
             BulkDeleteRequest, DocumentListResponse, DocumentOcrResponse, DocumentOperationResponse,
             BulkDeleteResponse, PaginationInfo, DocumentDuplicatesResponse, crate::routes::documents::RetryOcrRequest,

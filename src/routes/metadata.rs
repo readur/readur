@@ -2,20 +2,17 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::Json,
-    routing::get,
+    routing::{get, post},
     Router,
 };
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
 
-use crate::{
-    auth::AuthUser, db::metadata::MetadataFieldUpdateOutcome, errors::metadata::MetadataError,
-    AppState,
-};
+use crate::{auth::AuthUser, errors::metadata::MetadataError, AppState};
 
 pub use crate::models::metadata::{
-    CreateMetadataField, DocumentMetadataResponse, MetadataField, SetDocumentMetadataRequest,
-    UpdateMetadataField,
+    BulkUpdateDocumentMetadataRequest, BulkUpdateDocumentMetadataResponse, CreateMetadataField,
+    DocumentMetadataResponse, MetadataField, UpdateDocumentMetadataRequest, UpdateMetadataField,
 };
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -32,8 +29,9 @@ pub fn router() -> Router<Arc<AppState>> {
         )
         .route(
             "/documents/{document_id}",
-            get(get_document_metadata).put(set_document_metadata),
+            get(get_document_metadata).patch(update_document_metadata),
         )
+        .route("/bulk/documents", post(bulk_update_document_metadata))
 }
 
 #[utoipa::path(
@@ -128,18 +126,11 @@ pub async fn update_metadata_field(
     Json(payload): Json<UpdateMetadataField>,
 ) -> Result<Json<MetadataField>, MetadataError> {
     payload.validate()?;
-    match state
+    state
         .db
         .update_metadata_field(field_id, auth_user.user.id, &payload)
-        .await?
-    {
-        MetadataFieldUpdateOutcome::Updated(field) => Ok(Json(field)),
-        MetadataFieldUpdateOutcome::NotFound => Err(MetadataError::FieldNotFound),
-        MetadataFieldUpdateOutcome::OptionsNotAllowed => Err(MetadataError::InvalidOptions {
-            reason: "only select fields can have options".to_string(),
-        }),
-        MetadataFieldUpdateOutcome::OptionInUse => Err(MetadataError::OptionInUse),
-    }
+        .await
+        .map(Json)
 }
 
 #[utoipa::path(
@@ -202,27 +193,67 @@ pub async fn get_document_metadata(
 }
 
 #[utoipa::path(
-    put,
+    patch,
     path = "/api/metadata/documents/{document_id}",
     tag = "metadata",
     security(("bearer_auth" = [])),
     params(("document_id" = Uuid, Path, description = "Document ID")),
-    request_body = SetDocumentMetadataRequest,
+    request_body = UpdateDocumentMetadataRequest,
     responses(
         (status = 200, description = "Applicable fields and stored values after the update", body = DocumentMetadataResponse),
-        (status = 400, description = "Invalid value or field not applicable"),
-        (status = 404, description = "Document or metadata field not found"),
+        (status = 400, description = "Invalid value or field not applicable; nothing was changed"),
+        (status = 404, description = "Document or metadata field not found; nothing was changed"),
     )
 )]
-pub async fn set_document_metadata(
+pub async fn update_document_metadata(
     Path(document_id): Path<Uuid>,
     State(state): State<Arc<AppState>>,
     auth_user: AuthUser,
-    Json(payload): Json<SetDocumentMetadataRequest>,
+    Json(payload): Json<UpdateDocumentMetadataRequest>,
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
-    let metadata = state
+    let user_id = auth_user.user.id;
+    state
         .db
-        .replace_document_metadata_for_user(document_id, auth_user.user.id, &payload)
+        .update_document_metadata_for_user(&[document_id], user_id, &payload.values)
         .await?;
-    Ok(Json(metadata))
+    state
+        .db
+        .get_document_metadata_for_owner(user_id, document_id)
+        .await
+        .map(Json)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/metadata/bulk/documents",
+    tag = "metadata",
+    security(("bearer_auth" = [])),
+    request_body = BulkUpdateDocumentMetadataRequest,
+    responses(
+        (status = 200, description = "Values changed on every listed document", body = BulkUpdateDocumentMetadataResponse),
+        (status = 400, description = "Invalid value, field not applicable to every document, or too many documents; nothing was changed"),
+        (status = 404, description = "Document or metadata field not found; nothing was changed"),
+    )
+)]
+pub async fn bulk_update_document_metadata(
+    State(state): State<Arc<AppState>>,
+    auth_user: AuthUser,
+    Json(payload): Json<BulkUpdateDocumentMetadataRequest>,
+) -> Result<Json<BulkUpdateDocumentMetadataResponse>, MetadataError> {
+    state
+        .db
+        .update_document_metadata_for_user(
+            &payload.document_ids,
+            auth_user.user.id,
+            &payload.values,
+        )
+        .await?;
+    let documents_updated = if payload.values.is_empty() {
+        0
+    } else {
+        payload.document_ids.iter().collect::<HashSet<_>>().len()
+    };
+    Ok(Json(BulkUpdateDocumentMetadataResponse {
+        documents_updated,
+    }))
 }
