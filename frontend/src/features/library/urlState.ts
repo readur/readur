@@ -1,10 +1,17 @@
 import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import type { MetadataCondition, SearchMode } from '../../types/generated';
 import { parseConditions } from './metadataFilter';
 import { TYPE_GROUPS, type TypeGroup } from './mime';
 
-export const SORT_FIELDS = ['created_at', 'updated_at', 'filename', 'file_size', 'ocr_status', 'mime_type'] as const;
+export const SORT_FIELDS = [
+  'created_at',
+  'updated_at',
+  'filename',
+  'file_size',
+  'ocr_status',
+  'mime_type',
+] as const;
 export type SortField = (typeof SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
 
@@ -76,7 +83,9 @@ export function parseQuery(params: URLSearchParams): LibraryQuery {
     order: oneOf(params.get('order'), ['asc', 'desc'] as const) ?? DEFAULT_ORDER,
     sortExplicit: sort !== null,
     relevance: relevance && sort === null,
-    types: list(params.get('type')).filter((t): t is TypeGroup => (TYPE_GROUPS as readonly string[]).includes(t)),
+    types: list(params.get('type')).filter((t): t is TypeGroup =>
+      (TYPE_GROUPS as readonly string[]).includes(t),
+    ),
     labels: Array.from(new Set(labels)),
     metadata: parseConditions(params.get('meta')),
     status: oneOf(params.get('status'), STATUSES),
@@ -113,7 +122,22 @@ export function toParams(query: LibraryQuery): URLSearchParams {
 }
 
 /** Every URL key the Library owns; anything else (an open drawer, say) belongs to someone else. */
-export const LIBRARY_KEYS = ['q', 'sort', 'order', 'type', 'labels', 'label', 'meta', 'status', 'source', 'from', 'to', 'page', 'size', 'mode'] as const;
+export const LIBRARY_KEYS = [
+  'q',
+  'sort',
+  'order',
+  'type',
+  'labels',
+  'label',
+  'meta',
+  'status',
+  'source',
+  'from',
+  'to',
+  'page',
+  'size',
+  'mode',
+] as const;
 
 /** `query`'s params followed by every param of `prev` the Library does not own, as they were. */
 export function withQuery(prev: URLSearchParams, query: LibraryQuery): URLSearchParams {
@@ -139,12 +163,12 @@ export const NO_FILTERS: QueryPatch = {
 export function hasFilters(query: LibraryQuery): boolean {
   return Boolean(
     query.types.length ||
-      query.labels.length ||
-      query.metadata.length ||
-      query.status ||
-      query.sources.length ||
-      query.from ||
-      query.to,
+    query.labels.length ||
+    query.metadata.length ||
+    query.status ||
+    query.sources.length ||
+    query.from ||
+    query.to,
   );
 }
 
@@ -158,12 +182,14 @@ export const isSearch = (query: LibraryQuery) => query.q.trim().length >= MIN_QU
  */
 export function useLibraryQuery() {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   // Keyed on the Library's own params only, so an open drawer does not make a new query.
   const key = toParams(parseQuery(params)).toString();
   const query = useMemo(() => parseQuery(new URLSearchParams(key)), [key]);
 
   const update = useCallback(
-    (patch: QueryPatch, { replace = false }: { replace?: boolean } = {}) => {
+    (patch: QueryPatch, { replace: asked = false }: { replace?: boolean } = {}) => {
+      const replace = asked || isTypingOnly(patch, query);
       setParams(
         (prev) => {
           const current = parseQuery(prev);
@@ -176,10 +202,11 @@ export function useLibraryQuery() {
           if (!('page' in patch)) next.page = 1;
           return withQuery(prev, next);
         },
-        { replace: replace || isTypingOnly(patch, query) },
+        // A replaced entry keeps its state: that is where an open drawer notes it can go back.
+        replace ? { replace, state } : undefined,
       );
     },
-    [setParams, query],
+    [setParams, query, state],
   );
 
   const clearFilters = useCallback(() => update(NO_FILTERS), [update]);

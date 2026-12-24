@@ -20,8 +20,12 @@ import { UNREADABLE_CONDITION } from '../metadataFilter';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 
 vi.mock('../../../services/api', async () => (await import('./serviceMocks')).apiModule());
-vi.mock('../../../services/api/labels', async () => (await import('./serviceMocks')).labelsModule());
-vi.mock('../../../components/BulkRetryModal', async () => (await import('./serviceMocks')).retryModalModule());
+vi.mock('../../../services/api/labels', async () =>
+  (await import('./serviceMocks')).labelsModule(),
+);
+vi.mock('../../../components/BulkRetryModal', async () =>
+  (await import('./serviceMocks')).retryModalModule(),
+);
 
 function OpenDrawerButton() {
   const navigate = useNavigate();
@@ -80,7 +84,9 @@ describe('Library', () => {
       documentService.listFiltered.mockResolvedValue(listResponse(DOCS, 12408));
       renderLibrary();
       const h1 = screen.getByRole('heading', { level: 1, name: 'Library' });
-      expect(await within(h1.parentElement as HTMLElement).findByText('12,408 documents')).toBeInTheDocument();
+      expect(
+        await within(h1.parentElement as HTMLElement).findByText('12,408 documents'),
+      ).toBeInTheDocument();
       // The number is stated once: no second count line under the title.
       const header = h1.parentElement?.parentElement as HTMLElement;
       expect(within(header).getAllByText(/12,408/)).toHaveLength(1);
@@ -135,7 +141,12 @@ describe('Library', () => {
     test('loads newest first, 50 per page by default', async () => {
       renderLibrary();
       await loaded();
-      expect(lastListParams()).toMatchObject({ sort_by: 'created_at', sort_order: 'desc', limit: 50, offset: 0 });
+      expect(lastListParams()).toMatchObject({
+        sort_by: 'created_at',
+        sort_order: 'desc',
+        limit: 50,
+        offset: 0,
+      });
       expect(searchService.enhancedSearch).not.toHaveBeenCalled();
     });
 
@@ -159,7 +170,9 @@ describe('Library', () => {
     });
 
     test('sends each filter from the URL', async () => {
-      renderLibrary('/documents?type=pdf,image&labels=l-tax,l-home&status=failed&source=s1&from=2026-01-01&to=2026-02-01&page=3&size=25');
+      renderLibrary(
+        '/documents?type=pdf,image&labels=l-tax,l-home&status=failed&source=s1&from=2026-01-01&to=2026-02-01&page=3&size=25',
+      );
       await loaded();
       const p = lastListParams();
       expect(p).toMatchObject({
@@ -200,7 +213,10 @@ describe('Library', () => {
         data: {
           mime_types: [
             { value: 'application/pdf', count: 1 },
-            { value: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', count: 1 },
+            {
+              value: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              count: 1,
+            },
           ],
           tags: [],
           metadata_fields: [],
@@ -208,7 +224,9 @@ describe('Library', () => {
       });
       renderLibrary('/documents?type=office');
       await loaded();
-      expect(lastListParams().mime_types).toEqual(['application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
+      expect(lastListParams().mime_types).toEqual([
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ]);
     });
 
     test('drops an end date that is before the start date', async () => {
@@ -310,7 +328,9 @@ describe('Library', () => {
 
     test('"Clear all" removes every filter', async () => {
       const user = userEvent.setup();
-      renderLibrary(`/documents?status=failed&type=pdf&labels=l-tax&${META}&sort=filename&order=asc`);
+      renderLibrary(
+        `/documents?status=failed&type=pdf&labels=l-tax&${META}&sort=filename&order=asc`,
+      );
       await screen.findByRole('grid');
       await user.click(screen.getByRole('button', { name: 'Clear all' }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?sort=filename&order=asc'));
@@ -390,7 +410,9 @@ describe('Library', () => {
       await user.click(screen.getByRole('button', { name: 'Source' }));
       await user.click(await screen.findByRole('checkbox', { name: 'Watch folder' }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?source=watch'));
-      await waitFor(() => expect(lastListParams()).toMatchObject({ source_types: ['watch_folder'] }));
+      await waitFor(() =>
+        expect(lastListParams()).toMatchObject({ source_types: ['watch_folder'] }),
+      );
       expect(lastListParams().source_ids).toBeUndefined();
     });
 
@@ -405,13 +427,25 @@ describe('Library', () => {
 
     test('an emptied last page gives way to the one before it, also in the history', async () => {
       const NavigationType = () => <output aria-label="navigation">{useNavigationType()}</output>;
+      const state = { drawers: { document: true } };
+      const State = () => <output aria-label="state">{JSON.stringify(useLocation().state)}</output>;
       documentService.listFiltered.mockImplementation(async ({ offset }: { offset: number }) =>
         listResponse(offset >= 100 ? [] : DOCS, 100),
       );
-      renderLibrary('/documents?status=completed&page=3', <NavigationType />);
+      renderLibrary(
+        { pathname: '/documents', search: '?status=completed&page=3', state },
+        <>
+          <NavigationType />
+          <State />
+        </>,
+      );
       await loaded();
       expect(currentUrl()).toBe('/documents?status=completed&page=2');
       expect(screen.getByRole('status', { name: 'navigation' })).toHaveTextContent('REPLACE');
+      // Closing a drawer that was open over the page still goes back.
+      expect(screen.getByRole('status', { name: 'state' })).toHaveTextContent(
+        JSON.stringify(state),
+      );
       expect(screen.queryByText('No matches')).not.toBeInTheDocument();
     });
 
@@ -433,13 +467,18 @@ describe('Library', () => {
       await loaded();
       await user.click(screen.getByRole('columnheader', { name: 'Size' }));
       await waitFor(() => expect(currentUrl()).toBe('/documents?sort=file_size&order=asc'));
-      await waitFor(() => expect(lastListParams()).toMatchObject({ sort_by: 'file_size', sort_order: 'asc' }));
+      await waitFor(() =>
+        expect(lastListParams()).toMatchObject({ sort_by: 'file_size', sort_order: 'asc' }),
+      );
     });
 
     test('marks the sorted column', async () => {
       renderLibrary('/documents?sort=filename&order=asc');
       await loaded();
-      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
+        'aria-sort',
+        'ascending',
+      );
     });
 
     test('Source and Labels do not sort', async () => {
@@ -471,7 +510,8 @@ describe('Library', () => {
       documentService.listFiltered.mockResolvedValue(listResponse([], 0));
       renderLibrary();
       expect(await screen.findByRole('heading', { name: 'No documents yet' })).toBeInTheDocument();
-      const empty = screen.getByRole('heading', { name: 'No documents yet' }).parentElement as HTMLElement;
+      const empty = screen.getByRole('heading', { name: 'No documents yet' })
+        .parentElement as HTMLElement;
       await user.click(within(empty).getByRole('button', { name: 'Add documents' }));
       expect(currentUrl()).toBe('/intake?section=upload');
     });
@@ -489,7 +529,9 @@ describe('Library', () => {
       const user = userEvent.setup();
       documentService.listFiltered.mockRejectedValueOnce(new Error('boom'));
       renderLibrary();
-      expect(await screen.findByRole('heading', { name: 'Documents could not be loaded' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Documents could not be loaded' }),
+      ).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await loaded()).toBeInTheDocument();
     });

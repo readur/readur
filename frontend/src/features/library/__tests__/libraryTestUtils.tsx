@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, render } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, type Location } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
 import '../../../test/test-utils';
@@ -38,7 +38,7 @@ export function currentUrl(): string {
 }
 
 /** The Library and Search routes with the document drawer over them, at `url`. */
-export function renderLibrary(url = '/documents', extra?: ReactNode) {
+export function renderLibrary(url: string | Partial<Location> = '/documents', extra?: ReactNode) {
   return render(
     <I18nextProvider i18n={i18n}>
       <ToastProvider>

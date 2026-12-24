@@ -60,7 +60,7 @@ export function useFacets() {
     await Promise.all([reloadFields(), reloadCounts()]);
   }, [reloadFields, reloadCounts]);
 
-  // Labels and metadata made elsewhere (drawer, another page, Settings) refresh these choices.
+  // Labels changed anywhere, and values saved in the drawer or in bulk, refresh these choices.
   useEffect(() => {
     const onLabelsChanged = () => {
       void reloadLabels();
@@ -115,7 +115,12 @@ export function useMetadataRevision(query: LibraryQuery): number {
  * The current page of rows for the query. A single-character query is not searched (the list
  * shows unsearched), and only the newest request may update the rows.
  */
-export function useRows(query: LibraryQuery, knownMimeTypes: string[] | null, mimeReady: boolean, enabled = true) {
+export function useRows(
+  query: LibraryQuery,
+  knownMimeTypes: string[] | null,
+  mimeReady: boolean,
+  enabled = true,
+) {
   const [rows, setRows] = useState<LibraryRow[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<RowsStatus>('loading');
@@ -126,10 +131,16 @@ export function useRows(query: LibraryQuery, knownMimeTypes: string[] | null, mi
   // it was sent, so a slow poll cannot bring back older rows or undo a change made in the drawer.
   const changes = useRef(0);
 
-  const mimes = useMemo(() => mimeTypesFor(query.types, knownMimeTypes), [query.types, knownMimeTypes]);
+  const mimes = useMemo(
+    () => mimeTypesFor(query.types, knownMimeTypes),
+    [query.types, knownMimeTypes],
+  );
   // Everything that changes the request, as one comparable key.
   const requestKey = useMemo(
-    () => JSON.stringify(isSearch(query) ? ['s', searchParams(query, mimes)] : ['l', listParams(query, mimes)]),
+    () =>
+      JSON.stringify(
+        isSearch(query) ? ['s', searchParams(query, mimes)] : ['l', listParams(query, mimes)],
+      ),
     [query, mimes],
   );
   // A Type filter needs the MIME list first, so wait for the facets in that case.
@@ -211,9 +222,13 @@ export function useSourceName(sources: readonly LibrarySource[]) {
   return useCallback(
     (row: Pick<LibraryRow, 'source_id' | 'source_type'>) => {
       if (!row.source_id) {
-        return row.source_type === WATCH_SOURCE_TYPE ? t('library.source.watch', 'Watch folder') : t('library.source.upload', 'Upload');
+        return row.source_type === WATCH_SOURCE_TYPE
+          ? t('library.source.watch', 'Watch folder')
+          : t('library.source.upload', 'Upload');
       }
-      return byId.get(row.source_id) ?? row.source_type ?? t('library.source.unknown', 'Connection');
+      return (
+        byId.get(row.source_id) ?? row.source_type ?? t('library.source.unknown', 'Connection')
+      );
     },
     [byId, t],
   );
