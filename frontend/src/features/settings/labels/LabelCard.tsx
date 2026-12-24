@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton } from '../../../ui';
 import { Delete, Edit } from '../../../ui/icons';
 import Label, { type LabelData } from '../../labels/Label';
+import shared from '../shared/shared.module.css';
 import styles from './Labels.module.css';
 
 export interface LabelCardProps {
@@ -36,8 +37,8 @@ export function LabelCard({ label, onEdit, onDelete }: LabelCardProps) {
           ) : null}
         </span>
       </div>
-      {label.description ? <p className={styles.description}>{label.description}</p> : null}
-      <p className={styles.counts}>
+      {label.description ? <p className={shared.cardDescription}>{label.description}</p> : null}
+      <p className={shared.cardCounts}>
         <span>{t('labels.stats.documents', { count: label.document_count || 0 })}</span>
         <span>{t('labels.stats.sources', { count: label.source_count || 0 })}</span>
       </p>

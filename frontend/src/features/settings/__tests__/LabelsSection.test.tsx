@@ -5,9 +5,10 @@ import LabelsSection from '../labels/LabelsSection';
 import { createMockLabel } from '../../../test/label-test-utils';
 import { apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
 
-vi.mock('../../../services/api', async (importOriginal) =>
-  (await import('./apiMock')).mockApiModule(importOriginal),
-);
+vi.mock('../../../services/api/client', async () => {
+  const { apiMock: client } = await import('./apiMock');
+  return { default: client, api: client };
+});
 
 const mockLabels = [
   createMockLabel({
@@ -73,7 +74,9 @@ describe('LabelsSection: initial rendering', () => {
 
   it('fetches labels with counts on mount', async () => {
     render();
-    await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/labels?include_counts=true'));
+    await waitFor(() =>
+      expect(apiMock.get).toHaveBeenCalledWith('/labels', { params: { include_counts: true } }),
+    );
   });
 
   it('displays labels after loading', async () => {
@@ -91,11 +94,31 @@ describe('LabelsSection: error handling', () => {
     expect(await screen.findByText('API Error')).toBeInTheDocument();
   });
 
-  it('lets the user dismiss the error', async () => {
-    apiMock.get.mockRejectedValue(new Error('API Error'));
+  it('offers a retry after a failed load instead of claiming there are no labels', async () => {
+    apiMock.get.mockRejectedValueOnce(new Error('API Error'));
     const user = userEvent.setup();
     render();
     const alert = await screen.findByRole('alert');
+    expect(screen.queryByText('No labels found')).not.toBeInTheDocument();
+    expect(within(alert).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Important')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list when a refresh fails, and lets the user dismiss the error', async () => {
+    const user = userEvent.setup();
+    render();
+    await screen.findByText('Important');
+    apiMock.get.mockRejectedValue(new Error('API Error'));
+    await user.click(screen.getByRole('button', { name: 'Delete label Work' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('API Error');
+    expect(screen.getByText('Important')).toBeInTheDocument();
     await user.click(within(alert).getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('API Error')).not.toBeInTheDocument();
   });
@@ -134,7 +157,7 @@ describe('LabelsSection: error handling', () => {
     apiMock.get.mockResolvedValue(ok({ error: 'Something went wrong' }));
     render();
     expect(await screen.findByText('Received invalid data format from server')).toBeInTheDocument();
-    expect(screen.getByText('No labels found')).toBeInTheDocument();
+    expect(screen.queryByText('No labels found')).not.toBeInTheDocument();
   });
 
   it('handles an unexpected status with a valid array', async () => {
@@ -149,7 +172,7 @@ describe('LabelsSection: error handling', () => {
     apiMock.get.mockResolvedValue(ok(null));
     render();
     expect(await screen.findByText('Received invalid data format from server')).toBeInTheDocument();
-    expect(screen.getByText('No labels found')).toBeInTheDocument();
+    expect(screen.queryByText('No labels found')).not.toBeInTheDocument();
   });
 
   it('handles string response data', async () => {
@@ -432,7 +455,10 @@ describe('LabelsSection: operation errors', () => {
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
     );
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    // The toast is an alertdialog too, so ask for the confirmation by name.
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog', { name: 'Delete Label' })).not.toBeInTheDocument(),
+    );
     expect(
       await screen.findByText('Label not found. It may have already been deleted.'),
     ).toBeInTheDocument();

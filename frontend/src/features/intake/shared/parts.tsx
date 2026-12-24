@@ -63,7 +63,7 @@ export interface ConfirmDialogProps {
   children?: ReactNode;
   confirmLabel: string;
   onConfirm: () => void | Promise<void>;
-  tone?: 'danger' | 'primary';
+  tone?: 'danger' | 'danger-solid' | 'primary';
   isPending?: boolean;
 }
 

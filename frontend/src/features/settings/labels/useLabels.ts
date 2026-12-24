@@ -1,56 +1,47 @@
-import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ErrorCodes, ErrorHelper, type ErrorCode } from '../../../services/api';
-import { notifyLabelsChanged, type LabelData, type LabelDraft } from '../../labels';
+import { api, ErrorCodes, ErrorHelper, labelService, type ErrorCode } from '../../../services/api';
+import { useToast } from '../../../ui';
+import { useLoader } from '../../intake/shared/useLoader';
+import { notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../../labels';
+import { loadErrorMessage } from '../shared/loadErrorMessage';
 
 export type LabelInput = LabelDraft;
 
-/** Labels with usage counts, plus create/update (which throw display messages) and delete. */
+/** Labels with usage counts, plus create, update and delete, which reject with display messages. */
 export function useLabels() {
   const { t } = useTranslation();
-  const [labels, setLabels] = useState<LabelData[]>([]);
-  const [isLoading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
-  const fetchLabels = useCallback(async () => {
+  const loader = useLoader<LabelData[]>(async () => {
     try {
-      setLoading(true);
-      const response = await api.get('/labels?include_counts=true');
-      if (response.status === 200 && Array.isArray(response.data)) {
-        setLabels(response.data);
-        setError(null);
-      } else {
-        setError(
-          Array.isArray(response.data)
-            ? t(
-                'settings.labels.unexpectedStatus',
-                'Server returned unexpected response ({{status}})',
-                {
-                  status: response.status,
-                },
-              )
-            : t('settings.labels.invalidData', 'Received invalid data format from server'),
+      const response = await labelService.list(true);
+      if (!Array.isArray(response.data)) {
+        throw new Error(
+          t('settings.labels.invalidData', 'Received invalid data format from server'),
         );
-        setLabels([]);
       }
+      if (response.status !== 200) {
+        throw new Error(
+          t(
+            'settings.labels.unexpectedStatus',
+            'Server returned unexpected response ({{status}})',
+            { status: response.status },
+          ),
+        );
+      }
+      return response.data.map(toLabelData);
     } catch (err) {
-      const info = ErrorHelper.formatErrorForDisplay(err, true);
-      const is = (code: ErrorCode) => ErrorHelper.isErrorCode(err, code);
-      if (is(ErrorCodes.USER_SESSION_EXPIRED) || is(ErrorCodes.USER_TOKEN_EXPIRED))
-        setError(t('labels.errors.sessionExpired'));
-      else if (is(ErrorCodes.USER_PERMISSION_DENIED)) setError(t('labels.errors.permissionDenied'));
-      else if (info.category === 'server') setError(t('labels.errors.serverError'));
-      else if (info.category === 'network') setError(t('labels.errors.networkError'));
-      else setError(info.message || t('labels.errors.loadFailed'));
-      setLabels([]);
-    } finally {
-      setLoading(false);
+      throw new Error(
+        loadErrorMessage(err, {
+          sessionExpired: t('labels.errors.sessionExpired'),
+          permissionDenied: t('labels.errors.permissionDenied'),
+          server: t('labels.errors.serverError'),
+          network: t('labels.errors.networkError'),
+          fallback: t('labels.errors.loadFailed'),
+        }),
+      );
     }
-  }, [t]);
-
-  useEffect(() => {
-    void fetchLabels();
-  }, [fetchLabels]);
+  }, []);
 
   const createLabel = async (data: LabelInput) => {
     try {
@@ -66,7 +57,7 @@ export function useLabels() {
       throw new Error(info.message || t('settings.labels.createFailed', 'Failed to create label'));
     }
     notifyLabelsChanged();
-    await fetchLabels();
+    await loader.reload();
   };
 
   const updateLabel = async (id: string, data: LabelInput) => {
@@ -82,30 +73,25 @@ export function useLabels() {
       throw new Error(info.message || t('settings.labels.updateFailed', 'Failed to update label'));
     }
     notifyLabelsChanged();
-    await fetchLabels();
+    await loader.reload();
   };
 
-  /** Resolves true when the dialog can close (deleted, or already gone). Errors land in `error`. */
-  const deleteLabel = async (id: string): Promise<boolean> => {
+  const deleteLabel = async (id: string) => {
     try {
       await api.delete(`/labels/${id}`);
       notifyLabelsChanged();
-      await fetchLabels();
-      return true;
     } catch (err) {
-      const info = ErrorHelper.formatErrorForDisplay(err, true);
-      const is = (code: ErrorCode) => ErrorHelper.isErrorCode(err, code);
-      if (is(ErrorCodes.LABEL_NOT_FOUND)) {
-        // Refresh first: a successful fetch clears `error`, which would hide this message.
-        await fetchLabels();
-        setError(t('labels.errors.alreadyDeleted'));
-        return true;
+      if (ErrorHelper.isErrorCode(err, ErrorCodes.LABEL_IN_USE)) {
+        throw new Error(t('labels.errors.inUse'));
       }
-      if (is(ErrorCodes.LABEL_IN_USE)) setError(t('labels.errors.inUse'));
-      else setError(info.message || t('settings.labels.deleteFailed', 'Failed to delete label'));
-      return false;
+      if (!ErrorHelper.isErrorCode(err, ErrorCodes.LABEL_NOT_FOUND)) {
+        const { message } = ErrorHelper.getErrorInfo(err);
+        throw new Error(message || t('settings.labels.deleteFailed', 'Failed to delete label'));
+      }
+      toast.show({ title: t('labels.errors.alreadyDeleted'), tone: 'info' });
     }
+    await loader.reload();
   };
 
-  return { labels, isLoading, error, setError, createLabel, updateLabel, deleteLabel };
+  return { loader, createLabel, updateLabel, deleteLabel };
 }
