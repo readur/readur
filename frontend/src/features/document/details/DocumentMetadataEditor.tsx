@@ -42,6 +42,7 @@ export function DocumentMetadataEditor({
   // A field that goes away takes its half-typed date with it.
   useEffect(() => {
     setHalfTyped(formRef.current !== null && hasHalfTypedDate(formRef.current));
+    return () => setHalfTyped(false);
   }, [metadata.fields, setHalfTyped]);
   const labelOf = (field: MetadataField) => draft.labels.get(field.id) ?? field.name;
 

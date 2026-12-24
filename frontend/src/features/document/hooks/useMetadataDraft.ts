@@ -20,7 +20,7 @@ export interface MetadataDraft {
   labels: Map<string, string>;
   /** Something typed is not saved, including edits to fields that are not on screen. */
   isDirty: boolean;
-  /** Names of edited fields the document does not have at the moment; empty when there are none. */
+  /** Names of edited fields the document does not have now, except those `saveError` names. */
   hiddenEdits: string[];
   isSaving: boolean;
   /** Why the last save was refused. */
@@ -136,7 +136,7 @@ export function useMetadataDraft(
         ([id, text]) => isSaving || isHidden(id) || text !== storedText(id),
       ),
     hiddenEdits: Object.keys(drafts)
-      .filter(isHidden)
+      .filter((id) => isHidden(id) && !gone.some((sent) => sent.id === id))
       .map((id) => knownLabels.current.get(id) ?? id),
     isSaving,
     saveError,

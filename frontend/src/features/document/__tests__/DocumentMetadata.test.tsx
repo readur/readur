@@ -606,6 +606,43 @@ describe('leaving the drawer with unsaved edits', () => {
     expect(await question()).toBeInTheDocument();
   });
 
+  it('forgets a half-typed date together with the last field', async () => {
+    const due = field('f5', 't1', 'Fecha factura', 'date');
+    load(metadata({ fields: [due] }));
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const input = within(section).getByLabelText('Fecha factura');
+    Object.defineProperty(input, 'validity', { value: { badInput: true } });
+    act(() => input.focus());
+    await user.keyboard('1');
+    expect(askedOnReload()).toBe(true);
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata({ fields: [] }) });
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    await screen.findByText('No custom metadata fields for this document.');
+    expect(askedOnReload()).toBe(false);
+  });
+
+  it('names the edits of a removed label also below an earlier save error', async () => {
+    load(metadata({ fields: [generalField, invoiceNumber] }));
+    m.labelService.getDocumentLabels.mockResolvedValue({
+      data: [{ id: 't1', name: 'Factura', color: '#000000' }],
+    });
+    m.metadataService.updateDocumentMetadata.mockRejectedValue(new Error('offline'));
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    await user.type(textbox(section, 'Proveedor'), 'ACME');
+    await user.click(saveButton(section));
+    await screen.findByText('Could not save the metadata.');
+    await user.type(textbox(section, 'Nº factura'), 'F-1');
+    m.metadataService.getDocumentMetadata.mockResolvedValue({ data: metadata() });
+    await user.click(screen.getByRole('button', { name: 'Remove Factura' }));
+    expect(await screen.findByText(/no longer has: Nº factura\./)).toBeInTheDocument();
+    expect(screen.getByText('Could not save the metadata.')).toBeInTheDocument();
+  });
+
   it('asks before ↓ moves to the next document', async () => {
     const user = userEvent.setup();
     const section = await edit(user);

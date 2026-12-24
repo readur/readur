@@ -499,7 +499,8 @@ function DocumentBody({
             ) : null}
             {metadataDraft.saveError ? (
               <Notice tone="danger">{metadataDraft.saveError}</Notice>
-            ) : metadataDraft.hiddenEdits.length > 0 ? (
+            ) : null}
+            {metadataDraft.hiddenEdits.length > 0 ? (
               <Notice tone="warning">
                 {t('metadata.document.hiddenEdits', {
                   fields: metadataDraft.hiddenEdits.join(', '),
