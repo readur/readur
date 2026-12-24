@@ -459,4 +459,15 @@ describe('leaving the drawer with unsaved edits', () => {
     await user.clear(textbox(section, 'Proveedor'));
     expect(reload()).toBe(false);
   });
+
+  it('asks about an unposted comment too', async () => {
+    load(metadata());
+    const user = userEvent.setup();
+    renderDrawer();
+    await screen.findByRole('dialog', { name: 'invoice.pdf' });
+    await user.click(screen.getByRole('tab', { name: 'Comments' }));
+    await user.type(await screen.findByRole('textbox', { name: 'New comment' }), 'Check page 4');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await question()).toBeInTheDocument();
+  });
 });
