@@ -1,9 +1,11 @@
-import api, { documentService, searchService } from '../../services/api';
+import api, { documentService, metadataService, searchService } from '../../services/api';
 import type { DocumentListParams, EnhancedSearchParams } from '../../services/api';
 import { labelService } from '../../services/api/labels';
 import type {
   DocumentResponse,
   EnhancedDocumentResponse,
+  MetadataField,
+  MetadataFieldFacet,
   MonthCount,
   SearchSnippet,
 } from '../../types/generated';
@@ -92,6 +94,7 @@ function filterParams(query: LibraryQuery, mimeTypes: string[]) {
     label_ids: query.labels.length ? query.labels : undefined,
     source_ids: kinds.length ? undefined : connections.length ? connections : undefined,
     source_types: kinds.length ? kinds : undefined,
+    metadata: query.metadata.length ? query.metadata : undefined,
     created_from: from ?? undefined,
     created_to: to ?? undefined,
   };
@@ -126,6 +129,7 @@ export function timelineParams(query: LibraryQuery, mimeTypes: string[]): Enhanc
     label_ids: filters.label_ids,
     source_ids: filters.source_ids,
     source_types: filters.source_types,
+    metadata: filters.metadata,
   };
 }
 
@@ -194,8 +198,24 @@ export async function fetchSources(): Promise<LibrarySource[]> {
   return (items as LibrarySource[]).filter((s) => s && typeof s.id === 'string');
 }
 
-/** Every MIME type present in the library. */
-export async function fetchMimeTypes(): Promise<string[]> {
+export interface LibraryFacets {
+  mimeTypes: string[];
+  metadataFacets: MetadataFieldFacet[];
+}
+
+/** Filter values from GET /search/facets: MIME types and metadata field values. */
+export async function fetchFacets(): Promise<LibraryFacets> {
   const res = await documentService.getFacets();
-  return (res.data?.mime_types ?? []).map((f) => f.value);
+  const data = res.data;
+  return {
+    mimeTypes: (data?.mime_types ?? []).map((f) => f.value),
+    metadataFacets: data?.metadata_fields ?? [],
+  };
+}
+
+/** Every metadata field of the user, including those no document has a value for. */
+export async function fetchMetadataFields(): Promise<MetadataField[]> {
+  const res = await metadataService.listFields();
+  if (!Array.isArray(res.data)) throw new Error('Invalid metadata fields response');
+  return res.data;
 }

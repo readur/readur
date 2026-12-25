@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Server",
       "users": "Benutzer",
-      "account": "Konto"
+      "account": "Konto",
+      "metadata": "Dokumentmetadaten"
     },
     "summary": {
       "advanced": "Fenster {{w}} · Morphologie {{m}} · Ausgleich {{h}} · Bilder speichern {{s}}",
@@ -1249,7 +1250,9 @@
       "delete": {
         "title": "Label löschen",
         "message": "Sind Sie sicher, dass Sie das Label \"{{name}}\" löschen möchten?",
-        "inUseWarning": " Dieses Label wird derzeit von {{count}} Dokument(en) verwendet."
+        "inUseWarning": " Dieses Label wird derzeit von {{count}} Dokumenten verwendet.",
+        "inUseWarning_one": " Dieses Label wird derzeit von 1 Dokument verwendet.",
+        "metadataWarning": "Metadatenfelder, die zu diesem Label gehören, werden mitsamt ihren Werten in allen Dokumenten ebenfalls gelöscht."
       }
     },
     "errors": {
@@ -2044,6 +2047,12 @@
       "confirm": "Löschen",
       "message": "<0>{{filename}}</0> wird mit extrahiertem Text, Labels, Kommentaren und Freigabelinks entfernt. Das lässt sich nicht rückgängig machen."
     },
+    "unsaved": {
+      "title": "Nicht gespeicherte Änderungen verwerfen?",
+      "message": "Ihre Eingaben zu diesem Dokument wurden noch nicht gespeichert.",
+      "keep": "Weiter bearbeiten",
+      "discard": "Verwerfen"
+    },
     "processed": {
       "title": "Verarbeitetes Bild",
       "close": "Schließen",
@@ -2071,7 +2080,8 @@
       "editor": "Labels bearbeiten",
       "placeholder": "Labels suchen oder erstellen…",
       "add": "Label hinzufügen",
-      "done": "Fertig"
+      "done": "Fertig",
+      "loadFailed": "Die Labels konnten nicht geladen werden."
     },
     "pass": {
       "uploaded": "Upload",
@@ -2259,7 +2269,8 @@
       "text": "Text",
       "details": "Details",
       "comments": "Kommentare",
-      "links": "Freigabelinks"
+      "links": "Freigabelinks",
+      "metadata": "Metadaten"
     },
     "meta": {
       "pages_one": "{{count}} Seite",
@@ -2312,7 +2323,30 @@
       "labelled_one": "Labels zu 1 Dokument hinzugefügt",
       "retry": "OCR wiederholen",
       "deleteNone": "Es wurden keine Dokumente gelöscht",
-      "deletedSome": "{{deleted}} von {{requested}} Dokumenten gelöscht"
+      "deletedSome": "{{deleted}} von {{requested}} Dokumenten gelöscht",
+      "editMetadata": "Metadaten bearbeiten",
+      "metadataTitle": "Metadaten von {{count}} Dokumenten bearbeiten",
+      "metadataTitle_one": "Metadaten von 1 Dokument bearbeiten",
+      "metadataField": "Feld",
+      "metadataFieldPlaceholder": "Feld auswählen",
+      "metadataNoFields": "Kein Feld gilt für alle",
+      "metadataFieldsHidden": "Die Felder eines Labels werden nur angeboten, wenn alle ausgewählten Dokumente dieses Label haben.",
+      "metadataOperation": "Änderung",
+      "metadataSet": "Wert setzen",
+      "metadataClear": "Feld leeren",
+      "metadataSetHint": "Ersetzt den Wert bei Dokumenten, die bereits einen haben.",
+      "metadataClearHint": "Entfernt den Wert aus allen ausgewählten Dokumenten.",
+      "metadataValue": "Wert",
+      "metadataValueRequired": "Geben Sie einen Wert ein. Um den bisherigen zu entfernen, wählen Sie „Feld leeren“.",
+      "metadataApply": "Anwenden",
+      "metadataSetOn": "„{{name}}“ bei {{count}} Dokumenten setzen",
+      "metadataSetOn_one": "„{{name}}“ bei 1 Dokument setzen",
+      "metadataClearOn": "„{{name}}“ bei {{count}} Dokumenten leeren",
+      "metadataClearOn_one": "„{{name}}“ bei 1 Dokument leeren",
+      "metadataWasSet": "„{{name}}“ bei {{count}} Dokumenten gesetzt",
+      "metadataWasSet_one": "„{{name}}“ bei 1 Dokument gesetzt",
+      "metadataWasCleared": "„{{name}}“ bei {{count}} Dokumenten geleert",
+      "metadataWasCleared_one": "„{{name}}“ bei 1 Dokument geleert"
     },
     "cancel": "Abbrechen",
     "columns": {
@@ -2354,7 +2388,43 @@
       "source": "Quelle",
       "status": "Status",
       "type": "Typ",
-      "collection": "Sammlung"
+      "collection": "Sammlung",
+      "metadata": "Metadaten",
+      "metadataValue": "Wert",
+      "noMetadataFields": "Noch keine Metadatenfelder. Sie können sie in den Einstellungen anlegen.",
+      "documentCount": "{{count}} Dokumente",
+      "documentCount_one": "1 Dokument",
+      "addCondition": "Filter hinzufügen",
+      "chooseField": "Feld auswählen",
+      "apply": "Anwenden",
+      "removeCondition": "„{{condition}}“ entfernen",
+      "conditionLimit": "Sie können bis zu {{max}} Bedingungen kombinieren; ein Bereich mit Anfang und Ende zählt als zwei. Entfernen Sie eine, um eine andere hinzuzufügen.",
+      "contains": "Enthält",
+      "valueRequired": "Geben Sie einen Wert ein",
+      "numberOrder": "Diese Zahl ist kleiner als die erste",
+      "noValue": "Kein Wert",
+      "noOrNotSet": "Nein oder nicht gesetzt",
+      "comparison": "Vergleich",
+      "isNotValue": "Ist nicht {{value}}",
+      "is": "Ist",
+      "isNot": "Ist nicht",
+      "loadingMetadataFields": "Metadatenfelder werden geladen",
+      "metadataFieldsFailed": "Die Metadatenfelder konnten nicht geladen werden",
+      "condition": {
+        "contains": "{{field}} enthält {{value}}",
+        "is": "{{field}}: {{value}}",
+        "isNot": "{{field}} ist nicht {{value}}",
+        "isNotYes": "{{field}}: Nein oder nicht gesetzt",
+        "empty": "{{field}} hat keinen Wert",
+        "range": "{{field}} {{from}} bis {{to}}",
+        "dateRange": "{{field}} {{from}} bis {{to}}",
+        "from": "{{field}} ab {{value}}",
+        "dateFrom": "{{field}} ab {{value}}",
+        "upTo": "{{field}} bis {{value}}",
+        "dateUpTo": "{{field}} bis {{value}}",
+        "unreadable": "Unlesbarer Filter",
+        "unknownField": "Unbekanntes Feld"
+      }
     },
     "help": {
       "boolean": "Operatoren",
@@ -3315,6 +3385,103 @@
     "meta": {
       "connections_one": "{{count}} Verbindung",
       "connections_other": "{{count}} Verbindungen"
+    }
+  },
+  "metadata": {
+    "loading": "Dokumentmetadaten werden geladen…",
+    "fieldTypes": {
+      "text": "Text",
+      "number": "Zahl",
+      "date": "Datum",
+      "boolean": "Ja / Nein",
+      "select": "Auswahl"
+    },
+    "actions": {
+      "addField": "Feld hinzufügen",
+      "editField": "Feld bearbeiten",
+      "deleteField": "Feld löschen",
+      "save": "Speichern"
+    },
+    "settings": {
+      "intro": "Legen Sie Metadatenfelder für Dokumente fest. Allgemeine Felder gelten für alle Dokumente; die Felder eines Labels gelten nur für Dokumente mit diesem Label.",
+      "generalFields": "Allgemeine Felder",
+      "noGeneralFields": "Noch keine allgemeinen Felder.",
+      "labels": "Labels",
+      "noLabelFields": "Noch keine Metadatenfelder für dieses Label.",
+      "noLabels": "Noch keine Labels. Erstellen Sie Labels im Abschnitt Labels, um Metadatenfelder zuzuordnen."
+    },
+    "counts": {
+      "documents": "Dokumente: {{count}}",
+      "fields": "Felder: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Neues Metadatenfeld",
+      "editTitle": "Metadatenfeld bearbeiten",
+      "name": "Name",
+      "description": "Beschreibung (optional)",
+      "scope": "Gilt für",
+      "scopeImmutable": "Der Geltungsbereich eines Feldes kann nach dem Erstellen nicht geändert werden.",
+      "generalScope": "Alle Dokumente",
+      "fieldType": "Feldtyp",
+      "typeImmutable": "Der Feldtyp kann nach dem Erstellen nicht geändert werden.",
+      "options": "Optionen (eine pro Zeile)"
+    },
+    "validation": {
+      "nameRequired": "Name ist erforderlich",
+      "nameTooLong": "Namen dürfen höchstens 255 Zeichen lang sein.",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein.",
+      "optionsRequired": "Fügen Sie mindestens eine Option hinzu.",
+      "tooManyOptions": "Ein Auswahlfeld kann höchstens 100 Optionen haben.",
+      "optionTooLong": "Optionen dürfen höchstens 255 Zeichen lang sein.",
+      "optionsUnique": "Optionen müssen eindeutig sein.",
+      "invalidNumber": "Geben Sie eine Zahl ein, zum Beispiel {{example}}.",
+      "ambiguousNumber": "„{{value}}“ ist nicht eindeutig. Geben Sie {{whole}} oder {{decimal}} ein.",
+      "numberTooLong": "Zahlen dürfen höchstens {{max}} Ziffern haben.",
+      "invalidDate": "Geben Sie ein vollständiges Datum ab dem Jahr 1000 ein.",
+      "textTooLong": "Verwenden Sie höchstens {{max}} Zeichen."
+    },
+    "errors": {
+      "fieldNotFound": "Dieses Metadatenfeld gibt es nicht mehr.",
+      "documentNotFound": "Ein Dokument gehört Ihnen nicht oder existiert nicht mehr. Sie können nur die Metadaten Ihrer eigenen Dokumente ändern.",
+      "duplicateField": "Ein Metadatenfeld mit diesem Namen existiert bereits",
+      "invalidFieldName": "Ungültiger Name für das Metadatenfeld",
+      "descriptionTooLong": "Beschreibungen dürfen höchstens 1000 Zeichen lang sein.",
+      "invalidOptions": "Ungültige Feldoptionen",
+      "optionInUse": "Eine entfernte oder umbenannte Option wird noch von Dokumenten verwendet, auch von solchen, die das Label des Feldes nicht mehr haben. Ändern Sie zuerst deren Werte.",
+      "maxFields": "Maximale Anzahl an Metadatenfeldern erreicht",
+      "invalidValue": "Ungültiger Metadatenwert",
+      "duplicateFieldValue": "Ein Metadatenfeld ist mehrfach aufgeführt",
+      "fieldNotApplicable": "Dieses Feld gehört zu einem Label, das ein Dokument nicht hat.",
+      "tooManyValues": "Zu viele Metadatenwerte",
+      "server": "Serverfehler. Bitte versuchen Sie es später erneut.",
+      "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+      "permissionDenied": "Sie haben keine Berechtigung dafür.",
+      "network": "Der Server ist nicht erreichbar. Prüfen Sie Ihre Verbindung.",
+      "loadFailed": "Dokumentmetadaten konnten nicht geladen werden",
+      "saveFailed": "Speichern fehlgeschlagen",
+      "deleteFailed": "Löschen fehlgeschlagen",
+      "invalidData": "Ungültiges Datenformat vom Server erhalten",
+      "labelNotFound": "Label nicht gefunden",
+      "tooManyDocuments": "Zu viele Dokumente auf einmal. Wählen Sie weniger aus und versuchen Sie es erneut."
+    },
+    "delete": {
+      "fieldTitle": "Metadatenfeld löschen",
+      "fieldMessage": "„{{name}}“ löschen? Die Werte werden aus allen Dokumenten entfernt.",
+      "alreadyDeleted": "Dieses Feld wurde bereits gelöscht."
+    },
+    "document": {
+      "title": "Benutzerdefinierte Metadaten",
+      "noValues": "Noch keine benutzerdefinierten Metadatenwerte.",
+      "saveFailed": "Die Metadaten konnten nicht gespeichert werden.",
+      "loadFailed": "Benutzerdefinierte Metadaten konnten nicht geladen werden.",
+      "saved": "Metadaten gespeichert",
+      "yes": "Ja",
+      "no": "Nein",
+      "notSet": "Nicht gesetzt",
+      "noFields": "Dieses Dokument hat keine benutzerdefinierten Metadatenfelder.",
+      "fieldsGone": "Es wurde nichts gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Ihre anderen Änderungen stehen noch im Formular.",
+      "noChanges": "Keine Änderungen zu speichern",
+      "hiddenEdits": "Nicht gespeichert, weil dieses Dokument folgende Felder nicht mehr hat: {{fields}}. Falls die Felder zurückkommen, sind Ihre Eingaben noch da; beim Schließen des Dokuments gehen sie verloren."
     }
   }
 }

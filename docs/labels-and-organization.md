@@ -21,7 +21,7 @@ Labels in Readur provide a flexible tagging system that allows you to:
 - **Categorize Documents**: Organize documents by type, project, department, or any custom criteria
 - **Enhanced Search**: Filter search results by specific labels for precise document discovery
 - **Visual Organization**: Color-coded labels provide instant visual categorization
-- **Bulk Operations**: Apply or remove labels from multiple documents simultaneously
+- **Bulk Operations**: Add labels to multiple documents at once
 - **Project Management**: Track documents across projects, workflows, or time periods
 
 ### Key Features
@@ -30,7 +30,7 @@ Labels in Readur provide a flexible tagging system that allows you to:
 - **Color Coding**: Visual identification with customizable label colors
 - **Default Labels**: Every account starts with a few labels to get going
 - **Your Labels**: Every label is yours to rename, recolour or delete
-- **Smart Collections**: Save searches that automatically include documents with specific labels
+- **Collections**: Open the documents of a label from the sidebar
 - **Label Statistics**: Track document counts and usage analytics per label
 
 ## Your Labels
@@ -101,13 +101,33 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 3. **Preview Changes**: See how the color looks in different contexts
 4. **Apply**: Color updates immediately across all interfaces
 
-#### Merging Labels
+#### Combining Labels
 
-1. **Identify Similar Labels**: Find labels with overlapping purposes
-2. **Select Target Label**: Choose the label to keep
-3. **Merge Operation**: Use "Merge with..." option
-4. **Confirm Merge**: All documents transfer to target label
-5. **Source Label Deletion**: Original label is removed after merge
+There is no function to merge two labels. To move the documents of an old label to another one:
+
+1. In the library, choose the old label in the **Collection** filter.
+2. Select the documents on the page, click **Add label**, and choose the label to keep. Repeat this for every page.
+3. If the old label has [metadata fields](#metadata-fields-of-a-label), copy the values you need to fields of the other label or to general fields. Deleting the label deletes its fields and their values.
+4. Delete the old label in **Settings → Labels**.
+
+### Metadata Fields of a Label
+
+A label can have metadata fields: details that only documents with this label need, such as an amount and a due date for "Invoices". Define them under **Settings → Document metadata**; the [User Guide](user-guide.md#document-metadata) explains how to fill them in and filter by them.
+
+- A document has the fields of every label it carries, plus your general fields.
+- Fields of different labels are separate, even with the same name. An "Amount" on "Invoices" and an "Amount" on "Contracts" each keep their own value on a document that carries both labels.
+- A field cannot be moved to another label.
+
+Taking a label off a document and deleting the label have different effects:
+
+| Action | What happens to the metadata |
+|--------|------------------------------|
+| Remove the label from a document | The document no longer shows the label's fields, and filters on them no longer find it. The values are kept and come back when you add the label again |
+| Delete the label | The label's fields are deleted, with their values on every document. This cannot be undone: a new label with the same name starts without fields |
+
+Kept values still count as used: an option of a select field cannot be removed or renamed while a document has it, even if that document no longer carries the label. To change or clear the value, add the label to the document again.
+
+The library cannot list these documents, because filters skip hidden values. If you do not know which ones they are, add the label to the documents that may have had it, filter by the option, change the values, and then take the label off again.
 
 ### Deleting Labels
 
@@ -117,13 +137,11 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 2. **Select Label**: Find the label to delete
 3. **Delete Action**: Click delete button or menu option
 4. **Confirm Deletion**: Confirm removal (this cannot be undone)
-5. **Document Update**: Label is removed from all associated documents
+5. **Document Update**: Label is removed from all associated documents, and its [metadata fields](#metadata-fields-of-a-label) are deleted with their values
 
 #### Bulk Label Cleanup
 
-- **Unused Labels**: Automatically identify and remove labels with no documents
-- **Duplicate Labels**: Find and merge labels with similar names
-- **Batch Deletion**: Select multiple labels for simultaneous removal
+Settings → Labels shows how many documents and sources use each label, which helps to find unused ones. Labels are deleted one at a time. For duplicates, see [Combining Labels](#combining-labels).
 
 ## Assigning Labels to Documents
 
@@ -149,8 +167,8 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 
 1. **Document Browser**: Navigate to documents page
 2. **Select Documents**: Use checkboxes to select multiple documents
-3. **Bulk Actions**: Click "Actions" or "Labels" in the toolbar
-4. **Apply Labels**: Choose labels to add or remove
+3. **Bulk Actions**: Click **Add label** in the bar that appears
+4. **Apply Labels**: Choose labels to add (labels are removed one document at a time)
 5. **Execute**: Apply changes to all selected documents
 
 #### Search-Based Labeling
@@ -182,43 +200,22 @@ Every new account starts with five labels: **Important**, **To Review**, **Archi
 #### Basic Label Filtering
 
 1. **Search Interface**: Access the main search page
-2. **Label Filter Section**: Find label filters in the sidebar
+2. **Collection Filter**: Open the **Collection** filter above the results
 3. **Select Labels**: Check boxes for desired labels
 4. **Apply Filter**: Search results automatically update
-5. **Multiple Labels**: Combine multiple labels with AND/OR logic
+5. **Multiple Labels**: With several labels selected, documents that carry any of them are shown
 
-#### Advanced Label Queries
+#### Labels and Search Words
 
-**Search Syntax Examples:**
-```
-label:urgent                    # Documents with "urgent" label
-label:"project alpha"           # Documents with multi-word label
-label:urgent AND label:review   # Documents with both labels
-label:draft OR label:final      # Documents with either label
--label:archive                  # Exclude archived documents
-```
+The search box has no syntax for labels: `label:urgent` is searched as ordinary words. Combine search words with the **Collection** filter instead.
 
-### Smart Collections
+### Collections
 
-#### Creating Smart Collections
+In the library, "collection" is another word for a label. A collection holds the documents that carry the label; it does not fill itself from a search.
 
-1. **Build Search Query**: Create search with label filters
-2. **Save Search**: Use "Save Search" option
-3. **Name Collection**: Give descriptive name (e.g., "Active Projects")
-4. **Automatic Updates**: Collection updates as documents are labeled
-5. **Quick Access**: Access collections from sidebar or dashboard
-
-#### Collection Examples
-
-**Project-Based Collections:**
-- "Q1 Budget Documents": `label:"Q1 budget" OR label:"financial planning"`
-- "Marketing Materials": `label:marketing AND (label:final OR label:approved)`
-- "Pending Review": `label:"needs review" AND -label:completed`
-
-**Status-Based Collections:**
-- "Recent Uploads": `label:"this month" AND -label:processed`
-- "High Priority": `label:urgent OR label:critical`
-- "Archive Ready": `label:completed AND label:final`
+- The sidebar links to your collections.
+- On the search page, select documents and click **Save as collection** to put them in a new or an existing collection.
+- To keep a search rather than a fixed set of documents, bookmark the page. Its address holds the search words and the filters.
 
 ### Label-Based Dashboard Views
 
@@ -441,7 +438,7 @@ GET /api/search/enhanced?query=invoice&tags=urgent,review
 Authorization: Bearer <jwt_token>
 ```
 
-`tags` takes label names and `label_ids` label IDs, both comma-separated; a document matches when it carries any of the listed labels. To require several labels at once, search for one and narrow the results by the others in the web interface. See [Search Parameters](api-reference.md#search-parameters) for every filter.
+`tags` takes label names and `label_ids` label IDs, both comma-separated; a document matches when it carries any of the listed labels. To require two labels at once, name one in `tags` and the other in `label_ids`: a document must match both parameters. See [Search Parameters](api-reference.md#search-parameters) for every filter.
 
 ## Next Steps
 

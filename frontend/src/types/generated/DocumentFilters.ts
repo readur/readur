@@ -3,38 +3,45 @@
 /**
  * Filters shared by the document list and search endpoints.
  *
- * All values are passed to SQL as bind parameters only.
+ * The endpoints flatten this struct into their query parameters. A flattened field is only read
+ * from a query string if it deserializes from a string, so numbers and booleans do not belong
+ * here. All values are passed to SQL as bind parameters only.
  */
 export type DocumentFilters = { 
 /**
- * OCR status: pending (also matches documents with no status), processing, completed, failed
+ * Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
  */
-ocr_status: string | null, 
+ocr_status?: string, 
 /**
- * Match any of these MIME types
+ * Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
  */
-mime_types: Array<string> | null, 
+mime_types?: string, 
 /**
- * Match documents carrying any of these label IDs
+ * Filter by label IDs (comma-separated UUIDs, matches any)
  */
-label_ids: Array<string> | null, 
+label_ids?: string, 
 /**
- * Match documents carrying any label with one of these names (legacy `tags` filter)
+ * Filter by label names (comma-separated, matches any)
  */
-tags: Array<string> | null, 
+tags?: string, 
 /**
- * Match documents ingested from any of these sources
+ * Filter by source IDs (comma-separated UUIDs, matches any)
  */
-source_ids: Array<string> | null, 
+source_ids?: string, 
 /**
- * Match any of these source types; `direct_upload` also matches documents without a source
+ * Filter by source types (comma-separated); `direct_upload` also matches documents without a source
  */
-source_types: Array<string> | null, 
+source_types?: string, 
 /**
- * Only documents created at or after this instant
+ * Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
+ * match, e.g. `[{"field_id":"...","op":"gte","value":1000}]`
  */
-created_from: string | null, 
+metadata?: string, 
 /**
- * Only documents created at or before this instant
+ * Only documents created at or after this RFC 3339 timestamp
  */
-created_to: string | null, };
+created_from?: string, 
+/**
+ * Only documents created at or before this RFC 3339 timestamp
+ */
+created_to?: string, };

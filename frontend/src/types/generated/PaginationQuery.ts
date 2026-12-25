@@ -20,11 +20,11 @@ sort_by?: DocumentSortField,
  */
 sort_order?: SortOrder, 
 /**
- * Filter by OCR status: pending, processing, completed, failed
+ * Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
  */
 ocr_status?: string, 
 /**
- * Filter by MIME types (comma-separated, matches any)
+ * Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
  */
 mime_types?: string, 
 /**
@@ -43,6 +43,11 @@ source_ids?: string,
  * Filter by source types (comma-separated); `direct_upload` also matches documents without a source
  */
 source_types?: string, 
+/**
+ * Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
+ * match, e.g. `[{"field_id":"...","op":"gte","value":1000}]`
+ */
+metadata?: string, 
 /**
  * Only documents created at or after this RFC 3339 timestamp
  */

@@ -135,9 +135,12 @@ function ResizeHandle({ width, onResize, onCommit }: { width: number; onResize: 
 /** Room a toast needs beside the panel: the 360px region plus its 16px gutters. */
 const TOAST_CLEARANCE = 360 + 2 * 16;
 
-/** Where ↑/↓ belong to the content, not to record navigation. `data-own-arrows` opts a pane in. */
+/**
+ * Where ↑/↓ belong to the content, not to record navigation: a select's trigger opens on them.
+ * `data-own-arrows` opts a pane in.
+ */
 const EDITABLE =
-  'input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"], [role="grid"], [role="slider"], [data-own-arrows]';
+  'input, textarea, select, [contenteditable="true"], [role="listbox"], [aria-haspopup="listbox"], [role="menu"], [role="grid"], [role="slider"], [data-own-arrows]';
 
 /**
  * Right-anchored detail panel. Focus moves into the panel, Esc closes it and focus returns to the

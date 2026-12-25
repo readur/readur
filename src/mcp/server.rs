@@ -2,22 +2,24 @@ use std::sync::{Arc, OnceLock};
 
 use http::request::Parts;
 use rmcp::{
-    handler::server::router::tool::ToolRouter,
+    handler::server::{router::tool::ToolRouter, tool::ToolCallContext},
     model::{
-        Implementation, ListResourceTemplatesResult, PaginatedRequestParams,
-        ReadResourceRequestParams, ReadResourceResponse, ServerCapabilities, ServerConfig,
+        CallToolRequestParams, CallToolResponse, Implementation, ListResourceTemplatesResult,
+        PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse,
+        ServerCapabilities, ServerConfig, Tool,
     },
     service::RequestContext,
     tool_handler, ErrorData as McpError, RoleServer, ServerHandler,
 };
 
-use super::{tools, McpCaller};
+use super::{format, tools, McpCaller};
 use crate::{models::User, AppState};
 
 const INSTRUCTIONS: &str = "Readur is a document management system with OCR. Use search_documents \
 or enhanced_search to find documents by content, get_document_ocr_text to read a document's \
-extracted text, and labels to organise documents. All results are limited to what the \
-authenticated user can access.";
+extracted text, labels to organise documents, and list_metadata_schema, get_document_metadata \
+and set_document_metadata for custom metadata attached to labels and documents. All results are \
+limited to what the authenticated user can access.";
 
 /// One MCP server instance. A fresh instance is built per request (the
 /// transport is stateless), so it only holds cheap shared handles.
@@ -51,6 +53,7 @@ impl ReadurMcp {
                     + Self::documents_router()
                     + Self::search_router()
                     + Self::labels_router()
+                    + Self::metadata_router()
                     + Self::sources_router();
                 if !allow_delete {
                     router.remove_route("delete_document");
@@ -82,6 +85,24 @@ impl ReadurMcp {
     }
 }
 
+/// The arguments `tool` does not have, if its schema says it takes no others.
+fn unknown_arguments<'a>(tool: &Tool, request: &'a CallToolRequestParams) -> Vec<&'a str> {
+    if tool.input_schema.get("additionalProperties") != Some(&false.into()) {
+        return Vec::new();
+    }
+    let declared = tool
+        .input_schema
+        .get("properties")
+        .and_then(|properties| properties.as_object());
+    request
+        .arguments
+        .iter()
+        .flat_map(|arguments| arguments.keys())
+        .filter(|name| declared.is_none_or(|declared| !declared.contains_key(*name)))
+        .map(String::as_str)
+        .collect()
+}
+
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for ReadurMcp {
     fn get_info(&self) -> ServerConfig {
@@ -95,6 +116,26 @@ impl ServerHandler for ReadurMcp {
             Implementation::new("readur", env!("CARGO_PKG_VERSION")).with_title("Readur"),
         )
         .with_instructions(INSTRUCTIONS)
+    }
+
+    /// Refuses misspelt filters: ignoring one would list documents it was meant to exclude. serde
+    /// cannot do it where filters are flattened, so the schemas of those tools say that they take
+    /// no other arguments, and this enforces it. A client's own data belongs in `_meta`; tools
+    /// without filters still ignore it among the arguments.
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
+        if let Some(tool) = self.tool_router.get(&request.name) {
+            let unknown = unknown_arguments(tool, &request);
+            if !unknown.is_empty() {
+                let message = format!("{} has no argument {}", tool.name, unknown.join(", "));
+                return Ok(format::tool_error(message).into());
+            }
+        }
+        let call = ToolCallContext::new(self, request, context);
+        self.tool_router.call(call).await
     }
 
     async fn list_resource_templates(
@@ -162,6 +203,8 @@ mod tests {
                 // A repeat finds nothing to cancel: same end state, success.
                 "cancel_document_ocr",
                 "remove_document_label",
+                // Repeating the same changes ends with the same values.
+                "set_document_metadata",
                 "update_label"
             ]
         );

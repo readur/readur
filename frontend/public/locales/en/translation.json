@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Server",
       "users": "Users",
-      "account": "Account"
+      "account": "Account",
+      "metadata": "Document metadata"
     },
     "summary": {
       "advanced": "window {{w}} · morphology {{m}} · equalization {{h}} · save images {{s}}",
@@ -1249,7 +1250,9 @@
       "delete": {
         "title": "Delete Label",
         "message": "Are you sure you want to delete the label \"{{name}}\"?",
-        "inUseWarning": " This label is currently used by {{count}} document(s)."
+        "inUseWarning": " This label is currently used by {{count}} documents.",
+        "inUseWarning_one": " This label is currently used by 1 document.",
+        "metadataWarning": "Metadata fields that belong to this label are deleted too, along with their values on all documents."
       }
     },
     "errors": {
@@ -2044,6 +2047,12 @@
       "confirm": "Delete",
       "message": "<0>{{filename}}</0> and its extracted text, labels, comments and share links will be removed. This can't be undone."
     },
+    "unsaved": {
+      "title": "Discard unsaved changes?",
+      "message": "What you entered for this document has not been saved.",
+      "keep": "Keep editing",
+      "discard": "Discard"
+    },
     "processed": {
       "title": "Processed image",
       "close": "Close",
@@ -2071,7 +2080,8 @@
       "editor": "Edit labels",
       "placeholder": "Search or create labels…",
       "add": "Add label",
-      "done": "Done"
+      "done": "Done",
+      "loadFailed": "Couldn't load the labels."
     },
     "pass": {
       "uploaded": "Upload",
@@ -2259,7 +2269,8 @@
       "text": "Text",
       "details": "Details",
       "comments": "Comments",
-      "links": "Share links"
+      "links": "Share links",
+      "metadata": "Metadata"
     },
     "meta": {
       "pages_one": "{{count}} page",
@@ -2312,7 +2323,30 @@
       "labelled_one": "Labels added to 1 document",
       "retry": "Retry OCR",
       "deleteNone": "No documents were deleted",
-      "deletedSome": "{{deleted}} of {{requested}} documents deleted"
+      "deletedSome": "{{deleted}} of {{requested}} documents deleted",
+      "editMetadata": "Edit metadata",
+      "metadataTitle": "Edit metadata of {{count}} documents",
+      "metadataTitle_one": "Edit metadata of 1 document",
+      "metadataField": "Field",
+      "metadataFieldPlaceholder": "Choose a field",
+      "metadataNoFields": "No field applies to all of them",
+      "metadataFieldsHidden": "A label’s fields are offered only when every selected document has that label.",
+      "metadataOperation": "Change",
+      "metadataSet": "Set a value",
+      "metadataClear": "Clear the value",
+      "metadataSetHint": "Replaces the value of documents that already have one.",
+      "metadataClearHint": "Removes the value from every selected document.",
+      "metadataValue": "Value",
+      "metadataValueRequired": "Enter a value. To remove the current one, choose “Clear the value”.",
+      "metadataApply": "Apply",
+      "metadataSetOn": "Set {{name}} on {{count}} documents",
+      "metadataSetOn_one": "Set {{name}} on 1 document",
+      "metadataClearOn": "Clear {{name}} on {{count}} documents",
+      "metadataClearOn_one": "Clear {{name}} on 1 document",
+      "metadataWasSet": "{{name}} set on {{count}} documents",
+      "metadataWasSet_one": "{{name}} set on 1 document",
+      "metadataWasCleared": "{{name}} cleared on {{count}} documents",
+      "metadataWasCleared_one": "{{name}} cleared on 1 document"
     },
     "cancel": "Cancel",
     "columns": {
@@ -2354,7 +2388,43 @@
       "source": "Source",
       "status": "Status",
       "type": "Type",
-      "collection": "Collection"
+      "collection": "Collection",
+      "metadata": "Metadata",
+      "metadataValue": "Value",
+      "noMetadataFields": "No metadata fields yet. You can create them in Settings.",
+      "documentCount": "{{count}} documents",
+      "documentCount_one": "1 document",
+      "addCondition": "Add a filter",
+      "chooseField": "Choose a field",
+      "apply": "Apply",
+      "removeCondition": "Remove “{{condition}}”",
+      "conditionLimit": "You can combine up to {{max}} conditions, and a range with both ends counts as two. Remove one to add another.",
+      "contains": "Contains",
+      "valueRequired": "Enter a value",
+      "numberOrder": "This number is smaller than the first one",
+      "noValue": "No value",
+      "noOrNotSet": "No or not set",
+      "comparison": "Comparison",
+      "isNotValue": "Is not {{value}}",
+      "is": "Is",
+      "isNot": "Is not",
+      "loadingMetadataFields": "Loading metadata fields",
+      "metadataFieldsFailed": "The metadata fields could not be loaded",
+      "condition": {
+        "contains": "{{field}} contains {{value}}",
+        "is": "{{field}}: {{value}}",
+        "isNot": "{{field}} is not {{value}}",
+        "isNotYes": "{{field}}: No or not set",
+        "empty": "{{field}} has no value",
+        "range": "{{field}} {{from}} to {{to}}",
+        "dateRange": "{{field}} {{from}} to {{to}}",
+        "from": "{{field}} from {{value}}",
+        "dateFrom": "{{field}} from {{value}}",
+        "upTo": "{{field}} up to {{value}}",
+        "dateUpTo": "{{field}} up to {{value}}",
+        "unreadable": "Unreadable filter",
+        "unknownField": "Unknown field"
+      }
     },
     "help": {
       "boolean": "Operators",
@@ -3315,6 +3385,103 @@
     "meta": {
       "connections_one": "{{count}} connection",
       "connections_other": "{{count}} connections"
+    }
+  },
+  "metadata": {
+    "loading": "Loading document metadata…",
+    "fieldTypes": {
+      "text": "Text",
+      "number": "Number",
+      "date": "Date",
+      "boolean": "Yes / No",
+      "select": "Select"
+    },
+    "actions": {
+      "addField": "Add field",
+      "editField": "Edit field",
+      "deleteField": "Delete field",
+      "save": "Save"
+    },
+    "settings": {
+      "intro": "Define metadata fields for documents. General fields apply to every document; a label’s fields apply only to documents carrying that label.",
+      "generalFields": "General fields",
+      "noGeneralFields": "No general fields yet.",
+      "labels": "Labels",
+      "noLabelFields": "No metadata fields for this label yet.",
+      "noLabels": "No labels yet. Create labels in the Labels section to attach metadata fields."
+    },
+    "counts": {
+      "documents": "Documents: {{count}}",
+      "fields": "Fields: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "New metadata field",
+      "editTitle": "Edit metadata field",
+      "name": "Name",
+      "description": "Description (optional)",
+      "scope": "Applies to",
+      "scopeImmutable": "A field’s scope cannot be changed after it is created.",
+      "generalScope": "All documents",
+      "fieldType": "Field type",
+      "typeImmutable": "A field’s type cannot be changed after it is created.",
+      "options": "Options (one per line)"
+    },
+    "validation": {
+      "nameRequired": "Name is required",
+      "nameTooLong": "Names can be at most 255 characters.",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
+      "optionsRequired": "Add at least one option.",
+      "tooManyOptions": "A select field can have at most 100 options.",
+      "optionTooLong": "Options can be at most 255 characters.",
+      "optionsUnique": "Options must be unique.",
+      "invalidNumber": "Enter a number, for example {{example}}.",
+      "ambiguousNumber": "“{{value}}” can be read two ways. Enter {{whole}} or {{decimal}}.",
+      "numberTooLong": "Numbers can have at most {{max}} digits.",
+      "invalidDate": "Enter a complete date from the year 1000 onwards.",
+      "textTooLong": "Use at most {{max}} characters."
+    },
+    "errors": {
+      "fieldNotFound": "This metadata field no longer exists.",
+      "documentNotFound": "A document is not yours or no longer exists. You can only change the metadata of your own documents.",
+      "duplicateField": "A metadata field with this name already exists",
+      "invalidFieldName": "Invalid metadata field name",
+      "descriptionTooLong": "Descriptions can be at most 1000 characters.",
+      "invalidOptions": "Invalid field options",
+      "optionInUse": "Documents still use an option you removed or renamed. This includes documents that no longer carry the field's label. Change their values first.",
+      "maxFields": "Maximum number of metadata fields reached",
+      "invalidValue": "Invalid metadata value",
+      "duplicateFieldValue": "A metadata field is listed more than once",
+      "fieldNotApplicable": "This field belongs to a label, and a document does not have that label.",
+      "tooManyValues": "Too many metadata values",
+      "server": "Server error. Please try again later.",
+      "sessionExpired": "Your session expired. Please sign in again.",
+      "permissionDenied": "You do not have permission to do that.",
+      "network": "Could not reach the server. Check your connection.",
+      "loadFailed": "Failed to load document metadata",
+      "saveFailed": "Could not save",
+      "deleteFailed": "Could not delete",
+      "invalidData": "Received invalid data format from server",
+      "labelNotFound": "Label not found",
+      "tooManyDocuments": "Too many documents at once. Select fewer and try again."
+    },
+    "delete": {
+      "fieldTitle": "Delete metadata field",
+      "fieldMessage": "Delete “{{name}}”? Its values are removed from every document.",
+      "alreadyDeleted": "This field was already deleted."
+    },
+    "document": {
+      "title": "Custom metadata",
+      "noValues": "No custom metadata values yet.",
+      "saveFailed": "Could not save the metadata.",
+      "loadFailed": "Couldn't load custom metadata.",
+      "saved": "Metadata saved",
+      "yes": "Yes",
+      "no": "No",
+      "notSet": "Not set",
+      "noFields": "No custom metadata fields for this document.",
+      "fieldsGone": "Nothing was saved, because this document no longer has: {{fields}}. Your other changes are still in the form.",
+      "noChanges": "No changes to save",
+      "hiddenEdits": "Not saved, because this document no longer has: {{fields}}. If the fields return, what you entered is still there; closing the document discards it."
     }
   }
 }

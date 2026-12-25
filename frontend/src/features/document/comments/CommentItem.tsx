@@ -19,8 +19,18 @@ export interface CommentItemProps {
   onDelete: (commentId: string) => Promise<void>;
 }
 
+/** Starts the id of a comment shown before the server gave it one; nothing can be done with it yet. */
+export const PENDING_ID = 'pending-';
+
 /** One comment: author, time, text, and reply/edit/delete for whoever may do so. */
-export function CommentItem({ comment, currentUserId, currentUserRole, onReply, onEdit, onDelete }: CommentItemProps) {
+export function CommentItem({
+  comment,
+  currentUserId,
+  currentUserRole,
+  onReply,
+  onEdit,
+  onDelete,
+}: CommentItemProps) {
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -37,7 +47,13 @@ export function CommentItem({ comment, currentUserId, currentUserRole, onReply, 
   };
 
   return (
-    <article className={styles.item} aria-label={t('document.comments.by', { name: comment.username, defaultValue: 'Comment by {{name}}' })}>
+    <article
+      className={styles.item}
+      aria-label={t('document.comments.by', {
+        name: comment.username,
+        defaultValue: 'Comment by {{name}}',
+      })}
+    >
       <header className={styles.meta}>
         <span className={styles.author}>{comment.username}</span>
         <time
@@ -47,7 +63,9 @@ export function CommentItem({ comment, currentUserId, currentUserRole, onReply, 
         >
           {formatRelativeTime(comment.created_at, { locale: i18n.language })}
         </time>
-        {comment.is_edited ? <span className={styles.edited}>{t('document.comments.edited', 'edited')}</span> : null}
+        {comment.is_edited ? (
+          <span className={styles.edited}>{t('document.comments.edited', 'edited')}</span>
+        ) : null}
       </header>
 
       {editing ? (
@@ -66,10 +84,15 @@ export function CommentItem({ comment, currentUserId, currentUserRole, onReply, 
         <p className={styles.content}>{comment.content}</p>
       )}
 
-      {!editing ? (
+      {!editing && !comment.id.startsWith(PENDING_ID) ? (
         <div className={styles.actions}>
           {onReply ? (
-            <IconButton size="sm" label={t('document.comments.reply', 'Reply')} icon={<Reply fontSize="inherit" />} onPress={onReply} />
+            <IconButton
+              size="sm"
+              label={t('document.comments.reply', 'Reply')}
+              icon={<Reply fontSize="inherit" />}
+              onPress={onReply}
+            />
           ) : null}
           {isAuthor ? (
             <IconButton

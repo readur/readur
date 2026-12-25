@@ -379,8 +379,11 @@ async fn deleting_a_label_while_it_is_assigned_never_errors() {
 
         assert_eq!(deleted, StatusCode::NO_CONTENT, "round {round}");
         for status in assigned {
+            // 200 means already assigned, which only the bulk add can have done.
             assert!(
-                status == StatusCode::CREATED || status == StatusCode::NOT_FOUND,
+                status == StatusCode::CREATED
+                    || status == StatusCode::NOT_FOUND
+                    || (status == StatusCode::OK && bulk_status == StatusCode::OK),
                 "round {round}: assigning a label being deleted returned {status}"
             );
         }
@@ -425,4 +428,59 @@ async fn attaching_upload_labels_skips_anything_not_the_users() {
         .await
         .unwrap();
     assert_eq!(labels_on(pool, a.documents[0]).await, vec![a.labels[0]]);
+}
+
+#[tokio::test]
+async fn administrators_read_but_never_change_another_users_document_labels() {
+    let ctx = TestContext::new().await;
+    let pool = ctx.state.db.get_pool();
+    let owner = account(&ctx, 1).await;
+    let stranger = account(&ctx, 0).await;
+    let helper = ctx.auth_helper();
+    let mut admin = helper.create_admin_user().await;
+    let admin = admin.login(&helper).await.unwrap().to_string();
+    let document = owner.documents[0];
+    let label = owner.labels[0];
+    assert_eq!(
+        assign(&ctx, &owner.token, document, label).await,
+        StatusCode::CREATED
+    );
+
+    let uri = format!("/api/labels/documents/{document}");
+    for token in [&owner.token, &admin] {
+        let (status, body) = send(&ctx, token, "GET", &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body.as_array().unwrap().len(), 1, "{body}");
+        assert_eq!(body[0]["id"], json!(label));
+    }
+    let (status, _) = send(&ctx, &stranger.token, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let missing = format!("/api/labels/documents/{}", Uuid::new_v4());
+    let (status, _) = send(&ctx, &admin, "GET", &missing, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let arguments = json!({ "document_id": document });
+    for (token, refused) in [
+        (&owner.token, false),
+        (&admin, false),
+        (&stranger.token, true),
+    ] {
+        let read = ctx
+            .mcp_call_tool(token, "get_document_labels", arguments.clone())
+            .await;
+        assert_eq!(read["isError"], json!(refused), "{read}");
+    }
+
+    let one = |label: Uuid| format!("{uri}/labels/{label}");
+    for (method, uri, body) in [
+        ("PUT", uri.clone(), Some(json!({ "label_ids": [] }))),
+        ("POST", one(owner.labels[1]), None),
+        ("DELETE", one(label), None),
+    ] {
+        let (status, _) = send(&ctx, &admin, method, &uri, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+    let (status, _) = bulk(&ctx, &admin, "replace", &[document], &[]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(labels_on(pool, document).await, vec![label]);
 }

@@ -108,7 +108,7 @@ Start here if you need to:
 ### Organization Tools
 - **Flexible Labels**: Create custom categorization systems
 - **Bulk Operations**: Apply changes to multiple documents
-- **Smart Collections**: Saved searches that update automatically
+- **Collections**: Open the documents of a label from the sidebar
 - **Multiple Views**: List and grid layouts
 
 ### Integration Options

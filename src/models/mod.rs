@@ -5,6 +5,8 @@ pub mod arrivals;
 pub mod comment;
 pub mod document;
 pub mod label;
+pub mod metadata;
+pub mod metadata_filter;
 pub mod ocr;
 pub mod queue;
 pub mod responses;
@@ -18,6 +20,8 @@ pub mod user;
 // Re-export commonly used types
 pub use arrivals::*;
 pub use document::*;
+pub use metadata::*;
+pub use metadata_filter::*;
 pub use ocr::*;
 pub use queue::*;
 pub use search::*;

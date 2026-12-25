@@ -3,6 +3,7 @@
 
 pub mod documents;
 pub mod labels;
+pub mod metadata;
 pub mod resources;
 pub mod search;
 pub mod sources;

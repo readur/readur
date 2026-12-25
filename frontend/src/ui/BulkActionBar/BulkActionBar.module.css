@@ -10,6 +10,13 @@
   pointer-events: none;
 }
 
+/* Beside the sidebar: centred over the content, never over the sidebar's own controls. */
+@media (min-width: 900px) {
+  .dock {
+    left: var(--sidebar-width);
+  }
+}
+
 /* Phones: sit above the 56px bottom tab bar (and the home-indicator inset), never over it. */
 @media (max-width: 899px) {
   .dock {

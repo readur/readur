@@ -1,10 +1,7 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::{IntoParams, ToSchema};
-use uuid::Uuid;
 
-use crate::models::search::{deserialize_comma_separated, deserialize_comma_separated_uuids};
 use crate::models::{DocumentFilters, DocumentSortField, SortOrder};
 
 // Response types the document routes share with `services::documents`; they live in `models`.
@@ -23,48 +20,9 @@ pub struct PaginationQuery {
     pub sort_by: Option<DocumentSortField>,
     /// Sort direction (default: desc)
     pub sort_order: Option<SortOrder>,
-    /// Filter by OCR status: pending, processing, completed, failed
-    pub ocr_status: Option<String>,
-    /// Filter by MIME types (comma-separated, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub mime_types: Option<Vec<String>>,
-    /// Filter by label IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub label_ids: Option<Vec<Uuid>>,
-    /// Filter by label names (comma-separated, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub tags: Option<Vec<String>>,
-    /// Filter by source IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_ids: Option<Vec<Uuid>>,
-    /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_types: Option<Vec<String>>,
-    /// Only documents created at or after this RFC 3339 timestamp
-    pub created_from: Option<DateTime<Utc>>,
-    /// Only documents created at or before this RFC 3339 timestamp
-    pub created_to: Option<DateTime<Utc>>,
-}
-
-impl PaginationQuery {
-    /// Collects the filter parameters of this query.
-    pub fn filters(&self) -> DocumentFilters {
-        DocumentFilters {
-            ocr_status: self.ocr_status.clone(),
-            mime_types: self.mime_types.clone(),
-            label_ids: self.label_ids.clone(),
-            tags: self.tags.clone(),
-            source_ids: self.source_ids.clone(),
-            source_types: self.source_types.clone(),
-            created_from: self.created_from,
-            created_to: self.created_to,
-        }
-    }
+    #[serde(flatten)]
+    #[param(ignore)]
+    pub filters: DocumentFilters,
 }
 
 #[derive(Deserialize, ToSchema, TS, IntoParams)]
@@ -200,14 +158,7 @@ impl Default for PaginationQuery {
             offset: Some(0),
             sort_by: None,
             sort_order: None,
-            ocr_status: None,
-            mime_types: None,
-            label_ids: None,
-            tags: None,
-            source_ids: None,
-            source_types: None,
-            created_from: None,
-            created_to: None,
+            filters: DocumentFilters::default(),
         }
     }
 }
@@ -228,6 +179,7 @@ mod tests {
     use super::*;
     use axum::extract::Query;
     use axum::http::Uri;
+    use uuid::Uuid;
 
     fn parse(qs: &str) -> Result<PaginationQuery, String> {
         let uri: Uri = format!("/api/documents?{}", qs).parse().unwrap();
@@ -248,7 +200,7 @@ mod tests {
         assert_eq!(q.offset, Some(4));
         assert_eq!(q.sort_by, Some(DocumentSortField::Filename));
         assert_eq!(q.sort_order, Some(SortOrder::Asc));
-        let filters = q.filters();
+        let filters = q.filters;
         assert_eq!(filters.label_ids, Some(vec![label]));
         assert_eq!(
             filters.source_types,
@@ -269,7 +221,7 @@ mod tests {
     #[test]
     fn plain_pagination_still_parses() {
         let q = parse("limit=10&offset=0").unwrap();
-        assert!(!q.filters().is_active());
+        assert!(!q.filters.is_active());
         assert_eq!(q.sort_by, None);
     }
 }

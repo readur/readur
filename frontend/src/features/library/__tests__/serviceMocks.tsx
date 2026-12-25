@@ -9,8 +9,16 @@
  * and calls `setupLibraryMocks()` in `beforeEach` (the global setup resets every mock).
  */
 import { vi } from 'vitest';
-import type { DocumentResponse, EnhancedDocumentResponse, Label } from '../../../types/generated';
+import type {
+  DocumentResponse,
+  EnhancedDocumentResponse,
+  Label,
+  MetadataField,
+  MetadataFieldFacet,
+  MetadataFieldType,
+} from '../../../types/generated';
 import { acknowledgeAll, flushLit } from '../../board/litStore';
+import type { MetadataFieldsLoader } from '../MetadataFieldsState';
 import { resetThumbnailLoader } from '../../document/thumbnailLoader';
 
 export const documentService = {
@@ -42,6 +50,11 @@ export const labelService = {
   getDocumentLabels: vi.fn(),
   bulkAssign: vi.fn(),
 };
+export const metadataService = {
+  listFields: vi.fn(),
+  getDocumentMetadata: vi.fn(),
+  updateDocumentMetadata: vi.fn(),
+};
 export const retryModal = vi.fn();
 
 export function apiModule() {
@@ -52,6 +65,7 @@ export function apiModule() {
     searchService,
     sharedLinksService,
     labelService,
+    metadataService,
     commentsService,
     sourcesService,
   };
@@ -90,6 +104,64 @@ export const label = (id: string, name: string, extra: Partial<Label> = {}): Lab
 });
 
 export const LABELS = [label('l-tax', 'Tax'), label('l-home', 'Home'), label('l-work', 'Work')];
+
+export const metadataField = (
+  id: string,
+  name: string,
+  field_type: MetadataFieldType,
+  options: string[] | null = null,
+): MetadataField => ({
+  id,
+  user_id: 'u1',
+  label_id: null,
+  name,
+  description: null,
+  field_type,
+  options,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+});
+
+/** An invoice's fields, one of each type. */
+export const FIELDS = {
+  supplier: metadataField('11111111-1111-4111-8111-111111111111', 'Supplier', 'text'),
+  amount: metadataField('22222222-2222-4222-8222-222222222222', 'Amount', 'number'),
+  dated: metadataField('33333333-3333-4333-8333-333333333333', 'Dated', 'date'),
+  currency: metadataField('44444444-4444-4444-8444-444444444444', 'Currency', 'select', [
+    'EUR',
+    'USD',
+    'GBP',
+  ]),
+  paid: metadataField('55555555-5555-4555-8555-555555555555', 'Paid', 'boolean'),
+};
+
+/** The page's metadata fields once they are read; override to test the other states. */
+export const loadedFields = (
+  data: MetadataField[],
+  state: Partial<MetadataFieldsLoader> = {},
+): MetadataFieldsLoader => ({
+  data,
+  error: null,
+  isLoading: false,
+  reload: async () => undefined,
+  ...state,
+});
+
+export const metadataFacet = (
+  field: MetadataField,
+  counts: Record<string, number>,
+): MetadataFieldFacet => ({
+  field_id: field.id,
+  field_name: field.name,
+  field_type: field.field_type,
+  label_id: null,
+  label_name: null,
+  values: Object.entries(counts).map(([value, count]) => ({ value, count })),
+});
+
+export const facetsResponse = (metadata_fields: MetadataFieldFacet[]) => ({
+  data: { mime_types: [], tags: [], metadata_fields },
+});
 
 export const doc = (
   id: string,
@@ -211,6 +283,7 @@ export function setupLibraryMocks() {
         { value: 'image/png', count: 1 },
       ],
       tags: [],
+      metadata_fields: [],
     },
   });
   documentService.getOcrText.mockResolvedValue({
@@ -237,6 +310,13 @@ export function setupLibraryMocks() {
   searchService.enhancedSearch.mockResolvedValue(searchResponse([]));
   searchService.getTimeline.mockResolvedValue({ data: [] });
   sharedLinksService.listByDocument.mockResolvedValue({ data: [] });
+  metadataService.getDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'd1', fields: [], values: [] },
+  });
+  metadataService.listFields.mockResolvedValue({ data: [] });
+  metadataService.updateDocumentMetadata.mockResolvedValue({
+    data: { document_id: 'd1', fields: [], values: [] },
+  });
   apiClient.get.mockImplementation((url: string) =>
     Promise.resolve({
       data: url === '/sources' ? [{ id: 's1', name: 'Office NAS', source_type: 'webdav' }] : [],

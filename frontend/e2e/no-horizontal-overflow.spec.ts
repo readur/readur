@@ -35,7 +35,11 @@ test.describe('No horizontal overflow at 390px', () => {
     const helpers = new TestHelpers(page);
 
     // One readable document with a long name, one that always fails OCR (feeds Needs attention).
-    const readable = await helpers.uploadBufferViaAPI(LONG_NAME, fs.readFileSync(resolveTestFile(TEST_FILES.test1)), 'image/png');
+    const readable = await helpers.uploadBufferViaAPI(
+      LONG_NAME,
+      fs.readFileSync(resolveTestFile(TEST_FILES.test1)),
+      'image/png',
+    );
     const broken = await helpers.uploadBufferViaAPI(
       'broken-overflow-check.pdf',
       Buffer.from(`%PDF-1.4\nnot a real pdf ${Math.random()}\n`),
@@ -60,7 +64,9 @@ test.describe('No horizontal overflow at 390px', () => {
     const row = helpers.documentRows().filter({ hasText: LONG_NAME });
     await expect(row.getByText(/^PNG$/).filter({ visible: true })).toBeVisible();
     await expect(row.getByText(/^\d+(\.\d+)? (B|KB|MB)$/).filter({ visible: true })).toBeVisible();
-    await expect(row).toHaveAccessibleDescription(/Type ?: PNG ?; Status ?: .+; Source ?: .+; Labels ?: .*; Size ?: .+; Added ?: .+;/);
+    await expect(row).toHaveAccessibleDescription(
+      /Type ?: PNG ?; Status ?: .+; Source ?: .+; Labels ?: .*; Size ?: .+; Added ?: .+;/,
+    );
 
     // The stacked row stays compact, and the name gets the width: its first line shows a real
     // stretch of the filename, not "t." or "tes…".
@@ -87,7 +93,9 @@ test.describe('No horizontal overflow at 390px', () => {
 
     // The document drawer (full width on a phone): wait for it, then measure the page.
     await page.goto(`/documents?document=${readable}`);
-    await expect(page.getByRole('dialog').getByRole('group', { name: 'Document summary' })).toBeVisible({ timeout: TIMEOUTS.medium });
+    await expect(
+      page.getByRole('dialog').getByRole('group', { name: 'Document summary' }),
+    ).toBeVisible({ timeout: TIMEOUTS.medium });
     await expectNoOverflow(page, 'document drawer');
 
     for (const [page_, section] of [
@@ -103,7 +111,11 @@ test.describe('No horizontal overflow at 390px', () => {
         expect(tab!.x).toBeGreaterThanOrEqual(0);
         expect(tab!.x + tab!.width).toBeLessThanOrEqual(390);
         if (section === 'attention') {
-          await expect(p.getByRole('grid', { name: 'Failed documents' }).getByText('broken-overflow-check.pdf')).toBeVisible({
+          await expect(
+            p
+              .getByRole('grid', { name: 'Failed documents' })
+              .getByText('broken-overflow-check.pdf'),
+          ).toBeVisible({
             timeout: TIMEOUTS.medium,
           });
         }
@@ -113,7 +125,14 @@ test.describe('No horizontal overflow at 390px', () => {
       await visit(page, `/intake?section=attention&view=${view}`);
     }
 
-    for (const path of ['/settings', '/settings/ocr', '/settings/labels', '/settings/api-keys', '/settings/appearance']) {
+    for (const path of [
+      '/settings',
+      '/settings/ocr',
+      '/settings/labels',
+      '/settings/metadata',
+      '/settings/api-keys',
+      '/settings/appearance',
+    ]) {
       await visit(page, path);
     }
   });

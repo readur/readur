@@ -15,7 +15,8 @@ use crate::{
     errors::{search::SearchError, AppError},
     mcp::{format, ReadurMcp},
     models::{
-        FacetItem, SearchFacetsResponse, SearchMode, SearchRequest, SearchResponse, UserRole,
+        DocumentFilters, FacetItem, MetadataCondition, SearchFacetsResponse, SearchMode,
+        SearchRequest, SearchResponse, UserRole,
     },
     services::search::{load_search_facets, run_basic_search, run_enhanced_search},
 };
@@ -24,15 +25,10 @@ const DEFAULT_LIMIT: u32 = 25;
 const MAX_LIMIT: u32 = 100;
 const DEFAULT_SNIPPET_LENGTH: u32 = 200;
 
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
-pub struct SearchDocumentsParams {
-    /// Text to search for in document content and OCR-extracted text (at
-    /// least 2 characters, unless a filter is given).
-    pub query: String,
-    /// Maximum number of results (default 25, max 100).
-    pub limit: Option<u32>,
-    /// Number of results to skip, for pagination (default 0).
-    pub offset: Option<u32>,
+// The filters of the document list and search tools. Not a doc comment: flattening would make it
+// the description of the whole parameter object.
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct FilterParams {
     /// Only documents with one of these MIME types, e.g. ["application/pdf"].
     pub mime_types: Option<Vec<String>>,
     /// Only documents carrying a label with one of these names.
@@ -41,6 +37,38 @@ pub struct SearchDocumentsParams {
     pub label_ids: Option<Vec<Uuid>>,
     /// Only documents with this OCR status: pending, processing, completed or failed.
     pub ocr_status: Option<String>,
+    /// Only documents whose custom metadata meets every one of these conditions (at most 10).
+    /// list_metadata_schema gives the field IDs and types. For example, unpaid invoices over 1000:
+    /// [{"field_id": "<Paid>", "op": "ne", "value": true},
+    /// {"field_id": "<Amount>", "op": "gte", "value": 1000}].
+    pub metadata: Option<Vec<MetadataCondition>>,
+}
+
+impl From<FilterParams> for DocumentFilters {
+    fn from(p: FilterParams) -> Self {
+        DocumentFilters {
+            mime_types: p.mime_types,
+            tags: p.tags,
+            label_ids: p.label_ids,
+            ocr_status: p.ocr_status,
+            metadata: p.metadata,
+            ..Default::default()
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
+pub struct SearchDocumentsParams {
+    /// Text to search for in document content and OCR-extracted text (at
+    /// least 2 characters, unless a filter is given).
+    pub query: String,
+    /// Maximum number of results (default 25, max 100).
+    pub limit: Option<u32>,
+    /// Number of results to skip, for pagination (default 0).
+    pub offset: Option<u32>,
+    #[serde(flatten)]
+    pub filters: FilterParams,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
@@ -72,6 +100,7 @@ impl From<McpSearchMode> for SearchMode {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
 pub struct EnhancedSearchParams {
     /// Text to search for in document content and OCR-extracted text (at
     /// least 2 characters, unless a filter is given).
@@ -86,19 +115,8 @@ pub struct EnhancedSearchParams {
     pub limit: Option<u32>,
     /// Number of results to skip, for pagination (default 0).
     pub offset: Option<u32>,
-    /// Only documents with one of these MIME types, e.g. ["application/pdf"].
-    pub mime_types: Option<Vec<String>>,
-    /// Only documents carrying a label with one of these names.
-    pub tags: Option<Vec<String>>,
-    /// Only documents carrying one of these label IDs.
-    pub label_ids: Option<Vec<Uuid>>,
-    /// Only documents with this OCR status: pending, processing, completed or failed.
-    pub ocr_status: Option<String>,
-}
-
-/// Empty filter lists mean "no filter", as an omitted REST query parameter does.
-fn non_empty<T>(values: Option<Vec<T>>) -> Option<Vec<T>> {
-    values.filter(|v| !v.is_empty())
+    #[serde(flatten)]
+    pub filters: FilterParams,
 }
 
 fn page(limit: Option<u32>, offset: Option<u32>) -> (i64, i64) {
@@ -113,10 +131,7 @@ impl From<SearchDocumentsParams> for SearchRequest {
             query: p.query,
             limit: Some(limit),
             offset: Some(offset),
-            mime_types: non_empty(p.mime_types),
-            tags: non_empty(p.tags),
-            label_ids: non_empty(p.label_ids),
-            ocr_status: p.ocr_status,
+            filters: p.filters.into(),
             ..Default::default()
         }
     }
@@ -135,10 +150,7 @@ impl From<EnhancedSearchParams> for SearchRequest {
             search_mode: p.search_mode.map(Into::into),
             include_snippets: p.include_snippets,
             snippet_length: Some(i32::try_from(snippet_length).unwrap_or(i32::MAX)),
-            mime_types: non_empty(p.mime_types),
-            tags: non_empty(p.tags),
-            label_ids: non_empty(p.label_ids),
-            ocr_status: p.ocr_status,
+            filters: p.filters.into(),
             ..Default::default()
         }
     }
@@ -149,7 +161,6 @@ impl From<EnhancedSearchParams> for SearchRequest {
 fn search_failure(tool: &str, error: SearchError) -> Result<CallToolResult, McpError> {
     if error.status_code().is_client_error() {
         let message = match error {
-            SearchError::InvalidSyntax { details } => details,
             SearchError::QueryTooShort { .. } => format!(
                 "{}, or give a filter such as mime_types to list matching documents.",
                 error.user_message()
@@ -208,7 +219,8 @@ fn format_results(heading: &str, request: &SearchRequest, response: &SearchRespo
 impl ReadurMcp {
     #[tool(
         description = "Search documents by text in their content and OCR-extracted text, newest first. \
-Optionally filter by MIME type, label name (tags), label ID or OCR status. Returns matching documents \
+Optionally filter by MIME type, label name (tags), label ID, OCR status or custom metadata \
+(metadata: conditions on field values; see list_metadata_schema). Returns matching documents \
 with IDs you can pass to get_document or get_document_ocr_text. Use enhanced_search for relevance \
 ranking, match snippets and phrase/fuzzy/boolean matching.",
         annotations(
@@ -265,7 +277,8 @@ filters as search_documents.",
 
     #[tool(
         description = "List filter values for searching: the MIME types of the documents you can \
-search (with counts), and every label you own with how many of those documents carry it. \
+search (with counts), every label you own with how many of those documents carry it, and the \
+values in use for your select and boolean metadata fields (with the label each field belongs to). \
 Labels with no documents are listed separately; filtering on them finds nothing.",
         annotations(
             title = "Get Search Facets",
@@ -321,13 +334,39 @@ fn facets_text(facets: &SearchFacetsResponse, is_admin: bool) -> String {
             names.join(", ")
         ));
     }
+
+    lines.push("Your filterable metadata fields (select and boolean):".to_string());
+    if facets.metadata_fields.is_empty() {
+        lines.push("  (none with values)".to_string());
+    }
+    for field in &facets.metadata_fields {
+        let scope = match field.label_name.as_deref() {
+            Some(label_name) => format!("label {label_name}"),
+            None => "all documents".to_string(),
+        };
+        lines.push(format!(
+            "  - {} [{}] (ID: {}, {})",
+            field.field_name,
+            field.field_type.as_str(),
+            field.field_id,
+            scope
+        ));
+        lines.extend(
+            field
+                .values
+                .iter()
+                .map(|value| format!("    {}", line(value))),
+        );
+    }
     lines.join("\n")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::MetadataFieldType;
     use crate::services::search::MAX_SNIPPET_LENGTH;
+    use serde_json::json;
 
     fn item(value: &str, count: i64) -> FacetItem {
         FacetItem {
@@ -368,12 +407,12 @@ mod tests {
     }
 
     #[test]
-    fn filter_lists_over_50_items_are_a_tool_validation_error() {
+    fn oversized_filter_lists_are_a_tool_validation_error() {
         use crate::services::search::validate_search_request;
         let many = |n: usize| (0..n).map(|i| format!("v{i}")).collect::<Vec<_>>();
         let ids = |n: usize| (0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>();
         let params = [
-            serde_json::json!({ "query": "invoice", "mime_types": many(51) }),
+            serde_json::json!({ "query": "invoice", "mime_types": many(201) }),
             serde_json::json!({ "query": "invoice", "tags": many(51) }),
             serde_json::json!({ "query": "invoice", "label_ids": ids(51) }),
         ];
@@ -403,10 +442,42 @@ mod tests {
     }
 
     #[test]
+    fn metadata_conditions_are_explained_by_the_schema() {
+        let schema = serde_json::to_value(schemars::schema_for!(SearchDocumentsParams)).unwrap();
+        let metadata = &schema["properties"]["metadata"];
+        assert_eq!(metadata["items"]["$ref"], "#/$defs/MetadataCondition");
+        assert!(metadata["description"]
+            .as_str()
+            .unwrap()
+            .contains("list_metadata_schema"));
+
+        let condition = &schema["$defs"]["MetadataCondition"];
+        assert_eq!(condition["required"], json!(["field_id", "op"]));
+        let value = &condition["properties"]["value"];
+        assert_eq!(value["type"], json!(["string", "number", "boolean"]));
+        assert!(value["description"]
+            .as_str()
+            .unwrap()
+            .contains("YYYY-MM-DD"));
+
+        let ops: Vec<_> = schema["$defs"]["MetadataOp"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|op| {
+                assert!(op["description"].is_string(), "{op}");
+                op["const"].as_str().unwrap()
+            })
+            .collect();
+        assert_eq!(ops, ["eq", "ne", "contains", "gte", "lte", "empty"]);
+    }
+
+    #[test]
     fn unused_labels_are_listed_separately() {
         let facets = SearchFacetsResponse {
             mime_types: vec![item("application/pdf", 3)],
             tags: vec![item("Invoices", 2), item("Empty", 0)],
+            metadata_fields: vec![],
         };
         let text = facets_text(&facets, false);
         assert!(text.contains("  - Invoices (2 documents)"), "{text}");
@@ -426,9 +497,49 @@ mod tests {
         let facets = SearchFacetsResponse {
             mime_types: vec![],
             tags: vec![item("Old", 0)],
+            metadata_fields: vec![],
         };
         let text = facets_text(&facets, true);
         assert!(text.contains("MIME types (all users' documents)"), "{text}");
         assert!(text.contains("(none on any document)"), "{text}");
+    }
+
+    #[test]
+    fn metadata_values_are_listed_with_their_scope_for_filtering() {
+        let label_id = Uuid::new_v4();
+        let field_id = Uuid::new_v4();
+        let facets = SearchFacetsResponse {
+            mime_types: vec![],
+            tags: vec![],
+            metadata_fields: vec![
+                crate::models::MetadataFieldFacet {
+                    field_id,
+                    field_name: "Pagada".to_string(),
+                    field_type: MetadataFieldType::Boolean,
+                    label_id: Some(label_id),
+                    label_name: Some("Factura".to_string()),
+                    values: vec![item("true", 1), item("false", 2)],
+                },
+                crate::models::MetadataFieldFacet {
+                    field_id: Uuid::new_v4(),
+                    field_name: "Moneda".to_string(),
+                    field_type: MetadataFieldType::Select,
+                    label_id: None,
+                    label_name: None,
+                    values: vec![item("EUR", 3)],
+                },
+            ],
+        };
+        let text = facets_text(&facets, false);
+        assert!(
+            text.contains(&format!(
+                "- Pagada [boolean] (ID: {field_id}, label Factura)"
+            )),
+            "{text}"
+        );
+        assert!(text.contains("- Moneda [select] (ID: "), "{text}");
+        assert!(text.contains(", all documents)"), "{text}");
+        assert!(text.contains("- true (1 document)"), "{text}");
+        assert!(text.contains("- false (2 documents)"), "{text}");
     }
 }

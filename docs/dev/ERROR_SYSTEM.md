@@ -12,6 +12,7 @@ Most route handlers return `Result<_, SomeError>`, where `SomeError` is one of t
 | `UserError` | `src/errors/user.rs` | `src/routes/users.rs` |
 | `SourceError` | `src/errors/source.rs` | `src/routes/sources/`, source error tracking, WebDAV sync |
 | `LabelError` | `src/errors/label.rs` | `src/routes/labels.rs`, MCP label tools |
+| `MetadataError` | `src/errors/metadata.rs` | `src/routes/metadata.rs`, MCP metadata tools |
 | `SettingsError` | `src/errors/settings.rs` | `src/routes/settings.rs` |
 | `SearchError` | `src/errors/search.rs` | `src/routes/search.rs`, `src/services/search.rs`, MCP search tool |
 | `CommentError` | `src/errors/comment.rs` | `src/routes/comments.rs` |
@@ -47,7 +48,7 @@ Categories (`ErrorCategory`): `PdfProcessing`, `OcrProcessing`, `Database`, `Net
 
 ## Response bodies
 
-`AppError` types:
+Every error has the same body (`ApiErrorBody` in `src/errors/mod.rs`):
 
 ```json
 {
@@ -59,19 +60,7 @@ Categories (`ErrorCategory`): `PdfProcessing`, `OcrProcessing`, `Database`, `Net
 
 `error` is `user_message()`, which never contains internal details for server-side failures (for example `ApiError::InternalServerError` always says `An internal error occurred`).
 
-`DocumentError` has its own `IntoResponse` with a different shape: the code is in `error_code`, and a timestamp and a random request ID are added:
-
-```json
-{
-  "error": "Document not found",
-  "status": 404,
-  "error_code": "UPLOAD_NOT_FOUND",
-  "timestamp": "2026-03-01T10:00:00+00:00",
-  "request_id": "6f1c2a52-3d1e-4c8e-9a3b-0f8b2c6d7e41"
-}
-```
-
-Its server-side variants take a `&'static str`, so a raw database or storage error cannot be formatted into the message; log the underlying error where it is caught.
+`DocumentError` has its own `IntoResponse`, which does not go through the error manager. Its server-side variants take a `&'static str`, so a raw database or storage error cannot be formatted into the message; log the underlying error where it is caught.
 
 ## Using an error type in a handler
 
@@ -95,7 +84,7 @@ The handler signature is `Result<Json<...>, UserError>`. When adding a new varia
 ## Error code conventions
 
 - Codes are upper-case with underscores.
-- Each type uses its own prefix: USER_, SOURCE_, LABEL_, SETTINGS_, SEARCH_, COMMENT_, API_KEY_, SHARED_LINK_. `ApiError` codes have no prefix. `DocumentError` codes start with UPLOAD_, except INVALID_QUERY.
+- Each type uses its own prefix: USER_, SOURCE_, LABEL_, METADATA_, SETTINGS_, SEARCH_, COMMENT_, API_KEY_, SHARED_LINK_. `ApiError` codes have no prefix. `DocumentError` codes start with UPLOAD_, except INVALID_QUERY.
 - A code is part of the API contract: clients may match on it, so do not rename existing codes.
 
 ## Error code reference
@@ -175,6 +164,26 @@ The complete list, taken from the `error_code` and `status_code` implementations
 | `LABEL_DELETE_RESTRICTED` | 409 |
 | `LABEL_INVALID_ASSIGNMENT` | 400 |
 | `LABEL_RESERVED_NAME` | 409 |
+
+### MetadataError (`src/errors/metadata.rs`)
+
+| Code | HTTP status |
+|------|-------------|
+| `METADATA_LABEL_NOT_FOUND` | 404 |
+| `METADATA_FIELD_NOT_FOUND` | 404 |
+| `METADATA_DOCUMENT_NOT_FOUND` | 404 |
+| `METADATA_DUPLICATE_FIELD_NAME` | 409 |
+| `METADATA_INVALID_FIELD_NAME` | 400 |
+| `METADATA_DESCRIPTION_TOO_LONG` | 400 |
+| `METADATA_INVALID_OPTIONS` | 400 |
+| `METADATA_OPTION_IN_USE` | 409 |
+| `METADATA_MAX_FIELDS_REACHED` | 409 |
+| `METADATA_INVALID_VALUE` | 400 |
+| `METADATA_DUPLICATE_FIELD_VALUE` | 400 |
+| `METADATA_FIELD_NOT_APPLICABLE` | 400 |
+| `METADATA_TOO_MANY_VALUES` | 400 |
+| `METADATA_TOO_MANY_DOCUMENTS` | 400 |
+| `METADATA_INTERNAL_ERROR` | 500 |
 
 ### SettingsError (`src/errors/settings.rs`)
 

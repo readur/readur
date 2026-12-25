@@ -13,6 +13,7 @@ pub mod documents;
 pub mod ignored_files;
 pub mod images;
 pub mod labels;
+pub mod metadata;
 pub mod notifications;
 pub mod ocr_retry;
 pub mod sanitize;

@@ -1,9 +1,14 @@
+use std::{fmt::Display, str::FromStr};
+
 use chrono::{DateTime, Utc};
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::metadata_filter::{
+    deserialize_metadata_conditions, validate_metadata_conditions, MetadataCondition,
+};
 use super::responses::EnhancedDocumentResponse;
 
 /// Maximum length for comma-separated query parameters (DoS protection)
@@ -11,70 +16,84 @@ const MAX_COMMA_SEPARATED_LENGTH: usize = 2000;
 /// Maximum number of items in a comma-separated list (DoS protection)
 const MAX_COMMA_SEPARATED_ITEMS: usize = 50;
 
-/// Deserializes a comma-separated string into Vec<String>.
-///
-/// Handles: "a,b,c" -> vec!["a", "b", "c"]
-/// - Trims whitespace from each value
-/// - Filters empty values
-/// - Returns None if result is empty or input exceeds limits
-pub(crate) fn deserialize_comma_separated<'de, D>(
-    deserializer: D,
-) -> Result<Option<Vec<String>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt: Option<String> = Option::deserialize(deserializer)?;
-    Ok(opt.and_then(|s| {
-        // DoS protection: reject overly long inputs
-        if s.len() > MAX_COMMA_SEPARATED_LENGTH {
-            return None;
-        }
-
-        let vec: Vec<String> = s
-            .split(',')
-            .map(|x| x.trim().to_string())
-            .filter(|x| !x.is_empty())
-            .take(MAX_COMMA_SEPARATED_ITEMS)
-            .collect();
-
-        if vec.is_empty() {
-            None
-        } else {
-            Some(vec)
-        }
-    }))
+/// The most values and bytes a list filter takes. `mime_types` takes more: the library's type
+/// groups expand to every matching type in the user's documents, and Office types have long names.
+fn list_limits(parameter: &str) -> (usize, usize) {
+    match parameter {
+        "mime_types" => (200, 8000),
+        _ => (MAX_COMMA_SEPARATED_ITEMS, MAX_COMMA_SEPARATED_LENGTH),
+    }
 }
 
-/// Deserializes a comma-separated string into Vec<Uuid>.
-///
-/// Unlike `deserialize_comma_separated`, invalid input is an error rather than
-/// being silently dropped: an unparseable UUID, an overly long value or too
-/// many items all fail deserialization (surfaced as HTTP 400 by the extractor).
-pub(crate) fn deserialize_comma_separated_uuids<'de, D>(
-    deserializer: D,
-) -> Result<Option<Vec<Uuid>>, D::Error>
+/// Refuses a list filter with too many values, naming its parameter.
+fn check_list_size(parameter: &str, size: usize) -> Result<(), String> {
+    let (max_items, _) = list_limits(parameter);
+    if size > max_items {
+        return Err(format!("{parameter} accepts at most {max_items} values"));
+    }
+    Ok(())
+}
+
+/// Reads a comma-separated string, trimming the items and skipping empty ones; `None` if none are
+/// left. A malformed item or a list over the limits is an error (HTTP 400) naming the parameter:
+/// dropping or shortening the filter would show documents it was meant to exclude, or hide others.
+fn comma_separated<'de, D, T>(parameter: &str, value: D) -> Result<Option<Vec<T>>, D::Error>
 where
     D: Deserializer<'de>,
+    T: FromStr<Err: Display>,
 {
-    let opt: Option<String> = Option::deserialize(deserializer)?;
-    let Some(s) = opt else {
+    let Some(text) = named(parameter, Option::<String>::deserialize(value))? else {
         return Ok(None);
     };
-    if s.len() > MAX_COMMA_SEPARATED_LENGTH {
-        return Err(D::Error::custom("UUID list parameter is too long"));
+    let (_, max_bytes) = list_limits(parameter);
+    if text.len() > max_bytes {
+        return Err(D::Error::custom(format_args!(
+            "{parameter} is longer than {max_bytes} bytes"
+        )));
     }
+    let items: Vec<T> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|e| D::Error::custom(format_args!("{parameter}: {e}")))?;
+    check_list_size(parameter, items.len()).map_err(D::Error::custom)?;
+    Ok((!items.is_empty()).then_some(items))
+}
 
-    let mut ids = Vec::new();
-    for part in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        if ids.len() >= MAX_COMMA_SEPARATED_ITEMS {
-            return Err(D::Error::custom("UUID list parameter has too many items"));
-        }
-        let id = Uuid::parse_str(part)
-            .map_err(|_| D::Error::custom("UUID list parameter contains an invalid UUID"))?;
-        ids.push(id);
-    }
+/// Names the query parameter in a parse error; serde does not know it for a flattened field.
+fn named<T, E: serde::de::Error>(parameter: &str, result: Result<T, E>) -> Result<T, E> {
+    result.map_err(|e| E::custom(format_args!("{parameter}: {e}")))
+}
 
-    Ok(if ids.is_empty() { None } else { Some(ids) })
+// `deserialize_with` takes a path and no arguments, hence one function per name.
+fn mime_types<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("mime_types", value)
+}
+
+fn label_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
+    comma_separated("label_ids", value)
+}
+
+fn tags<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("tags", value)
+}
+
+fn source_ids<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<Uuid>>, D::Error> {
+    comma_separated("source_ids", value)
+}
+
+fn source_types<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Vec<String>>, D::Error> {
+    comma_separated("source_types", value)
+}
+
+fn created_from<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    named("created_from", Option::deserialize(value))
+}
+
+fn created_to<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    named("created_to", Option::deserialize(value))
 }
 
 /// Whitelisted columns that document lists and searches can be sorted by.
@@ -141,25 +160,46 @@ pub const FILTERABLE_OCR_STATUSES: [&str; 4] = ["pending", "processing", "comple
 
 /// Filters shared by the document list and search endpoints.
 ///
-/// All values are passed to SQL as bind parameters only.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, TS)]
-#[ts(export)]
+/// The endpoints flatten this struct into their query parameters. A flattened field is only read
+/// from a query string if it deserializes from a string, so numbers and booleans do not belong
+/// here. All values are passed to SQL as bind parameters only.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, TS, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[ts(export, optional_fields)]
 pub struct DocumentFilters {
-    /// OCR status: pending (also matches documents with no status), processing, completed, failed
+    /// Filter by OCR status: pending (also matches documents with no status), processing, completed, failed
     pub ocr_status: Option<String>,
-    /// Match any of these MIME types
+    /// Filter by MIME types (comma-separated, matches any), e.g. "application/pdf,image/png"
+    #[serde(default, deserialize_with = "mime_types")]
+    #[ts(optional = nullable, type = "string")]
     pub mime_types: Option<Vec<String>>,
-    /// Match documents carrying any of these label IDs
+    /// Filter by label IDs (comma-separated UUIDs, matches any)
+    #[serde(default, deserialize_with = "label_ids")]
+    #[ts(optional = nullable, type = "string")]
     pub label_ids: Option<Vec<Uuid>>,
-    /// Match documents carrying any label with one of these names (legacy `tags` filter)
+    /// Filter by label names (comma-separated, matches any)
+    #[serde(default, deserialize_with = "tags")]
+    #[ts(optional = nullable, type = "string")]
     pub tags: Option<Vec<String>>,
-    /// Match documents ingested from any of these sources
+    /// Filter by source IDs (comma-separated UUIDs, matches any)
+    #[serde(default, deserialize_with = "source_ids")]
+    #[ts(optional = nullable, type = "string")]
     pub source_ids: Option<Vec<Uuid>>,
-    /// Match any of these source types; `direct_upload` also matches documents without a source
+    /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
+    #[serde(default, deserialize_with = "source_types")]
+    #[ts(optional = nullable, type = "string")]
     pub source_types: Option<Vec<String>>,
-    /// Only documents created at or after this instant
+    /// Filter by custom metadata: a JSON array of up to 10 `MetadataCondition`s that must all
+    /// match, e.g. `[{"field_id":"...","op":"gte","value":1000}]`
+    #[serde(default, deserialize_with = "deserialize_metadata_conditions")]
+    #[ts(optional = nullable, type = "string")]
+    #[param(value_type = Option<String>)]
+    pub metadata: Option<Vec<MetadataCondition>>,
+    /// Only documents created at or after this RFC 3339 timestamp
+    #[serde(default, deserialize_with = "created_from")]
     pub created_from: Option<DateTime<Utc>>,
-    /// Only documents created at or before this instant
+    /// Only documents created at or before this RFC 3339 timestamp
+    #[serde(default, deserialize_with = "created_to")]
     pub created_to: Option<DateTime<Utc>>,
 }
 
@@ -179,11 +219,14 @@ impl DocumentFilters {
                 return Err("created_from must not be later than created_to".to_string());
             }
         }
+        if let Some(conditions) = self.metadata.as_deref() {
+            validate_metadata_conditions(conditions)?;
+        }
         self.check_list_sizes()
     }
 
-    /// Every list filter holds at most `MAX_COMMA_SEPARATED_ITEMS` values. REST query strings
-    /// are already cut there when parsed; this holds callers that build filters directly (MCP).
+    /// Query strings are already checked when parsed; this holds callers that build filters
+    /// directly (MCP).
     fn check_list_sizes(&self) -> Result<(), String> {
         fn count<T>(v: &Option<Vec<T>>) -> usize {
             v.as_ref().map_or(0, Vec::len)
@@ -195,12 +238,9 @@ impl DocumentFilters {
             ("source_ids", count(&self.source_ids)),
             ("source_types", count(&self.source_types)),
         ];
-        match lists.iter().find(|(_, n)| *n > MAX_COMMA_SEPARATED_ITEMS) {
-            Some((name, _)) => Err(format!(
-                "{name} accepts at most {MAX_COMMA_SEPARATED_ITEMS} values"
-            )),
-            None => Ok(()),
-        }
+        lists
+            .into_iter()
+            .try_for_each(|(parameter, size)| check_list_size(parameter, size))
     }
 
     /// True when at least one filter is set.
@@ -214,6 +254,7 @@ impl DocumentFilters {
             || non_empty(&self.tags)
             || non_empty(&self.source_ids)
             || non_empty(&self.source_types)
+            || non_empty(&self.metadata)
             || self.created_from.is_some()
             || self.created_to.is_some()
     }
@@ -226,14 +267,6 @@ pub struct SearchRequest {
     #[serde(default)]
     #[ts(optional = nullable)]
     pub query: String,
-    /// Filter by specific tags (label names)
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub tags: Option<Vec<String>>,
-    /// Filter by MIME types (e.g., "application/pdf", "image/png")
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub mime_types: Option<Vec<String>>,
     /// Maximum number of results to return (default: 25)
     pub limit: Option<i64>,
     /// Number of results to skip for pagination (default: 0)
@@ -249,40 +282,9 @@ pub struct SearchRequest {
     pub sort_by: Option<DocumentSortField>,
     /// Sort direction (default: desc)
     pub sort_order: Option<SortOrder>,
-    /// Filter by OCR status: pending, processing, completed, failed
-    pub ocr_status: Option<String>,
-    /// Filter by label IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub label_ids: Option<Vec<Uuid>>,
-    /// Filter by source IDs (comma-separated UUIDs, matches any)
-    #[serde(default, deserialize_with = "deserialize_comma_separated_uuids")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_ids: Option<Vec<Uuid>>,
-    /// Filter by source types (comma-separated); `direct_upload` also matches documents without a source
-    #[serde(default, deserialize_with = "deserialize_comma_separated")]
-    #[ts(optional = nullable, type = "string")]
-    pub source_types: Option<Vec<String>>,
-    /// Only documents created at or after this RFC 3339 timestamp
-    pub created_from: Option<DateTime<Utc>>,
-    /// Only documents created at or before this RFC 3339 timestamp
-    pub created_to: Option<DateTime<Utc>>,
-}
-
-impl SearchRequest {
-    /// Collects the filter parameters of this request.
-    pub fn filters(&self) -> DocumentFilters {
-        DocumentFilters {
-            ocr_status: self.ocr_status.clone(),
-            mime_types: self.mime_types.clone(),
-            label_ids: self.label_ids.clone(),
-            tags: self.tags.clone(),
-            source_ids: self.source_ids.clone(),
-            source_types: self.source_types.clone(),
-            created_from: self.created_from,
-            created_to: self.created_to,
-        }
-    }
+    #[serde(flatten)]
+    #[param(ignore)]
+    pub filters: DocumentFilters,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema, TS)]
@@ -379,11 +381,30 @@ pub struct FacetItem {
     pub count: i64,
 }
 
+/// Values present on documents for one filterable metadata field (`select` or `boolean`).
+#[derive(Debug, Serialize, Deserialize, ToSchema, TS)]
+#[ts(export)]
+pub struct MetadataFieldFacet {
+    pub field_id: Uuid,
+    pub field_name: String,
+    pub field_type: crate::models::metadata::MetadataFieldType,
+    /// The label this field belongs to; null for a general field.
+    #[serde(default)]
+    pub label_id: Option<Uuid>,
+    /// Name of that label, when the field belongs to one.
+    #[serde(default)]
+    pub label_name: Option<String>,
+    pub values: Vec<FacetItem>,
+}
+
 #[derive(Debug, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export)]
 pub struct SearchFacetsResponse {
     pub mime_types: Vec<FacetItem>,
     pub tags: Vec<FacetItem>,
+    /// The caller's `select` and `boolean` metadata fields with the values in use.
+    #[serde(default)]
+    pub metadata_fields: Vec<MetadataFieldFacet>,
 }
 
 /// Number of search matches created in one UTC calendar month
@@ -449,9 +470,9 @@ mod sort_filter_tests {
         let a = Uuid::new_v4();
         let b = Uuid::new_v4();
         let req = parse(&format!("label_ids={},%20{}&source_ids={}", a, b, b)).unwrap();
-        assert_eq!(req.label_ids, Some(vec![a, b]));
-        assert_eq!(req.source_ids, Some(vec![b]));
-        assert!(req.filters().is_active());
+        assert_eq!(req.filters.label_ids, Some(vec![a, b]));
+        assert_eq!(req.filters.source_ids, Some(vec![b]));
+        assert!(req.filters.is_active());
     }
 
     #[test]
@@ -462,11 +483,28 @@ mod sort_filter_tests {
     }
 
     #[test]
-    fn rejects_oversized_uuid_lists() {
-        let many: Vec<String> = (0..MAX_COMMA_SEPARATED_ITEMS + 1)
-            .map(|_| Uuid::new_v4().to_string())
-            .collect();
-        assert!(parse(&format!("label_ids={}", many.join(","))).is_err());
+    fn oversized_lists_are_refused_by_name_and_never_cut() {
+        let id = Uuid::new_v4().to_string();
+        for (parameter, item) in [
+            ("mime_types", "a/b"),
+            ("label_ids", &id),
+            ("tags", "tax"),
+            ("source_ids", &id),
+            ("source_types", "s3"),
+        ] {
+            let list = |items: usize| format!("{parameter}={}", vec![item; items].join(","));
+            let (max_items, max_bytes) = list_limits(parameter);
+            let filters = parse(&list(max_items)).unwrap().filters;
+            assert!(filters.is_active(), "{parameter}");
+            assert!(filters.validate().is_ok(), "{parameter}");
+
+            let long = format!("{parameter}={}", "x".repeat(max_bytes + 1));
+            for query in [list(max_items + 1), long] {
+                let error = parse(&query).unwrap_err();
+                assert!(error.contains(parameter), "{error}");
+            }
+        }
+        assert_eq!(parse("tags=%20,,").unwrap().filters.tags, None);
     }
 
     #[test]
@@ -476,7 +514,7 @@ mod sort_filter_tests {
              &created_from=2026-01-01T00:00:00Z&created_to=2026-02-01T00:00:00Z",
         )
         .unwrap();
-        let filters = req.filters();
+        let filters = req.filters;
         assert_eq!(
             filters.source_types,
             Some(vec!["direct_upload".to_string(), "webdav".to_string()])
@@ -490,7 +528,14 @@ mod sort_filter_tests {
             "2026-01-01T00:00:00+00:00"
         );
         assert!(filters.validate().is_ok());
-        assert!(parse("created_from=yesterday").is_err());
+    }
+
+    #[test]
+    fn a_malformed_filter_is_named_in_the_error() {
+        for parameter in ["label_ids", "source_ids", "created_from", "created_to"] {
+            let error = parse(&format!("{parameter}=nope")).unwrap_err();
+            assert!(error.contains(parameter), "{error}");
+        }
     }
 
     #[test]
@@ -516,47 +561,71 @@ mod sort_filter_tests {
     }
 
     #[test]
-    fn validate_caps_every_filter_list_at_50_items() {
+    fn validate_caps_every_filter_list() {
         let strings = |n: usize| Some((0..n).map(|i| format!("v{i}")).collect::<Vec<_>>());
         let ids = |n: usize| Some((0..n).map(|_| Uuid::new_v4()).collect::<Vec<_>>());
-        for n in [50, 51] {
-            let cases = [
-                DocumentFilters {
-                    mime_types: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    tags: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    source_types: strings(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    label_ids: ids(n),
-                    ..Default::default()
-                },
-                DocumentFilters {
-                    source_ids: ids(n),
-                    ..Default::default()
-                },
-            ];
-            for filters in cases {
-                assert_eq!(
-                    filters.validate().is_ok(),
-                    n == 50,
-                    "{n} items: {filters:?}"
-                );
+        let with = |parameter: &str, n: usize| {
+            let mut filters = DocumentFilters::default();
+            match parameter {
+                "mime_types" => filters.mime_types = strings(n),
+                "tags" => filters.tags = strings(n),
+                "source_types" => filters.source_types = strings(n),
+                "label_ids" => filters.label_ids = ids(n),
+                "source_ids" => filters.source_ids = ids(n),
+                _ => unreachable!(),
             }
+            filters
+        };
+        for (parameter, max) in [
+            ("mime_types", 200),
+            ("tags", 50),
+            ("source_types", 50),
+            ("label_ids", 50),
+            ("source_ids", 50),
+        ] {
+            assert!(with(parameter, max).validate().is_ok(), "{parameter}");
+            assert!(with(parameter, max + 1).validate().is_err(), "{parameter}");
         }
     }
 
     #[test]
     fn empty_request_has_no_filters() {
         let req = parse("query=hello").unwrap();
-        assert!(!req.filters().is_active());
+        assert!(!req.filters.is_active());
         assert_eq!(req.sort_by, None);
+    }
+
+    #[test]
+    fn metadata_conditions_are_filters_of_their_own() {
+        let field = Uuid::new_v4();
+        let list = format!(r#"[{{"field_id":"{field}","op":"gte","value":1000}}]"#);
+        let query: String = url::form_urlencoded::byte_serialize(list.as_bytes()).collect();
+        let filters = parse(&format!("metadata={query}&limit=5")).unwrap().filters;
+        let conditions = filters.metadata.as_deref().unwrap();
+        assert_eq!(conditions.len(), 1);
+        assert_eq!(conditions[0].field_id, field);
+        assert!(filters.is_active());
+        assert!(filters.validate().is_ok());
+
+        let none = parse("metadata=%5B%5D").unwrap().filters;
+        assert!(!none.is_active());
+        for malformed in [
+            "metadata=",
+            "metadata=nope",
+            "metadata=null",
+            "metadata=%7B%7D",
+        ] {
+            assert!(parse(malformed).is_err(), "{malformed}");
+        }
+    }
+
+    #[test]
+    fn numbers_outside_the_filters_still_parse() {
+        let req = parse("limit=5&offset=10&include_snippets=false&tags=a,b").unwrap();
+        assert_eq!((req.limit, req.offset), (Some(5), Some(10)));
+        assert_eq!(req.include_snippets, Some(false));
+        assert_eq!(req.filters.tags.unwrap(), ["a", "b"]);
+        assert!(parse("limit=five").is_err());
     }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type Key } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type Key } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { RetryHistoryModal } from '../../../components/RetryHistoryModal';
@@ -6,6 +6,7 @@ import { documentService } from '../../../services/api';
 import {
   Button,
   EmptyState,
+  Notice,
   Skeleton,
   SlideOver,
   SplitHandle,
@@ -16,10 +17,15 @@ import {
   TruncatedText,
   useToast,
 } from '../../../ui';
+import { useAuth } from '../../../contexts/AuthContext';
+import type { DocumentMetadataValueInput } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
 import type { LabelData } from '../../labels';
+import { notifyMetadataChanged } from '../../metadata/metadataData';
 import { CommentsPanel, useComments } from '../comments/CommentsPanel';
 import { DocumentDetails } from '../details/DocumentDetails';
+import { useDocumentMetadata } from '../hooks/useDocumentMetadata';
+import { useMetadataDraft } from '../hooks/useMetadataDraft';
 import { DeleteDocumentDialog, ProcessedImageDialog } from '../DocumentDialogs';
 import { saveBlob } from '../download';
 import { fileKind } from '../format';
@@ -38,11 +44,16 @@ import {
 } from './DocumentDrawerContext';
 import { DrawerActions, DrawerHead } from './DrawerHead';
 import { DrawerLabels } from './DrawerLabels';
+import { UnsavedChangesGuard, useUnsavedChanges, type ConfirmLeave } from './UnsavedChanges';
 import { PREVIEW_MIN, usePreviewHeight } from './usePreviewHeight';
 import { ocrRetryOutcome } from '../../../lib/ocrRetry';
 import styles from './DocumentDrawer.module.css';
 
-export type DocumentTab = 'text' | 'details' | 'comments' | 'links';
+// Metadata editors are only needed when a document has metadata fields; loading them lazily
+// keeps opening other documents light.
+const DocumentMetadataEditor = lazy(() => import('../details/DocumentMetadataEditor'));
+
+export type DocumentTab = 'text' | 'details' | 'metadata' | 'comments' | 'links';
 
 /** Stepping through records waits this long before loading a preview, so ↑/↓ stays light. */
 export const PREVIEW_DELAY_MS = 200;
@@ -58,9 +69,30 @@ export interface DocumentDrawerProps {
 
 /**
  * Everything about one document in a drawer over the current page: status, facts and actions,
- * labels, the file itself, then its text, details, comments and share links in tabs.
+ * labels, the file itself, then its text, details, metadata, comments and share links in tabs.
  */
-export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerProps) {
+export function DocumentDrawer({ id, isOpen, ...rest }: DocumentDrawerProps) {
+  return (
+    <UnsavedChangesGuard target={isOpen ? id : null}>
+      {(shown, confirmLeave) => (
+        <DrawerPanel
+          id={shown ?? id}
+          isOpen={shown !== null}
+          confirmLeave={confirmLeave}
+          {...rest}
+        />
+      )}
+    </UnsavedChangesGuard>
+  );
+}
+
+function DrawerPanel({
+  id,
+  isOpen,
+  onClose,
+  onStep,
+  confirmLeave,
+}: DocumentDrawerProps & { confirmLeave: ConfirmLeave }) {
   const { t } = useTranslation();
   const list = useDocumentList();
   const [tab, setTab] = useState<DocumentTab>('text');
@@ -77,22 +109,21 @@ export function DocumentDrawer({ id, isOpen, onClose, onStep }: DocumentDrawerPr
   }, [isOpen]);
 
   const index = list ? list.ids.indexOf(id) : -1;
-  const onNavigate =
-    list && index >= 0
-      ? (direction: 'previous' | 'next') => {
-          const next = list.ids[index + (direction === 'next' ? 1 : -1)];
-          if (next) onStep(next);
-        }
-      : undefined;
-
   const name = title ?? list?.peek?.(id)?.name ?? t('document.drawer.title', 'Document');
 
   return (
     <SlideOver
       title={<TruncatedText>{name}</TruncatedText>}
       isOpen={isOpen}
-      onOpenChange={(open) => !open && onClose()}
-      onNavigate={onNavigate}
+      onOpenChange={(open) => !open && confirmLeave(onClose)}
+      onNavigate={
+        list && index >= 0
+          ? (direction) => {
+              const next = list.ids[index + (direction === 'next' ? 1 : -1)];
+              if (next) confirmLeave(() => onStep(next));
+            }
+          : undefined
+      }
       resizable
       storageKey="document"
       defaultShare={0.6}
@@ -141,10 +172,33 @@ function DocumentBody({
   const [awaitingRetry, setAwaitingRetry] = useState(false);
   const { document: doc, state, refresh, reload } = useDocument(id, awaitingRetry);
   const { ocr, state: ocrLoad } = useOcrText(doc);
+  const { user } = useAuth();
   const labels = useDocumentLabels(id);
+  const metadataState = useDocumentMetadata(id);
+  const metadata = metadataState.metadata;
+  // The document's labels first: on someone else's document they are not in the catalogue.
+  const labelNames = useMemo(
+    () => [...labels.labels, ...labels.available],
+    [labels.labels, labels.available],
+  );
+  const metadataDraft = useMetadataDraft(metadataState, labelNames);
+  useUnsavedChanges(metadataDraft.isDirty);
+  const isOwner = Boolean(user && doc && user.id === doc.user_id);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
+
+  // Null once this document is no longer shown.
+  const visibleTab = useRef<DocumentTab | null>(tab);
+  useEffect(() => {
+    visibleTab.current = tab;
+    return () => {
+      visibleTab.current = null;
+    };
+  }, [tab]);
+  // Tabs with forms stay mounted once opened: a half-typed date or comment lives only in its input.
+  const opened = useRef(new Set<DocumentTab>());
+  opened.current.add(tab);
 
   const [retrying, setRetrying] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -306,7 +360,10 @@ function DocumentBody({
   const saveLabels = async (next: LabelData[]) => {
     list?.onChanged?.(doc.id, { labels: next });
     const result = await labels.save(next);
-    if (result.ok) return;
+    if (result.ok) {
+      void metadataState.reload();
+      return;
+    }
     if (result.restored) list?.onChanged?.(doc.id, { labels: result.restored });
     toast.show({
       title: t('document.toast.labelsFailed', "Couldn't save the labels"),
@@ -314,6 +371,28 @@ function DocumentBody({
     });
   };
 
+  const saveMetadata = async (values: DocumentMetadataValueInput[]) => {
+    if (values.length === 0) {
+      toast.show({ title: t('metadata.document.noChanges', 'No changes to save'), tone: 'info' });
+      return;
+    }
+    if (!(await metadataDraft.save(values))) {
+      // The Metadata tab shows the reason itself.
+      if (visibleTab.current !== 'metadata') {
+        toast.show({
+          title: t('metadata.document.saveFailed', 'Could not save the metadata.'),
+          tone: 'danger',
+        });
+      }
+      return;
+    }
+    notifyMetadataChanged();
+    toast.show({ title: t('metadata.document.saved', 'Metadata saved'), tone: 'success' });
+  };
+
+  const metadataSkeleton = (
+    <Skeleton lines={5} label={t('metadata.loading', 'Loading document metadata…')} />
+  );
   const noPreview = fileKind(doc.mime_type) === 'other';
 
   return (
@@ -322,6 +401,7 @@ function DocumentBody({
       <DrawerLabels
         labels={labels}
         tags={doc.tags ?? []}
+        editable={isOwner}
         onSave={(next) => void saveLabels(next)}
       />
 
@@ -365,6 +445,7 @@ function DocumentBody({
         >
           <Tab id="text">{t('document.tabs.text', 'Text')}</Tab>
           <Tab id="details">{t('document.tabs.details', 'Details')}</Tab>
+          <Tab id="metadata">{t('document.tabs.metadata', 'Metadata')}</Tab>
           <Tab id="comments">
             {t('document.tabs.comments', 'Comments')}
             {comments.count > 0 ? (
@@ -394,7 +475,59 @@ function DocumentBody({
             onShowRetryHistory={() => setHistoryOpen(true)}
           />
         </TabPanel>
-        <TabPanel id="comments" className={styles.panel}>
+        <TabPanel
+          id="metadata"
+          className={styles.panel}
+          shouldForceMount={opened.current.has('metadata')}
+        >
+          <div className={styles.detailsStack}>
+            {metadata && metadata.fields.length > 0 ? (
+              <Suspense fallback={metadataSkeleton}>
+                <DocumentMetadataEditor
+                  metadata={metadata}
+                  draft={metadataDraft}
+                  editable={isOwner}
+                  onSave={(values) => void saveMetadata(values)}
+                />
+              </Suspense>
+            ) : metadata ? (
+              <p className={styles.emptyMetadata}>
+                {t('metadata.document.noFields', 'No custom metadata fields for this document.')}
+              </p>
+            ) : metadataState.isLoading ? (
+              metadataSkeleton
+            ) : null}
+            {metadataDraft.saveError ? (
+              <Notice tone="danger">{metadataDraft.saveError}</Notice>
+            ) : null}
+            {metadataDraft.hiddenEdits.length > 0 ? (
+              <Notice tone="warning">
+                {t('metadata.document.hiddenEdits', {
+                  fields: metadataDraft.hiddenEdits.join(', '),
+                  defaultValue:
+                    'Not saved, because this document no longer has: {{fields}}. If the fields return, what you entered is still there; closing the document discards it.',
+                })}
+              </Notice>
+            ) : null}
+            {metadataState.failed && !metadataState.isLoading ? (
+              <Notice
+                tone="danger"
+                action={
+                  <Button size="sm" variant="ghost" onPress={() => void metadataState.reload()}>
+                    {t('document.retry', 'Try again')}
+                  </Button>
+                }
+              >
+                {t('metadata.document.loadFailed', "Couldn't load custom metadata.")}
+              </Notice>
+            ) : null}
+          </div>
+        </TabPanel>
+        <TabPanel
+          id="comments"
+          className={styles.panel}
+          shouldForceMount={opened.current.has('comments')}
+        >
           <CommentsPanel documentId={doc.id} comments={comments} />
         </TabPanel>
         <TabPanel id="links" className={styles.panel}>

@@ -1,10 +1,14 @@
 use anyhow::Result;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
-use crate::db::{sanitize::ToDb, unique_violation::violates_unique_constraint, Database};
+use crate::db::{
+    documents::apply_role_based_filter, metadata::lock_documents_using, sanitize::ToDb,
+    unique_violation::violates_unique_constraint, Database,
+};
 use crate::errors::label::LabelError;
 use crate::models::label::{CreateLabel, Label, UpdateLabel, MAX_LABELS_PER_USER};
+use crate::models::UserRole;
 
 /// The labels every new account starts with: name, description, colour. They are ordinary labels
 /// the user owns, so they can be renamed, recoloured or deleted.
@@ -271,29 +275,19 @@ impl Database {
         .await
     }
 
-    /// Deletes one of the user's labels (its assignments go with it, by cascade). `false` when the
+    /// Deletes one of the user's labels (its assignments and metadata fields go with it, by cascade). `false` when the
     /// user has no such label: the ownership check is the delete's own `WHERE`, so a label of
     /// another user is never touched and there is nothing to race with.
     pub async fn delete_label_for_user(&self, label_id: Uuid, user_id: Uuid) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        lock_documents_using(&mut tx, user_id, label_id).await?;
         let result = sqlx::query("DELETE FROM labels WHERE id = $1 AND user_id = $2")
             .bind(label_id)
             .bind(user_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(result.rows_affected() > 0)
-    }
-
-    /// Whether `user_id` owns the document. Label assignments follow document ownership, so
-    /// admins cannot relabel other users' documents either.
-    pub async fn user_owns_document(&self, document_id: Uuid, user_id: Uuid) -> Result<bool> {
-        let owned = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1 AND user_id = $2)",
-        )
-        .bind(document_id)
-        .bind(user_id)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(owned)
     }
 
     /// True when every id in `label_ids` is a label owned by `user_id`.
@@ -351,13 +345,18 @@ impl Database {
         Ok(())
     }
 
-    /// The labels on one of the user's documents; `None` when the user has no such document.
+    /// The labels on a document the user may read: their own, or any for an administrator.
+    /// `None` when there is no such document. Changing labels stays with the owner.
     pub async fn get_document_labels_for_user(
         &self,
         document_id: Uuid,
         user_id: Uuid,
+        user_role: UserRole,
     ) -> Result<Option<Vec<Label>>> {
-        if !self.user_owns_document(document_id, user_id).await? {
+        let mut readable = QueryBuilder::<Postgres>::new("SELECT 1 FROM documents WHERE id = ");
+        readable.push_bind(document_id);
+        apply_role_based_filter(&mut readable, user_id, user_role);
+        if readable.build().fetch_optional(&self.pool).await?.is_none() {
             return Ok(None);
         }
         Ok(Some(self.get_document_labels(document_id).await?))

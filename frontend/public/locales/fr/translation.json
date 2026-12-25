@@ -1140,7 +1140,8 @@
       "ocr": "OCR",
       "server": "Serveur",
       "users": "Utilisateurs",
-      "account": "Compte"
+      "account": "Compte",
+      "metadata": "Métadonnées des documents"
     },
     "summary": {
       "advanced": "fenêtre {{w}} · morphologie {{m}} · égalisation {{h}} · images {{s}}",
@@ -1249,7 +1250,9 @@
       "delete": {
         "title": "Supprimer l'étiquette",
         "message": "Êtes-vous sûr de vouloir supprimer l'étiquette \"{{name}}\" ?",
-        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} document(s)."
+        "inUseWarning": " Cette étiquette est actuellement utilisée par {{count}} documents.",
+        "inUseWarning_one": " Cette étiquette est actuellement utilisée par {{count}} document.",
+        "metadataWarning": "Les champs de métadonnées de cette étiquette et leurs valeurs dans tous les documents sont également supprimés."
       }
     },
     "errors": {
@@ -2044,6 +2047,12 @@
       "confirm": "Supprimer",
       "message": "<0>{{filename}}</0> sera supprimé avec son texte extrait, ses étiquettes, ses commentaires et ses liens de partage. Cette action est irréversible."
     },
+    "unsaved": {
+      "title": "Abandonner les modifications non enregistrées ?",
+      "message": "Votre saisie pour ce document n’a pas été enregistrée.",
+      "keep": "Continuer la modification",
+      "discard": "Abandonner"
+    },
     "processed": {
       "title": "Image traitée",
       "close": "Fermer",
@@ -2071,7 +2080,8 @@
       "editor": "Modifier les étiquettes",
       "placeholder": "Rechercher ou créer des étiquettes…",
       "add": "Ajouter une étiquette",
-      "done": "Terminé"
+      "done": "Terminé",
+      "loadFailed": "Impossible de charger les étiquettes."
     },
     "pass": {
       "uploaded": "Import",
@@ -2259,7 +2269,8 @@
       "text": "Texte",
       "details": "Détails",
       "comments": "Commentaires",
-      "links": "Liens de partage"
+      "links": "Liens de partage",
+      "metadata": "Métadonnées"
     },
     "meta": {
       "pages_one": "{{count}} page",
@@ -2312,7 +2323,30 @@
       "labelled_one": "Étiquettes ajoutées à 1 document",
       "retry": "Relancer l’OCR",
       "deleteNone": "Aucun document n'a été supprimé",
-      "deletedSome": "{{deleted}} documents sur {{requested}} supprimés"
+      "deletedSome": "{{deleted}} documents sur {{requested}} supprimés",
+      "editMetadata": "Modifier les métadonnées",
+      "metadataTitle": "Modifier les métadonnées de {{count}} documents",
+      "metadataTitle_one": "Modifier les métadonnées de {{count}} document",
+      "metadataField": "Champ",
+      "metadataFieldPlaceholder": "Choisissez un champ",
+      "metadataNoFields": "Aucun champ ne s’applique à tous",
+      "metadataFieldsHidden": "Les champs d’une étiquette ne sont proposés que si tous les documents sélectionnés portent cette étiquette.",
+      "metadataOperation": "Modification",
+      "metadataSet": "Définir une valeur",
+      "metadataClear": "Effacer la valeur",
+      "metadataSetHint": "Remplace la valeur des documents qui en ont déjà une.",
+      "metadataClearHint": "Retire la valeur de tous les documents sélectionnés.",
+      "metadataValue": "Valeur",
+      "metadataValueRequired": "Saisissez une valeur. Pour retirer la valeur actuelle, choisissez « Effacer la valeur ».",
+      "metadataApply": "Appliquer",
+      "metadataSetOn": "Définir « {{name}} » sur {{count}} documents",
+      "metadataSetOn_one": "Définir « {{name}} » sur {{count}} document",
+      "metadataClearOn": "Effacer « {{name}} » sur {{count}} documents",
+      "metadataClearOn_one": "Effacer « {{name}} » sur {{count}} document",
+      "metadataWasSet": "« {{name}} » défini sur {{count}} documents",
+      "metadataWasSet_one": "« {{name}} » défini sur {{count}} document",
+      "metadataWasCleared": "« {{name}} » effacé sur {{count}} documents",
+      "metadataWasCleared_one": "« {{name}} » effacé sur {{count}} document"
     },
     "cancel": "Annuler",
     "columns": {
@@ -2354,7 +2388,43 @@
       "source": "Source",
       "status": "Statut",
       "type": "Type",
-      "collection": "Collection"
+      "collection": "Collection",
+      "metadata": "Métadonnées",
+      "metadataValue": "Valeur",
+      "noMetadataFields": "Aucun champ de métadonnées pour l’instant. Vous pouvez en créer dans les paramètres.",
+      "documentCount": "{{count}} documents",
+      "documentCount_one": "{{count}} document",
+      "addCondition": "Ajouter un filtre",
+      "chooseField": "Choisissez un champ",
+      "apply": "Appliquer",
+      "removeCondition": "Retirer « {{condition}} »",
+      "conditionLimit": "Vous pouvez combiner jusqu’à {{max}} conditions, et une plage avec un début et une fin compte pour deux. Retirez-en une pour en ajouter une autre.",
+      "contains": "Contient",
+      "valueRequired": "Saisissez une valeur",
+      "numberOrder": "Ce nombre est inférieur au premier",
+      "noValue": "Aucune valeur",
+      "noOrNotSet": "Non ou non défini",
+      "comparison": "Comparaison",
+      "isNotValue": "N’est pas {{value}}",
+      "is": "Est",
+      "isNot": "N’est pas",
+      "loadingMetadataFields": "Chargement des champs de métadonnées",
+      "metadataFieldsFailed": "Impossible de charger les champs de métadonnées",
+      "condition": {
+        "contains": "{{field}} contient {{value}}",
+        "is": "{{field}} : {{value}}",
+        "isNot": "{{field}} n’est pas {{value}}",
+        "isNotYes": "{{field}} : Non ou non défini",
+        "empty": "{{field}} sans valeur",
+        "range": "{{field}} de {{from}} à {{to}}",
+        "dateRange": "{{field}} du {{from}} au {{to}}",
+        "from": "{{field}} à partir de {{value}}",
+        "dateFrom": "{{field}} à partir du {{value}}",
+        "upTo": "{{field}} jusqu’à {{value}}",
+        "dateUpTo": "{{field}} jusqu’au {{value}}",
+        "unreadable": "Filtre illisible",
+        "unknownField": "Champ inconnu"
+      }
     },
     "help": {
       "boolean": "Opérateurs",
@@ -3315,6 +3385,103 @@
     "meta": {
       "connections_one": "{{count}} connexion",
       "connections_other": "{{count}} connexions"
+    }
+  },
+  "metadata": {
+    "loading": "Chargement des métadonnées du document…",
+    "fieldTypes": {
+      "text": "Texte",
+      "number": "Nombre",
+      "date": "Date",
+      "boolean": "Oui / Non",
+      "select": "Liste"
+    },
+    "actions": {
+      "addField": "Ajouter un champ",
+      "editField": "Modifier le champ",
+      "deleteField": "Supprimer le champ",
+      "save": "Enregistrer"
+    },
+    "settings": {
+      "intro": "Définissez des champs de métadonnées pour les documents. Les champs généraux s’appliquent à tous les documents ; les champs d’une étiquette s’appliquent uniquement aux documents portant cette étiquette.",
+      "generalFields": "Champs généraux",
+      "noGeneralFields": "Aucun champ général pour le moment.",
+      "labels": "Étiquettes",
+      "noLabelFields": "Aucun champ de métadonnées pour cette étiquette pour l'instant.",
+      "noLabels": "Aucune étiquette pour l'instant. Créez des étiquettes dans la section Étiquettes pour leur associer des champs de métadonnées."
+    },
+    "counts": {
+      "documents": "Documents : {{count}}",
+      "fields": "Champs : {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Nouveau champ de métadonnées",
+      "editTitle": "Modifier le champ de métadonnées",
+      "name": "Nom",
+      "description": "Description (facultative)",
+      "scope": "S’applique à",
+      "scopeImmutable": "La portée d’un champ ne peut pas être modifiée après sa création.",
+      "generalScope": "Tous les documents",
+      "fieldType": "Type de champ",
+      "typeImmutable": "Le type d’un champ ne peut pas être modifié après sa création.",
+      "options": "Options (une par ligne)"
+    },
+    "validation": {
+      "nameRequired": "Le nom est obligatoire",
+      "nameTooLong": "Le nom peut contenir au maximum 255 caractères.",
+      "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
+      "optionsRequired": "Ajoutez au moins une option.",
+      "tooManyOptions": "Un champ de liste peut contenir au maximum 100 options.",
+      "optionTooLong": "Les options peuvent contenir au maximum 255 caractères.",
+      "optionsUnique": "Les options doivent être uniques.",
+      "invalidNumber": "Saisissez un nombre, par exemple {{example}}.",
+      "ambiguousNumber": "« {{value}} » peut se lire de deux façons. Saisissez {{whole}} ou {{decimal}}.",
+      "numberTooLong": "Les nombres peuvent contenir au maximum {{max}} chiffres.",
+      "invalidDate": "Saisissez une date complète à partir de l’an 1000.",
+      "textTooLong": "Utilisez au maximum {{max}} caractères."
+    },
+    "errors": {
+      "fieldNotFound": "Ce champ de métadonnées n’existe plus.",
+      "documentNotFound": "Un document ne vous appartient pas ou n’existe plus. Vous ne pouvez modifier que les métadonnées de vos propres documents.",
+      "duplicateField": "Un champ de métadonnées avec ce nom existe déjà",
+      "invalidFieldName": "Nom de champ de métadonnées non valide",
+      "descriptionTooLong": "La description peut contenir au maximum 1000 caractères.",
+      "invalidOptions": "Options de champ non valides",
+      "optionInUse": "Des documents utilisent encore une option retirée ou renommée, y compris ceux qui ne portent plus l’étiquette du champ. Modifiez d’abord leurs valeurs.",
+      "maxFields": "Nombre maximal de champs de métadonnées atteint",
+      "invalidValue": "Valeur de métadonnées non valide",
+      "duplicateFieldValue": "Un champ de métadonnées est listé plusieurs fois",
+      "fieldNotApplicable": "Ce champ appartient à une étiquette qu’un document ne porte pas.",
+      "tooManyValues": "Trop de valeurs de métadonnées",
+      "server": "Erreur du serveur. Réessayez plus tard.",
+      "sessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
+      "permissionDenied": "Vous n’avez pas la permission de faire cela.",
+      "network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+      "loadFailed": "Impossible de charger les métadonnées du document",
+      "saveFailed": "Échec de l’enregistrement",
+      "deleteFailed": "Échec de la suppression",
+      "invalidData": "Format de données invalide reçu du serveur",
+      "labelNotFound": "Étiquette introuvable",
+      "tooManyDocuments": "Trop de documents à la fois. Sélectionnez-en moins et réessayez."
+    },
+    "delete": {
+      "fieldTitle": "Supprimer le champ de métadonnées",
+      "fieldMessage": "Supprimer « {{name}} » ? Ses valeurs seront supprimées de tous les documents.",
+      "alreadyDeleted": "Ce champ a déjà été supprimé."
+    },
+    "document": {
+      "title": "Métadonnées personnalisées",
+      "noValues": "Aucune valeur de métadonnées personnalisées pour le moment.",
+      "saveFailed": "Impossible d’enregistrer les métadonnées.",
+      "loadFailed": "Impossible de charger les métadonnées personnalisées.",
+      "saved": "Métadonnées enregistrées",
+      "yes": "Oui",
+      "no": "Non",
+      "notSet": "Non défini",
+      "noFields": "Ce document n'a pas de champs de métadonnées personnalisés.",
+      "fieldsGone": "Rien n’a été enregistré, car ce document n’a plus ces champs : {{fields}}. Vos autres modifications sont toujours dans le formulaire.",
+      "noChanges": "Aucune modification à enregistrer",
+      "hiddenEdits": "Non enregistré, car ce document n’a plus ces champs : {{fields}}. Si les champs reviennent, votre saisie sera toujours là ; elle est perdue à la fermeture du document."
     }
   }
 }

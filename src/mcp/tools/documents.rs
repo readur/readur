@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     errors::document::DocumentError,
-    mcp::{format, ReadurMcp},
+    mcp::{format, tools::search::FilterParams, ReadurMcp},
     models::{DocumentFilters, DocumentOcrResponse, DocumentResponse, User},
     services::documents::{
         self as service, UploadRequest, BACKGROUND_OCR_OFF_WARNING, LABELS_NOT_APPLIED_WARNING,
@@ -28,15 +28,17 @@ const DEFAULT_OCR_CHARS: u32 = 20_000;
 const MAX_OCR_CHARS: u32 = 100_000;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(extend("additionalProperties" = false))]
 pub struct ListDocumentsParams {
     /// Maximum number of documents to return (default 25, max 100).
     pub limit: Option<u32>,
     /// Number of documents to skip, for paging (default 0).
     pub offset: Option<u32>,
-    /// Only documents with this exact MIME type, e.g. "application/pdf".
+    /// Only documents with this exact MIME type, e.g. "application/pdf". The same as naming it in
+    /// `mime_types`.
     pub mime_type: Option<String>,
-    /// Only documents with this OCR status: pending, processing, completed or failed.
-    pub ocr_status: Option<String>,
+    #[serde(flatten)]
+    pub filters: FilterParams,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -90,7 +92,7 @@ struct OcrTextPage {
 #[tool_router(router = documents_router, vis = "pub(crate)")]
 impl ReadurMcp {
     #[tool(
-        description = "List the documents you can access, newest first, with optional MIME type and OCR status filters and pagination. Returns each document's ID, filename, MIME type, OCR status, size and upload date. Use get_document for full metadata or get_document_ocr_text to read the content.",
+        description = "List the documents you can access, newest first, with pagination and optional filters by MIME type, label, OCR status and custom metadata (conditions on field values; see list_metadata_schema). Returns each document's ID, filename, MIME type, OCR status, size and upload date. Use get_document for full metadata or get_document_ocr_text to read the content.",
         annotations(
             title = "List Documents",
             read_only_hint = true,
@@ -105,11 +107,10 @@ impl ReadurMcp {
         let user = Self::caller(&parts)?;
         let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT) as i64;
         let offset = p.offset.unwrap_or(0) as i64;
-        let filters = DocumentFilters {
-            ocr_status: p.ocr_status,
-            mime_types: p.mime_type.map(|m| vec![m]),
-            ..Default::default()
-        };
+        let mut filters = DocumentFilters::from(p.filters);
+        if let Some(mime_type) = p.mime_type {
+            filters.mime_types.get_or_insert_default().push(mime_type);
+        }
         if let Err(msg) = filters.validate() {
             return Ok(format::tool_error(msg));
         }

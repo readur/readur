@@ -11,7 +11,7 @@ use super::types::{DocumentUploadResponse, PaginatedDocumentsResponse, Paginatio
 use crate::{
     auth::AuthUser,
     errors::document::DocumentError,
-    models::DocumentResponse,
+    models::{DocumentFilters, DocumentResponse},
     services::documents as documents_service,
     utils::bounds::{clamp_page, MAX_DOCUMENT_PAGE, MAX_LIST_PAGE},
     AppState,
@@ -30,6 +30,7 @@ use crate::{
         (status = 200, description = "Document uploaded successfully", body = DocumentUploadResponse),
         (status = 400, description = "Bad request"),
         (status = 401, description = "Unauthorized"),
+        (status = 409, description = "The user already has a file with this content"),
         (status = 413, description = "File too large"),
         (status = 500, description = "Internal server error")
     )
@@ -248,7 +249,7 @@ pub async fn get_document_by_id(
     security(
         ("bearer_auth" = [])
     ),
-    params(PaginationQuery),
+    params(PaginationQuery, DocumentFilters),
     responses(
         (status = 200, description = "Paginated list of documents", body = PaginatedDocumentsResponse),
         (status = 400, description = "Invalid sort or filter parameter"),
@@ -261,7 +262,7 @@ pub async fn list_documents(
     auth_user: AuthUser,
     Query(query): Query<PaginationQuery>,
 ) -> Result<Json<PaginatedDocumentsResponse>, DocumentError> {
-    let filters = query.filters();
+    let filters = query.filters;
     filters.validate().map_err(DocumentError::InvalidQuery)?;
     let (limit, offset) = clamp_page(query.limit, query.offset, 25, MAX_DOCUMENT_PAGE);
 

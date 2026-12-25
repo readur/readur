@@ -226,7 +226,7 @@ impl ReadurMcp {
     }
 
     #[tool(
-        description = "Get the labels assigned to one of your documents, with each label's ID, name, color, and description.",
+        description = "Get the labels assigned to one of your documents, with each label's ID, name, color, and description. Administrators can read any document's labels.",
         annotations(
             title = "Get Document Labels",
             read_only_hint = true,
@@ -242,7 +242,7 @@ impl ReadurMcp {
         let labels = match self
             .state
             .db
-            .get_document_labels_for_user(p.document_id, user.id)
+            .get_document_labels_for_user(p.document_id, user.id, user.role)
             .await
             .map_err(|e| format::internal("get document labels", e))?
         {
@@ -334,7 +334,7 @@ impl ReadurMcp {
     }
 
     #[tool(
-        description = "Remove a label from one of your documents. The label itself is kept; only the assignment is removed.",
+        description = "Remove a label from one of your documents. The label itself is kept; only the assignment is removed. Values of the label's metadata fields are hidden, not deleted: they come back when the label is added to the document again.",
         annotations(
             title = "Remove Document Label",
             read_only_hint = false,
@@ -386,5 +386,18 @@ impl ReadurMcp {
                 p.document_id
             ))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removing_a_label_is_described_as_hiding_its_metadata() {
+        let router = ReadurMcp::labels_router();
+        let tool = router.get("remove_document_label").expect("tool exists");
+        let description = tool.description.as_deref().unwrap_or_default();
+        assert!(description.contains("hidden, not deleted"), "{description}");
     }
 }

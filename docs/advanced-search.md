@@ -145,7 +145,7 @@ Simple mode searches for all the words you type and ignores these operators.
 
 ## Filters
 
-Filters narrow a search (or the whole library, with no query) by properties of the document rather than its text. They are combined with AND: a document must pass every filter that is set. Within one filter, a document must match any of the listed values. In the library, filters are in the filter strip above the document list; in the API they are query parameters of `GET /api/search` and `GET /api/search/enhanced`.
+Filters narrow a search (or the whole library, with no query) by properties of the document rather than its text. They are combined with AND: a document must pass every filter that is set. Within one filter, a document must match any of the listed values (metadata conditions must all hold). In the library, filters are in the filter strip above the document list; in the API they are query parameters of `GET /api/search` and `GET /api/search/enhanced`.
 
 | Filter | API parameter | Values |
 |--------|---------------|--------|
@@ -155,6 +155,7 @@ Filters narrow a search (or the whole library, with no query) by properties of t
 | OCR status | `ocr_status` | One of `pending` (also documents without a status), `processing`, `completed`, `failed` |
 | Source | `source_ids` | Comma-separated source (connection) IDs |
 | Source kind | `source_types` | Comma-separated source types such as `webdav`, `local_folder`, `s3`; `direct_upload` also matches every document that did not come from a source |
+| Custom metadata | `metadata` | A JSON array of conditions on your metadata fields, such as contains, at least or not set. See [Metadata Conditions](api-reference.md#metadata-conditions) for the format, and the [User Guide](user-guide.md#filtering-by-metadata) for the library's filter |
 | Added between | `created_from`, `created_to` | RFC 3339 timestamps, both inclusive. `created_from` may not be later than `created_to` |
 
 There are no size filters, and no filters on modification or access time.
@@ -176,7 +177,7 @@ All search endpoints take a bearer token and only return documents the caller ma
 |----------|--------------|
 | `GET /api/search` | Simple-mode search, newest first by default, without snippets or ranking |
 | `GET /api/search/enhanced` | Search in any mode, ranked by relevance, with highlighted snippets |
-| `GET /api/search/facets` | The caller's MIME types and label names, with document counts, for building filters |
+| `GET /api/search/facets` | The caller's MIME types, label names and values of `select` and `boolean` metadata fields, with document counts, for building filters |
 | `GET /api/search/timeline` | The number of matching documents per month (`YYYY-MM`), for the same parameters as a search |
 
 Parameters of `GET /api/search` and `GET /api/search/enhanced`, besides the filters and sorting above:
@@ -190,7 +191,7 @@ Spaces and other reserved characters in a parameter value must be URL-encoded (`
 
 ### Example Requests
 
-These requests run against a library of four documents: a PDF with the text "invoice for march" (added 2024-03-10, OCR completed, labelled Finance), a PNG "scanned invoice" (2024-06-01, OCR pending, from a WebDAV source), a text file "contract signed" (2025-01-05, OCR failed, labelled Finance, from a local folder) and a PDF "contract draft" (2023-11-20, OCR processing, from a WebDAV source).
+These requests run against a library of four documents: a PDF with the text "invoice for march" (added 2024-03-10, OCR completed, labelled Finance), a PNG "scanned invoice" (2024-06-01, OCR pending, from a WebDAV source), a text file "contract signed" (2025-01-05, OCR failed, labelled Finance, from a local folder) and a PDF "contract draft" (2023-11-20, OCR processing, from a WebDAV source). The Finance label has a yes/no metadata field, Paid, which is set to yes on the signed contract and not set on the PDF invoice.
 
 ```
 GET /api/search/enhanced?query=invoice                                    # Both invoices
@@ -203,6 +204,7 @@ GET /api/search/enhanced?query=invoice&created_from=2024-05-01T00:00:00Z  # The 
 GET /api/search/enhanced?query=contract%20!draft&search_mode=boolean      # Operators mode: the signed contract
 GET /api/search/enhanced?query=contract&sort_by=created_at&sort_order=asc # Both contracts, oldest first
 GET /api/search?query=invoice&limit=1                                     # Basic search, newest first: the PNG invoice
+GET /api/search/enhanced?metadata=%5B%7B%22field_id%22%3A%22<paid-field-id>%22%2C%22op%22%3A%22ne%22%2C%22value%22%3Atrue%7D%5D # Paid is not yes: the PDF invoice. Documents without the Finance label are left out
 ```
 
 ### Response

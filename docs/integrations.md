@@ -74,7 +74,7 @@ curl -s -o invoice.pdf "$base/api/documents/$document_id/download" \
   -H "Authorization: Bearer $token"
 ```
 
-The upload answers with the new document's `id` and `status` (`success`, or `duplicate` when the user already has a file with the same content, in which case the existing document's `id` is returned). OCR runs in the background; `ocr_status` goes from `pending` to `processing` to `completed` or `failed`.
+The upload answers with the new document's `id` and `status` (`success`). When the user already has a file with the same content, it answers `409 Conflict` instead, and `error` ends with the ID of the existing document. OCR runs in the background; `ocr_status` goes from `pending` to `processing` to `completed` or `failed`.
 
 ### Python
 

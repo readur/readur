@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 
 use crate::monitoring::error_management::{ErrorCategory, ErrorSeverity, ManagedError};
 
+pub mod metadata;
 pub mod normalize;
 
 /// The body of every error response (4xx and 5xx) the API sends.

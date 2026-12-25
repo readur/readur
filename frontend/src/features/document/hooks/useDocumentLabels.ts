@@ -17,10 +17,17 @@ export interface UseDocumentLabelsResult {
   labels: LabelData[];
   available: LabelData[];
   isLoading: boolean;
+  /** The document's labels were read. `save` replaces them all, so before that it refuses. */
+  isRead: boolean;
+  /** The document's labels could not be read. */
+  failed: boolean;
+  /** Reads the labels again after a failure. */
+  reload: () => void;
   /**
    * Shows `next` at once and saves it. A failed save rolls the labels back to the last ones the
    * server accepted and resolves with those, unless a newer save has started since (an older
-   * failure must not undo a newer change); then nothing rolls back and `restored` is null.
+   * failure must not undo a newer change); then nothing rolls back and `restored` is null. Refuses
+   * without sending anything until `isRead`.
    */
   save: (next: LabelData[]) => Promise<LabelSaveResult>;
   create: (label: NewLabel) => Promise<LabelData>;
@@ -31,9 +38,14 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
   const [labels, setLabels] = useState<LabelData[]>([]);
   const [available, setAvailable] = useState<LabelData[]>([]);
   const [isLoading, setLoading] = useState(false);
+  const [isRead, setRead] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // The newest save started, and the newest labels the server accepted.
   const latest = useRef(0);
-  const saved = useRef<LabelData[]>([]);
+  const saved = useRef<LabelData[] | null>(null);
+  // A save replaces the whole set, so two on the way at once could land in the wrong order.
+  const previousSave = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     if (!documentId) return undefined;
@@ -42,7 +54,10 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
     Promise.allSettled([labelService.getDocumentLabels(documentId), labelService.list(false)]).then(
       ([mine, all]) => {
         if (cancelled) return;
-        if (mine.status === 'fulfilled' && Array.isArray(mine.value?.data)) {
+        const read = mine.status === 'fulfilled' && Array.isArray(mine.value?.data);
+        setFailed(!read);
+        setRead(read);
+        if (read) {
           setLabels(mine.value.data as LabelData[]);
           saved.current = mine.value.data as LabelData[];
         }
@@ -54,18 +69,24 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
     return () => {
       cancelled = true;
     };
-  }, [documentId]);
+  }, [documentId, attempt]);
+
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   const save = useCallback(
     async (next: LabelData[]): Promise<LabelSaveResult> => {
-      if (!documentId) return { ok: false, restored: null };
+      if (!documentId || saved.current === null) return { ok: false, restored: null };
       const seq = ++latest.current;
       setLabels(next);
-      try {
-        await labelService.setDocumentLabels(
+      const request = previousSave.current.then(() =>
+        labelService.setDocumentLabels(
           documentId,
           next.map((l) => l.id),
-        );
+        ),
+      );
+      previousSave.current = request.catch(() => {});
+      try {
+        await request;
         saved.current = next;
         notifyLabelsChanged();
         return { ok: true, restored: null };
@@ -85,5 +106,5 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
     return created;
   }, []);
 
-  return { labels, available, isLoading, save, create };
+  return { labels, available, isLoading, isRead, failed, reload, save, create };
 }

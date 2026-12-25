@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
-    use readur::test_utils::TestContext;
-    use readur::models::{CreateUser, Document, SearchRequest};
     use chrono::Utc;
+    use readur::models::{CreateUser, Document, SearchRequest};
+    use readur::test_utils::TestContext;
     use uuid::Uuid;
 
     fn create_test_user_data() -> CreateUser {
@@ -13,7 +13,7 @@ mod tests {
             .as_nanos()
             .to_string();
         let unique_suffix = &test_id[test_id.len().saturating_sub(8)..];
-        
+
         CreateUser {
             username: format!("testuser_{}", unique_suffix),
             email: format!("test_{}@example.com", unique_suffix),
@@ -60,7 +60,7 @@ mod tests {
     #[tokio::test]
     async fn test_create_user() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -74,22 +74,23 @@ mod tests {
             assert!(user.email.starts_with("test_") && user.email.ends_with("@example.com"));
             assert!(user.password_hash.is_some());
             assert_ne!(user.password_hash.as_ref().unwrap(), "password123"); // Should be hashed
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_get_user_by_username() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -106,22 +107,23 @@ mod tests {
             let user = found_user.unwrap();
             assert_eq!(user.id, created_user.id);
             assert_eq!(user.username, created_user.username);
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_get_user_by_username_not_found() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -131,22 +133,23 @@ mod tests {
 
             let found_user = result.unwrap();
             assert!(found_user.is_none());
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_create_document() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -161,22 +164,23 @@ mod tests {
             let created_doc = result.unwrap();
             assert_eq!(created_doc.filename, document.filename);
             assert_eq!(created_doc.user_id, user.id);
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_get_documents_by_user() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -194,22 +198,23 @@ mod tests {
 
             let documents = result.unwrap();
             assert_eq!(documents.len(), 2);
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_search_documents() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -224,8 +229,6 @@ mod tests {
 
             let search_request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(10),
                 offset: Some(0),
                 include_snippets: Some(true),
@@ -239,22 +242,23 @@ mod tests {
 
             let documents = result.unwrap();
             assert_eq!(documents.len(), 1);
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 
     #[tokio::test]
     async fn test_update_document_ocr() {
         let ctx = TestContext::new().await;
-        
+
         // Ensure cleanup happens even if test fails
         let result: Result<()> = async {
             let db = &ctx.state.db;
@@ -265,22 +269,32 @@ mod tests {
             let created_doc = db.create_document(document).await.unwrap();
 
             let new_ocr_text = "Updated OCR text";
-            let result = db.update_document_ocr(created_doc.id, Some(new_ocr_text.to_string()), None, None, None, None).await;
+            let result = db
+                .update_document_ocr(
+                    created_doc.id,
+                    Some(new_ocr_text.to_string()),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .await;
             assert!(result.is_ok());
 
             // Verify the update by searching
             let documents = db.get_documents_by_user(user.id, 10, 0).await.unwrap();
             let updated_doc = documents.iter().find(|d| d.id == created_doc.id).unwrap();
             assert_eq!(updated_doc.ocr_text.as_ref().unwrap(), new_ocr_text);
-            
+
             Ok(())
-        }.await;
-        
+        }
+        .await;
+
         // Always cleanup database connections and test data
         if let Err(e) = ctx.cleanup_and_close().await {
             eprintln!("Warning: Test cleanup failed: {}", e);
         }
-        
+
         result.unwrap();
     }
 }

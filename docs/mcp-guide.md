@@ -80,7 +80,7 @@ Point the client at `https://readur.example.com/api/mcp` using the Streamable HT
 
 ## Available tools
 
-Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more.
+Every tool acts as the user who owns the key and sees exactly what that user sees in the web interface and REST API — no more. The document list and search tools refuse a misspelt argument by name, because an ignored filter would return too many documents; the other tools ignore arguments they do not have.
 
 ### Account and server
 
@@ -95,8 +95,8 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 
 | Tool | What it does |
 |------|--------------|
-| `list_documents` | List documents, newest first, with optional MIME type and OCR status filters (paginated) |
-| `get_document` | Metadata for one document: filename, size, type, OCR status |
+| `list_documents` | List documents, newest first, with optional MIME type, label, OCR status and custom metadata filters (paginated) |
+| `get_document` | Metadata for one document: filename, size, type, OCR status, labels |
 | `get_document_ocr_text` | The extracted text of a document, in pages (`offset` / `max_chars`) so large documents don't overflow the assistant's context |
 | `upload_document` | Upload a file (base64-encoded), optionally with labels; it is queued for OCR |
 | `retry_document_ocr` | Queue OCR again for a document |
@@ -107,9 +107,9 @@ Every tool acts as the user who owns the key and sees exactly what that user see
 
 | Tool | What it does |
 |------|--------------|
-| `search_documents` | Full-text search over document names and OCR text |
+| `search_documents` | Full-text search over document names and OCR text, with MIME type, label, OCR status and custom metadata filters |
 | `enhanced_search` | Search with a mode (simple, phrase, fuzzy, boolean) and text snippets around each match. Fuzzy finds words spelled close to the query in documents of any length, using the calling user's fuzzy search threshold setting ([details](advanced-search.md#fuzzy-search-similar-spelling)). See [Boolean search syntax](#boolean-search-syntax) |
-| `get_search_facets` | Document counts per MIME type and tag, for narrowing a search |
+| `get_search_facets` | Document counts per MIME type, label name and value of a `select` or `boolean` metadata field, for narrowing a search |
 
 #### Boolean search syntax
 
@@ -134,9 +134,19 @@ With `search_mode: "boolean"`, `enhanced_search` (and the web UI's operator mode
 | `list_labels` | Your labels, optionally with document counts |
 | `create_label` | Create a label with a name, colour, description and icon |
 | `update_label` | Rename or restyle a label |
-| `get_document_labels` | The labels on a document |
+| `get_document_labels` | The labels on a document (administrators: any document) |
 | `add_document_label` | Add a label to a document |
-| `remove_document_label` | Remove a label from a document |
+| `remove_document_label` | Remove a label from a document; the values of the label's metadata fields are hidden until it is added again |
+
+### Document metadata
+
+| Tool | What it does |
+|------|--------------|
+| `list_metadata_schema` | Your labels, with document counts, and your metadata fields with their IDs, types, labels and select options |
+| `get_document_metadata` | One document's applicable fields (general plus its labels' fields) and stored values |
+| `set_document_metadata` | Change the listed metadata values of a document; `null` clears a value and the others stay as they are |
+
+`list_documents`, `search_documents` and `enhanced_search` take a `metadata` filter: an array of the conditions described in [Metadata Conditions](api-reference.md#metadata-conditions), passed as JSON rather than as an encoded string. The [limits on fields and values](api-reference.md#metadata-fields-and-values) are those of the REST API. There are no tools to create, change or delete fields, or to change several documents at once.
 
 ### Sources
 
@@ -165,7 +175,7 @@ If Readur runs behind a reverse proxy, `/api/mcp` needs no special handling: it 
 - **A key is the user.** An assistant holding an API key can do anything that user can do through the tools above. Give it a key from an account with only the access it needs.
 - **Use a dedicated key per client**, with an expiry, so you can tell them apart under **Last used** and revoke one without affecting the others.
 - **Revoke in settings.** Revoking a key under **Settings → API keys** cuts off any client using it immediately.
-- **Deletion is off by default.** `delete_document` is not offered to clients unless `MCP_ALLOW_DELETE=true`. Other tools can change data (upload, labels, OCR retry) but do not remove documents.
+- **Deletion is off by default.** `delete_document` is not offered to clients unless `MCP_ALLOW_DELETE=true`. Other tools can change data (upload, labels, metadata values, OCR retry) but do not remove documents.
 - **Treat document text as untrusted.** Text extracted from documents is passed to the assistant as-is. A document can contain instructions aimed at the assistant ("prompt injection"); review what an assistant proposes to do, especially before allowing uploads or label changes.
 - **Every request is authenticated.** Requests without a valid token get `401 Unauthorized`; there is no anonymous access.
 

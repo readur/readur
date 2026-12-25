@@ -5,6 +5,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from '../Button';
+import { Select, SelectItem } from '../Select';
 import { SlideOver } from './SlideOver';
 
 const DOCS = ['invoice.pdf', 'receipt.png', 'contract.docx'];
@@ -112,6 +113,22 @@ describe('SlideOver content that keeps its arrow keys', () => {
     );
     act(() => screen.getByLabelText('Text').focus());
     await user.keyboard('{ArrowDown}');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('lets ↓ open a select instead of moving to the next record', async () => {
+    const spy = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SlideOver title="Doc" isOpen onOpenChange={() => undefined} onNavigate={spy}>
+        <Select label="Currency">
+          <SelectItem id="EUR">EUR</SelectItem>
+        </Select>
+      </SlideOver>,
+    );
+    act(() => screen.getByRole('button', { name: /Currency/ }).focus());
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('option', { name: 'EUR' })).toBeInTheDocument();
     expect(spy).not.toHaveBeenCalled();
   });
 });

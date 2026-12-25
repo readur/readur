@@ -269,6 +269,34 @@ async fn invalid_ocr_status_filter_is_a_tool_error() {
     assert!(text(&result).contains("ocr_status"), "{result}");
 }
 
+/// Dropping a misspelt filter would list every document as if it matched.
+#[tokio::test]
+async fn misspelt_filters_are_refused_by_name() {
+    let ctx = TestContext::new().await;
+    let (_, token) = user_with_token(&ctx).await;
+
+    for tool in ["list_documents", "search_documents", "enhanced_search"] {
+        let mut arguments = json!({ "metadata": [], "limit": 5 });
+        if tool != "list_documents" {
+            arguments["query"] = json!("zephyrquartz");
+        }
+        let accepted = ctx.mcp_call_tool(&token, tool, arguments.clone()).await;
+        assert_eq!(accepted["isError"], json!(false), "{tool}: {accepted}");
+
+        arguments["metdata"] = json!([]);
+        let refused = ctx.mcp_call_tool(&token, tool, arguments).await;
+        assert_eq!(refused["isError"], json!(true), "{tool}: {refused}");
+        assert!(text(&refused).contains("metdata"), "{tool}: {refused}");
+    }
+
+    // Tools without filters ignore arguments of the client's own.
+    for tool in ["list_metadata_schema", "list_labels"] {
+        let extra = json!({ "sessionId": "abc" });
+        let accepted = ctx.mcp_call_tool(&token, tool, extra).await;
+        assert_eq!(accepted["isError"], json!(false), "{tool}: {accepted}");
+    }
+}
+
 #[tokio::test]
 async fn non_uuid_label_ids_are_rejected() {
     let ctx = TestContext::new().await;

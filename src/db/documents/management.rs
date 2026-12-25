@@ -3,9 +3,12 @@ use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
 use super::helpers::{apply_role_based_filter, map_row_to_document};
+use super::metadata_filter::{push_field_label_join, FIELD_APPLIES};
 use crate::db::Database;
 use crate::models::label::Label;
-use crate::models::{Document, DocumentFilters, FacetItem, UserRole};
+use crate::models::{
+    Document, DocumentFilters, FacetItem, MetadataFieldFacet, MetadataFieldType, UserRole,
+};
 
 impl Database {
     /// Gets labels for a specific document
@@ -173,6 +176,69 @@ impl Database {
                 count: row.get("count"),
             })
             .collect())
+    }
+
+    /// The caller's `select` and `boolean` metadata fields with the values in use, counting only
+    /// documents a field applies to. Fields have values on their owner's documents only, so this
+    /// needs no role. Free-form fields (text, number, date) are left out: their values are
+    /// unbounded.
+    pub async fn get_metadata_field_facets(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<MetadataFieldFacet>> {
+        let mut query = QueryBuilder::<Postgres>::new(
+            "SELECT mf.id AS field_id, mf.name AS field_name, mf.field_type AS field_type, \
+                    mf.label_id AS label_id, l.name AS label_name, \
+                    dm.value_text AS value_text, dm.value_boolean AS value_boolean, \
+                    COUNT(*) AS count \
+             FROM metadata_fields mf \
+             JOIN document_metadata dm ON dm.field_id = mf.id \
+             LEFT JOIN labels l ON l.id = mf.label_id",
+        );
+        push_field_label_join(&mut query, "dm.document_id");
+        query.push(" WHERE mf.user_id = ").push_bind(user_id);
+        query
+            .push(" AND mf.field_type IN ('select', 'boolean') AND ")
+            .push(FIELD_APPLIES);
+        query.push(
+            " GROUP BY mf.id, mf.name, mf.field_type, mf.label_id, l.name, \
+                       dm.value_text, dm.value_boolean \
+              ORDER BY mf.name, mf.id, COUNT(*) DESC, dm.value_text, dm.value_boolean",
+        );
+
+        let rows = query.build().fetch_all(&self.pool).await?;
+        let mut fields: Vec<MetadataFieldFacet> = Vec::new();
+        for row in rows {
+            let field_id: Uuid = row.get("field_id");
+            let field_type_text: String = row.get("field_type");
+            let field_type = MetadataFieldType::parse(&field_type_text).ok_or_else(|| {
+                anyhow::anyhow!("unknown metadata field type '{field_type_text}'")
+            })?;
+            let value = if field_type == MetadataFieldType::Boolean {
+                row.get::<Option<bool>, _>("value_boolean")
+                    .map(|value| value.to_string())
+                    .ok_or_else(|| anyhow::anyhow!("boolean metadata value is missing"))?
+            } else {
+                row.get::<Option<String>, _>("value_text")
+                    .ok_or_else(|| anyhow::anyhow!("text metadata value is missing"))?
+            };
+            let item = FacetItem {
+                value,
+                count: row.get("count"),
+            };
+            match fields.last_mut() {
+                Some(current) if current.field_id == field_id => current.values.push(item),
+                _ => fields.push(MetadataFieldFacet {
+                    field_id,
+                    field_name: row.get("field_name"),
+                    field_type,
+                    label_id: row.get("label_id"),
+                    label_name: row.get("label_name"),
+                    values: vec![item],
+                }),
+            }
+        }
+        Ok(fields)
     }
 
     /// Gets tag facets (aggregated counts by label)

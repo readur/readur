@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../contexts/AuthContext';
 import { commentsService, type CommentThread as Thread } from '../../../services/api';
 import { EmptyState, Skeleton } from '../../../ui';
 import { CommentForm } from './CommentForm';
+import { PENDING_ID } from './CommentItem';
 import { CommentThread } from './CommentThread';
 import styles from './Comments.module.css';
 
@@ -28,16 +29,30 @@ export interface CommentsState {
 export function useComments(documentId: string, { poll }: { poll: boolean }): CommentsState {
   const { user } = useAuth();
   const [threads, setThreads] = useState<Thread[]>([]);
+  const created = useRef(0);
+  // One's own comments that no answer holds yet, by id, and whether they are stored.
+  const unlisted = useRef(new Map<string, boolean>());
+  // Requests are numbered, so that a slow answer does not replace a newer one.
+  const requests = useRef({ started: 0, shown: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   const reload = useCallback(async () => {
+    const request = ++requests.current.started;
+    const stored = new Set([...unlisted.current].filter(([, done]) => done).map(([id]) => id));
+    // An answer from before a comment was stored may lack it; another request follows that one.
+    const isOutdated = () =>
+      request < requests.current.shown ||
+      [...unlisted.current.keys()].some((id) => !stored.has(id));
     try {
       const res = await commentsService.list(documentId);
+      if (isOutdated()) return;
+      requests.current.shown = request;
+      unlisted.current.clear();
       setThreads(Array.isArray(res.data) ? res.data : []);
       setError(false);
     } catch {
-      setError(true);
+      if (!isOutdated()) setError(true);
     } finally {
       setLoading(false);
     }
@@ -58,7 +73,7 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
     if (!user) return;
     const now = new Date().toISOString();
     const optimistic: Thread = {
-      id: `pending-${Date.now()}`,
+      id: `${PENDING_ID}${++created.current}`,
       document_id: documentId,
       user_id: user.id,
       parent_id: null,
@@ -71,14 +86,19 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
       reply_count: 0,
       replies: [],
     };
+    unlisted.current.set(optimistic.id, false);
     setThreads((prev) => [optimistic, ...prev]);
     try {
       await commentsService.create(documentId, { content });
     } catch (err) {
+      unlisted.current.delete(optimistic.id);
       setThreads((prev) => prev.filter((c) => c.id !== optimistic.id));
+      void reload();
       throw err;
     }
-    await reload();
+    unlisted.current.set(optimistic.id, true);
+    // Posted: the form need not wait for the list, and must not count as unsaved meanwhile.
+    void reload();
   };
 
   const count = threads.reduce((sum, thread) => sum + 1 + (thread.reply_count ?? 0), 0);
@@ -86,7 +106,13 @@ export function useComments(documentId: string, { poll }: { poll: boolean }): Co
 }
 
 /** Comment list for one document with a new-comment box on top; `comments` comes from useComments. */
-export function CommentsPanel({ documentId, comments }: { documentId: string; comments: CommentsState }) {
+export function CommentsPanel({
+  documentId,
+  comments,
+}: {
+  documentId: string;
+  comments: CommentsState;
+}) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { threads, loading, error, reload: fetchComments, create } = comments;
@@ -113,7 +139,10 @@ export function CommentsPanel({ documentId, comments }: { documentId: string; co
         <EmptyState
           headingAs="h3"
           title={t('document.comments.empty', 'No comments yet')}
-          description={t('document.comments.emptyHint', 'Start the conversation about this document.')}
+          description={t(
+            'document.comments.emptyHint',
+            'Start the conversation about this document.',
+          )}
         />
       ) : (
         <ul className={styles.threads} aria-label={t('document.comments.list', 'Comments')}>

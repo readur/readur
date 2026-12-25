@@ -69,22 +69,26 @@
   color: var(--fg-meta);
 }
 
+.cardDescription {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
 
-
-
-
-
-
-
+.cardCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin: 0;
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  color: var(--fg-meta);
+}
 
 /* Facts */
-
-
-
-
-
-
-
 
 .tag {
   font-family: var(--font-ui);

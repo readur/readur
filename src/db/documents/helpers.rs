@@ -1,8 +1,8 @@
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::metadata_filter::push_metadata_conditions;
 use crate::db::sanitize::strip_nul_vec;
-
 use crate::models::{Document, DocumentFilters, DocumentSortField, SortOrder, UserRole};
 
 /// Standard document fields for SELECT queries
@@ -153,6 +153,10 @@ pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &Docu
         query.push(")");
     }
 
+    if let Some(conditions) = filters.metadata.as_deref() {
+        push_metadata_conditions(query, conditions);
+    }
+
     if let Some(from) = filters.created_from {
         query.push(" AND created_at >= ");
         query.push_bind(from);
@@ -283,6 +287,16 @@ mod tests {
             tags: Some(vec![hostile.clone()]),
             source_ids: Some(vec![Uuid::new_v4()]),
             source_types: Some(vec![hostile.clone(), "direct_upload".to_string()]),
+            metadata: Some(
+                ["eq", "ne", "contains"]
+                    .map(|op| {
+                        serde_json::from_value(serde_json::json!({
+                            "field_id": Uuid::new_v4(), "op": op, "value": hostile,
+                        }))
+                        .unwrap()
+                    })
+                    .to_vec(),
+            ),
             created_from: Some(chrono::Utc::now()),
             created_to: Some(chrono::Utc::now()),
         };
@@ -313,8 +327,12 @@ mod tests {
             "l.name = ANY($4)",
             "source_id = ANY($5)",
             "source_type = ANY($6) OR source_id IS NULL",
-            "created_at >= $7",
-            "created_at <= $8",
+            "dm.field_id = $7 AND (mf.label_id IS NULL OR dl.label_id IS NOT NULL) AND (dm.value_text = $8)",
+            "(dm.value_text = $9) WHERE mf.id = $10",
+            "mf.field_type = ANY($11)",
+            "dm.field_id = $12 AND (mf.label_id IS NULL OR dl.label_id IS NOT NULL) AND position(lower($13) IN lower(dm.value_text)) > 0",
+            "created_at >= $14",
+            "created_at <= $15",
             "ORDER BY mime_type ASC NULLS LAST, id ASC",
         ] {
             assert!(sql.contains(fragment), "missing {:?} in {}", fragment, sql);

@@ -1041,7 +1041,8 @@
       "ocr": "OCR",
       "server": "Servidor",
       "users": "Usuarios",
-      "account": "Cuenta"
+      "account": "Cuenta",
+      "metadata": "Metadatos de documentos"
     },
     "summary": {
       "advanced": "ventana {{w}} · morfología {{m}} · ecualización {{h}} · guardar imágenes {{s}}",
@@ -1150,7 +1151,9 @@
       "delete": {
         "title": "Eliminar Etiqueta",
         "message": "¿Estás seguro de que quieres eliminar la etiqueta \"{{name}}\"?",
-        "inUseWarning": " Esta etiqueta está actualmente en uso por {{count}} documento(s)."
+        "inUseWarning": " Esta etiqueta está actualmente en uso en {{count}} documentos.",
+        "inUseWarning_one": " Esta etiqueta está actualmente en uso en 1 documento.",
+        "metadataWarning": "También se eliminan los campos de metadatos de esta etiqueta y sus valores en todos los documentos."
       }
     },
     "errors": {
@@ -2044,6 +2047,12 @@
       "confirm": "Eliminar",
       "message": "Se eliminará <0>{{filename}}</0> junto con su texto extraído, etiquetas, comentarios y enlaces compartidos. No se puede deshacer."
     },
+    "unsaved": {
+      "title": "¿Descartar los cambios sin guardar?",
+      "message": "Lo que has escrito para este documento no se ha guardado.",
+      "keep": "Seguir editando",
+      "discard": "Descartar"
+    },
     "processed": {
       "title": "Imagen procesada",
       "close": "Cerrar",
@@ -2071,7 +2080,8 @@
       "editor": "Editar etiquetas",
       "placeholder": "Buscar o crear etiquetas…",
       "add": "Añadir etiqueta",
-      "done": "Listo"
+      "done": "Listo",
+      "loadFailed": "No se pudieron cargar las etiquetas."
     },
     "pass": {
       "uploaded": "Subida",
@@ -2259,7 +2269,8 @@
       "text": "Texto",
       "details": "Detalles",
       "comments": "Comentarios",
-      "links": "Enlaces compartidos"
+      "links": "Enlaces compartidos",
+      "metadata": "Metadatos"
     },
     "meta": {
       "pages_one": "{{count}} página",
@@ -2312,7 +2323,30 @@
       "labelled_one": "Etiquetas añadidas a 1 documento",
       "retry": "Reintentar OCR",
       "deleteNone": "No se eliminó ningún documento",
-      "deletedSome": "{{deleted}} de {{requested}} documentos eliminados"
+      "deletedSome": "{{deleted}} de {{requested}} documentos eliminados",
+      "editMetadata": "Editar metadatos",
+      "metadataTitle": "Editar los metadatos de {{count}} documentos",
+      "metadataTitle_one": "Editar los metadatos de 1 documento",
+      "metadataField": "Campo",
+      "metadataFieldPlaceholder": "Elige un campo",
+      "metadataNoFields": "Ningún campo se aplica a todos",
+      "metadataFieldsHidden": "Los campos de una etiqueta solo se ofrecen si todos los documentos seleccionados llevan esa etiqueta.",
+      "metadataOperation": "Cambio",
+      "metadataSet": "Asignar un valor",
+      "metadataClear": "Borrar el valor",
+      "metadataSetHint": "Sustituye el valor de los documentos que ya tienen uno.",
+      "metadataClearHint": "Quita el valor de todos los documentos seleccionados.",
+      "metadataValue": "Valor",
+      "metadataValueRequired": "Indica un valor. Para quitar el actual, elige «Borrar el valor».",
+      "metadataApply": "Aplicar",
+      "metadataSetOn": "Asignar «{{name}}» en {{count}} documentos",
+      "metadataSetOn_one": "Asignar «{{name}}» en 1 documento",
+      "metadataClearOn": "Borrar «{{name}}» en {{count}} documentos",
+      "metadataClearOn_one": "Borrar «{{name}}» en 1 documento",
+      "metadataWasSet": "«{{name}}» asignado en {{count}} documentos",
+      "metadataWasSet_one": "«{{name}}» asignado en 1 documento",
+      "metadataWasCleared": "«{{name}}» borrado en {{count}} documentos",
+      "metadataWasCleared_one": "«{{name}}» borrado en 1 documento"
     },
     "cancel": "Cancelar",
     "columns": {
@@ -2354,7 +2388,43 @@
       "source": "Origen",
       "status": "Estado",
       "type": "Tipo",
-      "collection": "Colección"
+      "collection": "Colección",
+      "metadata": "Metadatos",
+      "metadataValue": "Valor",
+      "noMetadataFields": "Aún no hay campos de metadatos. Puedes crearlos en Configuración.",
+      "documentCount": "{{count}} documentos",
+      "documentCount_one": "1 documento",
+      "addCondition": "Añadir un filtro",
+      "chooseField": "Elige un campo",
+      "apply": "Aplicar",
+      "removeCondition": "Quitar «{{condition}}»",
+      "conditionLimit": "Puedes combinar hasta {{max}} condiciones, y un rango con principio y fin cuenta como dos. Quita una para añadir otra.",
+      "contains": "Contiene",
+      "valueRequired": "Escribe un valor",
+      "numberOrder": "Este número es menor que el primero",
+      "noValue": "Sin valor",
+      "noOrNotSet": "No o sin definir",
+      "comparison": "Comparación",
+      "isNotValue": "No es {{value}}",
+      "is": "Es",
+      "isNot": "No es",
+      "loadingMetadataFields": "Cargando los campos de metadatos",
+      "metadataFieldsFailed": "No se pudieron cargar los campos de metadatos",
+      "condition": {
+        "contains": "{{field}} contiene {{value}}",
+        "is": "{{field}}: {{value}}",
+        "isNot": "{{field}} no es {{value}}",
+        "isNotYes": "{{field}}: No o sin definir",
+        "empty": "{{field}} sin valor",
+        "range": "{{field}} de {{from}} a {{to}}",
+        "dateRange": "{{field}} del {{from}} al {{to}}",
+        "from": "{{field}} desde {{value}}",
+        "dateFrom": "{{field}} desde el {{value}}",
+        "upTo": "{{field}} hasta {{value}}",
+        "dateUpTo": "{{field}} hasta el {{value}}",
+        "unreadable": "Filtro ilegible",
+        "unknownField": "Campo desconocido"
+      }
     },
     "help": {
       "boolean": "Operadores",
@@ -3315,6 +3385,103 @@
     "meta": {
       "connections_one": "{{count}} conexión",
       "connections_other": "{{count}} conexiones"
+    }
+  },
+  "metadata": {
+    "loading": "Cargando metadatos del documento…",
+    "fieldTypes": {
+      "text": "Texto",
+      "number": "Número",
+      "date": "Fecha",
+      "boolean": "Sí / No",
+      "select": "Selección"
+    },
+    "actions": {
+      "addField": "Añadir campo",
+      "editField": "Editar campo",
+      "deleteField": "Eliminar campo",
+      "save": "Guardar"
+    },
+    "settings": {
+      "intro": "Define campos de metadatos para los documentos. Los campos generales se aplican a todos los documentos; los campos de una etiqueta solo se aplican a documentos que llevan esa etiqueta.",
+      "generalFields": "Campos generales",
+      "noGeneralFields": "Aún no hay campos generales.",
+      "labels": "Etiquetas",
+      "noLabelFields": "Aún no hay campos de metadatos para esta etiqueta.",
+      "noLabels": "Aún no hay etiquetas. Crea etiquetas en la sección Etiquetas para asociarles campos de metadatos."
+    },
+    "counts": {
+      "documents": "Documentos: {{count}}",
+      "fields": "Campos: {{count}}"
+    },
+    "fieldDialog": {
+      "createTitle": "Nuevo campo de metadatos",
+      "editTitle": "Editar campo de metadatos",
+      "name": "Nombre",
+      "description": "Descripción (opcional)",
+      "scope": "Se aplica a",
+      "scopeImmutable": "El ámbito de un campo no se puede cambiar después de crearlo.",
+      "generalScope": "Todos los documentos",
+      "fieldType": "Tipo de campo",
+      "typeImmutable": "El tipo de un campo no se puede cambiar después de crearlo.",
+      "options": "Opciones (una por línea)"
+    },
+    "validation": {
+      "nameRequired": "El nombre es obligatorio",
+      "nameTooLong": "El nombre puede tener como máximo 255 caracteres.",
+      "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
+      "optionsRequired": "Añade al menos una opción.",
+      "tooManyOptions": "Un campo de selección puede tener como máximo 100 opciones.",
+      "optionTooLong": "Las opciones pueden tener como máximo 255 caracteres.",
+      "optionsUnique": "Las opciones deben ser únicas.",
+      "invalidNumber": "Escribe un número, por ejemplo {{example}}.",
+      "ambiguousNumber": "«{{value}}» se puede leer de dos maneras. Escribe {{whole}} o {{decimal}}.",
+      "numberTooLong": "Los números pueden tener como máximo {{max}} dígitos.",
+      "invalidDate": "Escribe una fecha completa a partir del año 1000.",
+      "textTooLong": "Usa como máximo {{max}} caracteres."
+    },
+    "errors": {
+      "fieldNotFound": "Este campo de metadatos ya no existe.",
+      "documentNotFound": "Un documento no es tuyo o ya no existe. Solo puedes cambiar los metadatos de tus propios documentos.",
+      "duplicateField": "Ya existe un campo de metadatos con este nombre",
+      "invalidFieldName": "Nombre de campo de metadatos no válido",
+      "descriptionTooLong": "La descripción puede tener como máximo 1000 caracteres.",
+      "invalidOptions": "Opciones de campo no válidas",
+      "optionInUse": "Hay documentos que aún usan una opción que quitaste o renombraste, incluidos los que ya no llevan la etiqueta del campo. Cambia primero sus valores.",
+      "maxFields": "Se alcanzó el máximo de campos de metadatos",
+      "invalidValue": "Valor de metadatos no válido",
+      "duplicateFieldValue": "Un campo de metadatos aparece más de una vez",
+      "fieldNotApplicable": "Este campo pertenece a una etiqueta que un documento no lleva.",
+      "tooManyValues": "Demasiados valores de metadatos",
+      "server": "Error del servidor. Inténtalo de nuevo más tarde.",
+      "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+      "permissionDenied": "No tienes permiso para hacer eso.",
+      "network": "No se pudo contactar con el servidor. Comprueba tu conexión.",
+      "loadFailed": "No se pudieron cargar los metadatos del documento",
+      "saveFailed": "No se pudo guardar",
+      "deleteFailed": "No se pudo eliminar",
+      "invalidData": "Se recibió un formato de datos no válido del servidor",
+      "labelNotFound": "Etiqueta no encontrada",
+      "tooManyDocuments": "Demasiados documentos a la vez. Selecciona menos e inténtalo de nuevo."
+    },
+    "delete": {
+      "fieldTitle": "Eliminar campo de metadatos",
+      "fieldMessage": "¿Eliminar «{{name}}»? Sus valores se eliminan de todos los documentos.",
+      "alreadyDeleted": "Este campo ya se había eliminado."
+    },
+    "document": {
+      "title": "Metadatos personalizados",
+      "noValues": "Aún no hay valores de metadatos personalizados.",
+      "saveFailed": "No se pudieron guardar los metadatos.",
+      "loadFailed": "No se pudieron cargar los metadatos personalizados.",
+      "saved": "Metadatos guardados",
+      "yes": "Sí",
+      "no": "No",
+      "notSet": "Sin definir",
+      "noFields": "Este documento no tiene campos de metadatos personalizados.",
+      "fieldsGone": "No se guardó nada porque este documento ya no tiene estos campos: {{fields}}. Tus otros cambios siguen en el formulario.",
+      "noChanges": "No hay cambios que guardar",
+      "hiddenEdits": "Sin guardar, porque este documento ya no tiene estos campos: {{fields}}. Si los campos vuelven, lo que escribiste seguirá ahí; al cerrar el documento se pierde."
     }
   }
 }

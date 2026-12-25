@@ -15,6 +15,8 @@ mod migration_schema_validation_tests {
             "users",
             "documents", 
             "document_labels",
+            "document_metadata",
+            "metadata_fields",
             "failed_documents",
             "ignored_files",
             "labels",
@@ -134,6 +136,9 @@ mod migration_schema_validation_tests {
             ("ocr_queue", "ocr_queue_document_id_fkey"),
             ("document_labels", "document_labels_document_id_fkey"),
             ("document_labels", "document_labels_label_id_fkey"),
+            ("document_metadata", "document_metadata_document_id_fkey"),
+            ("document_metadata", "document_metadata_field_id_fkey"),
+            ("metadata_fields", "metadata_fields_label_id_fkey"),
         ];
         
         for (table, constraint) in foreign_keys {
@@ -172,6 +177,7 @@ mod migration_schema_validation_tests {
             ("failed_documents", "idx_failed_documents_failure_stage"),
             ("ocr_queue", "idx_ocr_queue_status"),
             ("ocr_queue", "idx_ocr_queue_document_id"),
+            ("document_metadata", "idx_document_metadata_field_id"),
         ];
         
         for (table, index) in expected_indexes {

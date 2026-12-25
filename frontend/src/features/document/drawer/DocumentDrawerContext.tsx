@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useDrawerParam, type DrawerParam } from '../../../lib/useDrawerParam';
 import { DOCUMENTS_CHANGED_EVENT } from '../../shell/useDocumentTotal';
 import type { LabelData } from '../../labels';
@@ -29,18 +38,30 @@ const RegisterContext = createContext<Register | null>(null);
 const ListContext = createContext<DocumentListProvider | null>(null);
 
 /**
+ * The document the app itself is moving the drawer to (null: closed), or undefined when it is not
+ * moving it. Any other change of the address, such as the browser's Back, has asked nobody yet.
+ */
+type Expected = RefObject<string | null | undefined>;
+const ExpectedContext = createContext<Expected | null>(null);
+
+export const useExpectedDocument = () => useContext(ExpectedContext);
+
+/**
  * Holds the current page's document list for the drawer. Pages only see the stable register
  * function, so a list change re-renders the drawer, not the page.
  */
 export function DocumentDrawerProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<DocumentListProvider | null>(null);
+  const expected = useRef<string | null | undefined>(undefined);
   const register = useCallback<Register>((provider, previous) => {
     if (provider) setList(provider);
     else setList((current) => (current === previous ? null : current));
   }, []);
   return (
     <RegisterContext.Provider value={register}>
-      <ListContext.Provider value={list}>{children}</ListContext.Provider>
+      <ExpectedContext.Provider value={expected}>
+        <ListContext.Provider value={list}>{children}</ListContext.Provider>
+      </ExpectedContext.Provider>
     </RegisterContext.Provider>
   );
 }
@@ -68,14 +89,26 @@ export interface DocumentDrawer extends DrawerParam {
 /** Opens and closes the document drawer through `?document=` on the current page. */
 export function useDocumentDrawer(): DocumentDrawer {
   const drawer = useDrawerParam(DOCUMENT_PARAM);
-  const { id, close } = drawer;
+  const expected = useExpectedDocument();
+  const { id, close: closeParam, step: stepParam } = drawer;
+  const close = useCallback(() => {
+    if (expected && id !== null) expected.current = null;
+    closeParam();
+  }, [expected, id, closeParam]);
+  const step = useCallback(
+    (next: string) => {
+      if (expected) expected.current = next;
+      stepParam(next);
+    },
+    [expected, stepParam],
+  );
   const closeIfOpen = useCallback(
     (ids: readonly string[]) => {
       if (id !== null && ids.includes(id)) close();
     },
     [id, close],
   );
-  return { ...drawer, closeIfOpen };
+  return { ...drawer, close, step, closeIfOpen };
 }
 
 /** Tells every list on screen that documents changed (deleted from the drawer, say). */

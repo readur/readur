@@ -7,7 +7,9 @@
 mod tests {
     use anyhow::Result;
     use chrono::Utc;
-    use readur::models::{CreateUser, Document, FuzzyThreshold, SearchRequest, UserRole};
+    use readur::models::{
+        CreateUser, Document, DocumentFilters, FuzzyThreshold, SearchRequest, UserRole,
+    };
     use readur::test_utils::TestContext;
     use std::collections::HashSet;
     use uuid::Uuid;
@@ -103,8 +105,6 @@ mod tests {
             // Search with limit=5
             let request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(5),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -160,8 +160,6 @@ mod tests {
             for offset in [0, 5, 10, 15] {
                 let request = SearchRequest {
                     query: "searchable".to_string(),
-                    tags: None,
-                    mime_types: None,
                     limit: Some(5),
                     offset: Some(offset),
                     include_snippets: Some(false),
@@ -217,8 +215,6 @@ mod tests {
             for page in 0..4 {
                 let request = SearchRequest {
                     query: "searchable".to_string(),
-                    tags: None,
-                    mime_types: None,
                     limit: Some(page_size),
                     offset: Some(page * page_size),
                     include_snippets: Some(false),
@@ -275,8 +271,10 @@ mod tests {
             // Filter by text/plain only
             let request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: Some(vec!["text/plain".to_string()]),
+                filters: DocumentFilters {
+                    mime_types: Some(vec!["text/plain".to_string()]),
+                    ..Default::default()
+                },
                 limit: Some(5),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -301,8 +299,10 @@ mod tests {
             // Filter by PDF only
             let request_pdf = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: Some(vec!["application/pdf".to_string()]),
+                filters: DocumentFilters {
+                    mime_types: Some(vec!["application/pdf".to_string()]),
+                    ..Default::default()
+                },
                 limit: Some(5),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -352,8 +352,6 @@ mod tests {
             // Search for something that doesn't exist
             let request = SearchRequest {
                 query: "xyznonexistent".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(10),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -404,8 +402,6 @@ mod tests {
             // Request last page (offset 10, should return 3 docs)
             let request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(5),
                 offset: Some(10),
                 include_snippets: Some(false),
@@ -469,8 +465,6 @@ mod tests {
             for (limit, offset) in test_cases {
                 let request = SearchRequest {
                     query: "searchable".to_string(),
-                    tags: None,
-                    mime_types: None,
                     limit: Some(limit),
                     offset: Some(offset),
                     include_snippets: Some(false),
@@ -532,8 +526,6 @@ mod tests {
 
             let request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(100),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -609,8 +601,6 @@ mod tests {
             // Search for "apple"
             let request_apple = SearchRequest {
                 query: "apple".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(3),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -635,8 +625,6 @@ mod tests {
             // Search for "orange"
             let request_orange = SearchRequest {
                 query: "orange".to_string(),
-                tags: None,
-                mime_types: None,
                 limit: Some(10),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -710,8 +698,10 @@ mod tests {
             // Filter by label name
             let request = SearchRequest {
                 query: "searchable".to_string(),
-                tags: Some(vec!["important".to_string()]),
-                mime_types: None,
+                filters: DocumentFilters {
+                    tags: Some(vec!["important".to_string()]),
+                    ..Default::default()
+                },
                 limit: Some(3),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -729,8 +719,10 @@ mod tests {
             // Test with non-existent label
             let request_none = SearchRequest {
                 query: "searchable".to_string(),
-                tags: Some(vec!["nonexistent".to_string()]),
-                mime_types: None,
+                filters: DocumentFilters {
+                    tags: Some(vec!["nonexistent".to_string()]),
+                    ..Default::default()
+                },
                 limit: Some(3),
                 offset: Some(0),
                 include_snippets: Some(false),
@@ -774,8 +766,10 @@ mod tests {
             // Filter by MIME type only (no text query)
             let request = SearchRequest {
                 query: String::new(), // Empty query
-                tags: None,
-                mime_types: Some(vec!["image/png".to_string()]),
+                filters: DocumentFilters {
+                    mime_types: Some(vec!["image/png".to_string()]),
+                    ..Default::default()
+                },
                 limit: Some(2),
                 offset: Some(0),
                 include_snippets: Some(false),

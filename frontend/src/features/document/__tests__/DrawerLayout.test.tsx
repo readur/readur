@@ -197,6 +197,16 @@ describe('document drawer: labels', () => {
     expect(within(group).getByRole('button', { name: 'Edit labels' })).toBeInTheDocument();
   });
 
+  it('shows the labels of someone else’s document without a way to change them', async () => {
+    load(makeDocument({ user_id: 'someone-else' }));
+    docLabels([tax], [receipts]);
+    renderDrawer();
+    await title();
+    const group = screen.getByRole('group', { name: 'Labels' });
+    expect(await within(group).findByText('Tax')).toBeInTheDocument();
+    expect(within(group).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('offers "Add label" when there are none, saves each change at once and tells the sidebar', async () => {
     const user = userEvent.setup();
     const changed = vi.fn();
@@ -221,6 +231,69 @@ describe('document drawer: labels', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('region', { name: 'Edit labels' })).not.toBeInTheDocument();
     window.removeEventListener('readur:labels-changed', changed);
+  });
+
+  it('blocks editing while the labels could not be read, so none are replaced', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([tax], [tax, receipts]);
+    m.labelService.getDocumentLabels.mockRejectedValueOnce(new Error('down'));
+    renderDrawer();
+    await title();
+    expect(await screen.findByText("Couldn't load the labels.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /label/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit labels' }));
+    await user.click(screen.getByRole('button', { name: 'Add first label' }));
+    await waitFor(() =>
+      expect(m.labelService.setDocumentLabels).toHaveBeenCalledWith('doc-1', ['l-1', 'l-1']),
+    );
+  });
+
+  it('offers no editing until the labels are read', async () => {
+    load();
+    docLabels([], [receipts]);
+    let answer: (v: unknown) => void = () => {};
+    m.labelService.getDocumentLabels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderDrawer();
+    await title();
+    await waitFor(() => expect(m.labelService.list).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /label/i })).not.toBeInTheDocument();
+    answer({ data: [tax] });
+    expect(await screen.findByRole('button', { name: 'Edit labels' })).toBeInTheDocument();
+  });
+
+  it('sends one set of labels at a time, the newest last', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([tax, receipts]);
+    let finishFirst: (v: unknown) => void = () => {};
+    m.labelService.setDocumentLabels
+      .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+      .mockResolvedValue({ data: {} });
+    renderDrawer();
+    await title();
+    const group = screen.getByRole('group', { name: 'Labels' });
+    await user.click(await within(group).findByRole('button', { name: 'Remove Tax' }));
+    await user.click(within(group).getByRole('button', { name: 'Remove Receipts' }));
+    expect(m.labelService.setDocumentLabels.mock.calls).toEqual([['doc-1', ['l-2']]]);
+    finishFirst({ data: {} });
+    await waitFor(() =>
+      expect(m.labelService.setDocumentLabels).toHaveBeenLastCalledWith('doc-1', []),
+    );
+  });
+
+  it('reloads metadata after labels are saved', async () => {
+    const user = userEvent.setup();
+    load();
+    docLabels([], [receipts]);
+    renderDrawer();
+    await title();
+    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(1));
+    await user.click(await screen.findByRole('button', { name: 'Add label' }));
+    const editor = screen.getByRole('region', { name: 'Edit labels' });
+    await user.click(within(editor).getByRole('button', { name: 'Add first label' }));
+    await waitFor(() => expect(m.metadataService.getDocumentMetadata).toHaveBeenCalledTimes(2));
   });
 
   it('removes a label straight from its chip, saves, and tells the list under the drawer', async () => {
@@ -290,6 +363,7 @@ describe('document drawer: labels', () => {
     await user.click(await within(group).findByRole('button', { name: 'Remove Tax' }));
     await user.click(within(group).getByRole('button', { name: 'Remove Receipts' }));
     failFirst(new Error('late'));
+    await waitFor(() => expect(m.labelService.setDocumentLabels).toHaveBeenCalledTimes(2));
     failSecond(new Error('also'));
     // Neither save landed: the row goes back to what the server has, not to the half-way state.
     await waitFor(() =>
@@ -311,7 +385,7 @@ describe('document drawer: preview and tabs', () => {
       within(tabs)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Text', 'Details', 'Comments', 'Share links']);
+    ).toEqual(['Text', 'Details', 'Metadata', 'Comments', 'Share links']);
     expect(within(tabs).getByRole('tab', { name: 'Text' })).toHaveAttribute(
       'aria-selected',
       'true',
