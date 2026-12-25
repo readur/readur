@@ -1,5 +1,135 @@
 # Changelog
 
+## [3.2.0](https://github.com/readur/readur/compare/v3.1.7...v3.2.0) (2026-12-25)
+
+
+### Features
+
+* **library:** filter by any metadata field ([31d81cf](https://github.com/readur/readur/commit/31d81cff186543fb8d713d8d9dae346e15559e36))
+* **library:** offer bulk metadata editing in the library and search ([3ecdf4e](https://github.com/readur/readur/commit/3ecdf4e6efd8632fa0299ee21da0a08fe921fba7))
+* **library:** set metadata on several documents ([44c3e8a](https://github.com/readur/readur/commit/44c3e8abde739fcc9e4c69c92a7eb0eaff398cb4))
+* **mcp:** expose label metadata through MCP tools ([210381f](https://github.com/readur/readur/commit/210381f3469380aa01b4958f8b443221cd9d7f58))
+* **metadata:** add label-scoped document metadata API ([2c889e0](https://github.com/readur/readur/commit/2c889e0a43b82591eb7d61f24a99e7573555f616))
+* **metadata:** add metadata filters, facets and library filters ([1a8fd99](https://github.com/readur/readur/commit/1a8fd99148050045646793689e1c8c744b4d4225))
+* **metadata:** add metadata settings and drawer editor ([1be7099](https://github.com/readur/readur/commit/1be70999963e6f2e752a2d90210f9f5695d685a1))
+* **metadata:** change individual values, on one or many documents ([667f3d1](https://github.com/readur/readur/commit/667f3d1e6c31e1d2a3986d2506f713953b1e7856))
+* **metadata:** custom document metadata with typed filters and bulk editing ([069ccb9](https://github.com/readur/readur/commit/069ccb9443871cba3dbc7ab877a6e4366748f3e6))
+* **metadata:** filter by ranges, text and several fields ([5a2c652](https://github.com/readur/readur/commit/5a2c6529304c580cbe07f6d6bde3b86efe4e0784))
+
+
+### Bug Fixes
+
+* **api:** let administrators read any document's labels, and say what a refused search or value was ([577e902](https://github.com/readur/readur/commit/577e9027d04eb9275039044660212c172ff5f3c2))
+* **comments:** ask before the document drawer drops an unposted comment ([0087a23](https://github.com/readur/readur/commit/0087a23bf91ffdf0c7d42364aef226c416aab1c8))
+* **comments:** ignore answers from before a posted comment was stored ([125c0db](https://github.com/readur/readur/commit/125c0db9af470cd9478d66ad843df2542a75e537))
+* **comments:** keep posted comments when an older list arrives late ([989bd1d](https://github.com/readur/readur/commit/989bd1dc99abc5ae5e39f973985245c45d06b68c))
+* **comments:** offer no actions on a comment still being posted ([87fa4c3](https://github.com/readur/readur/commit/87fa4c310a92c957a3abef1750035edf723f3864))
+* **comments:** stop counting a posted comment as unsaved while the list reloads ([a11d045](https://github.com/readur/readur/commit/a11d045fc201f0dc4371a3ec311aea3efe397848))
+* **document:** ask before Back or a half-typed date drops unsaved edits ([6c75b54](https://github.com/readur/readur/commit/6c75b54ff98fff80fcfe4abae71cd9795426f309))
+* **document:** return to the document's own place in the history ([757d027](https://github.com/readur/readur/commit/757d027426981eb2ba4bbd4f49c3d463d3d4f954))
+* **documents:** lock documents in id order before a bulk delete ([4154d88](https://github.com/readur/readur/commit/4154d889ba9b1d532b7e338f015cb889a468e631))
+* **documents:** lock OCR jobs before documents in a bulk delete ([5b0e1c0](https://github.com/readur/readur/commit/5b0e1c0ebc9fe8f64ee0e81270d1c7fd68b1d416))
+* **i18n:** correct metadata texts and plural forms ([3f9063d](https://github.com/readur/readur/commit/3f9063d7b8d233b9357c7258715745220954a220))
+* **labels:** offer editing a document's labels only once they are read ([6deee5b](https://github.com/readur/readur/commit/6deee5b7e46813c9aee036f121552993e4d494c1))
+* **labels:** save a document's labels one set at a time and never before they were read ([ec41dc2](https://github.com/readur/readur/commit/ec41dc2a4f1277695db584818eb741c533dab5e8))
+* **library:** forget the drawer's place when the rows change ([d3cf612](https://github.com/readur/readur/commit/d3cf612e03d19d3f65f2eaa3781c581c81cb0494))
+* **library:** keep selections, damaged links and metadata filters exact ([d5779c1](https://github.com/readur/readur/commit/d5779c1c05a42e37c5021e460e34e6c42c62b71a))
+* **library:** keep the drawer's place after Back, and count unused options as 0 ([9a38deb](https://github.com/readur/readur/commit/9a38debd3a1188d6de0b9941a9b23e44e2ff8097))
+* **library:** keep the drawer's way back when an emptied page is replaced ([a7ca9d0](https://github.com/readur/readur/commit/a7ca9d067699ff387a493d290fe7b989fd1ab8a2))
+* **library:** keep the open document's place through a failed load ([8a6b505](https://github.com/readur/readur/commit/8a6b505aece0f1346974d995805cf95528fef919))
+* **library:** keep the open document's place when a save takes it out of the rows ([45dc35d](https://github.com/readur/readur/commit/45dc35d7458ac3920f4ce994393c58dcf91ae51c))
+* **library:** name filters on deleted fields and show the whole bulk confirmation ([b37036d](https://github.com/readur/readur/commit/b37036d6643c31903f03fa2cf8f0afcc44d22fce))
+* **library:** remember the drawer's place per page and filter ([4cc5baf](https://github.com/readur/readur/commit/4cc5baf9cf618305bcad49e1f7ce7cc6ef5efabb))
+* **mcp:** declare the JSON types of a metadata value to set ([7f78c6d](https://github.com/readur/readur/commit/7f78c6d560fa56147541838a4a2deff6654549d3))
+* **mcp:** let tools without arguments ignore the ones they are sent ([8421be3](https://github.com/readur/readur/commit/8421be341493331034a2acee332cd2471ff1e4fa))
+* **mcp:** refuse tool arguments the tool does not have ([8f95ec1](https://github.com/readur/readur/commit/8f95ec1c71f31ba1bb046abef75e8b1434012e69))
+* **mcp:** refuse unknown arguments only where filters could be misspelt ([6cea938](https://github.com/readur/readur/commit/6cea938d67d673f5a5c9ce651a8b3be554af3f5c))
+* **metadata:** accept the number the form itself suggests ([8317d6a](https://github.com/readur/readur/commit/8317d6a66e2269e9834051f81c0086d1e66f364f))
+* **metadata:** address PR review feedback ([e4898a4](https://github.com/readur/readur/commit/e4898a4a720afbb9890abefd6a114f05b5e2247c))
+* **metadata:** correct value limits and index, add types for partial updates and filters ([050b6b6](https://github.com/readur/readur/commit/050b6b650aebc06209f60c346df36355bc41c491))
+* **metadata:** find nothing when a 'not equal' value has another type than the field ([16d61f2](https://github.com/readur/readur/commit/16d61f2664b1c5a804da56e5a3e0775b93af123f))
+* **metadata:** focus the visible button of an invalid select ([a986e51](https://github.com/readur/readur/commit/a986e51b462e4362e9e43d28683ca263aab1a60d))
+* **metadata:** keep a cleared value of a hidden field through other saves ([602414a](https://github.com/readur/readur/commit/602414a5d5dbb451b0f6dffd0455d6d74b7c3e47))
+* **metadata:** keep drafts and stored values safe in the drawer ([6df8d34](https://github.com/readur/readur/commit/6df8d3484757245af73341d37af4e8386ca4297d))
+* **metadata:** keep unsaved drawer edits across tabs, label changes and failures ([a40a8b7](https://github.com/readur/readur/commit/a40a8b7b4ab33179e98bd24531072a2a8f8b3c13))
+* **metadata:** let iPhones type negative amounts ([4b38891](https://github.com/readur/readur/commit/4b38891e890818519bbad28dc16f2a27caef7275))
+* **metadata:** lock documents before deleting a field or label ([40d3884](https://github.com/readur/readur/commit/40d388491e94a0ee4b83a6d1bafa2edf559cbd39))
+* **metadata:** make the migration repeatable like the others ([d4f31a0](https://github.com/readur/readur/commit/d4f31a0f880a59351efcbaceacabe07b5777277d))
+* **metadata:** name hidden edits below an old save error and forget dates of removed fields ([c5ec0a3](https://github.com/readur/readur/commit/c5ec0a3a4826adb886aff1825ec769221a62b26f))
+* **metadata:** read the saved values before the commit ([e91936b](https://github.com/readur/readur/commit/e91936b73f51c8299fbc262df760224f540556c2))
+* **metadata:** refuse control characters in names and quote options for assistants ([55724e2](https://github.com/readur/readur/commit/55724e247fdba153235c9c0577cd181fb0edf9dc))
+* **metadata:** refuse field names with spaces at either end ([803ffb1](https://github.com/readur/readur/commit/803ffb169297c3963d152f482c253fa264870dbc))
+* **metadata:** refuse unknown field keys and state each limit once ([ec2d678](https://github.com/readur/readur/commit/ec2d67868e06268a0fedc6ddf037a6f78b915b33))
+* **metadata:** show every digit of very small numbers ([da40828](https://github.com/readur/readur/commit/da40828e49906b202d35f0adf32cfd52f5031197))
+* **metadata:** stop counting a kept edit that equals the stored value as unsaved ([b3af01b](https://github.com/readur/readur/commit/b3af01be512cd1a32eaaa2ce0eb48675bc258d51))
+* **metadata:** suggest only numbers the form accepts ([47f718b](https://github.com/readur/readur/commit/47f718b1da3e04f3e1abfeeaaedb031e8081b75a))
+* **search:** allow as many MIME types as the library's type filter sends ([2ab0f1a](https://github.com/readur/readur/commit/2ab0f1ac017566891ba75b819f582288247344ac))
+* **search:** name the malformed filter in the error message ([0af6353](https://github.com/readur/readur/commit/0af6353457b0a1d7cf3a11fc5db7dce072d5a904))
+* **search:** refuse oversized filter lists instead of dropping them ([2b5fd1d](https://github.com/readur/readur/commit/2b5fd1d5262576b3f7df9acc9e665743b498fd82))
+* **settings:** offer a retry when labels fail to load ([d6fae5a](https://github.com/readur/readur/commit/d6fae5a896df48a49ef00c03ab730bc4f1dbbd7f))
+* **settings:** point metadata search entries at their section ([0b87e4e](https://github.com/readur/readur/commit/0b87e4e8582c02064c049857d3a9a0400aaedb22))
+* **settings:** protect metadata when labels and fields change ([8127bb8](https://github.com/readur/readur/commit/8127bb8b42c36d3474cdeb58b11f46d7e07e1693))
+* **settings:** refresh the metadata fields when one was deleted elsewhere ([05480d1](https://github.com/readur/readur/commit/05480d1d7df7041025a07502eadbed6c76ebd161))
+* **settings:** refresh the sidebar when a label was already deleted ([e48878e](https://github.com/readur/readur/commit/e48878e99060f0765e6ab7e94cca329ccf875580))
+* **settings:** send only the changed properties of a metadata field ([31b35d5](https://github.com/readur/readur/commit/31b35d53155cd67d3e731789e383b9a4def9d199))
+* **ui:** close a drawer that Forward reopened ([e081c7e](https://github.com/readur/readur/commit/e081c7ef5c291623df14de2eeb2943fca571f93c))
+* **ui:** keep half-typed dates readable and arrow keys on select triggers ([ba411ba](https://github.com/readur/readur/commit/ba411baa3d2041b07d8c5e4ec419dcd56ead4e36))
+* **ui:** keep the bulk action bar beside the sidebar ([ef44f48](https://github.com/readur/readur/commit/ef44f483ccaea3fa4f7c8fac497541c0b2f81ec1))
+
+
+### Code Refactoring
+
+* **labels:** move the name length check to a shared helper ([c27086c](https://github.com/readur/readur/commit/c27086c70f9456d1f20c40d16ac9b93294e5fe27))
+* **metadata:** check names and text values in one place ([9a642d1](https://github.com/readur/readur/commit/9a642d1402c0754df9f66238e9e9e52ed8ba9268))
+
+
+### Documentation
+
+* **api:** correct the answer to uploading a file twice ([ec01872](https://github.com/readur/readur/commit/ec018720c89a7ef7dccd09a3f9087eb53ab3be6e))
+* fix generated initial-admin-password path in .env.example ([#1220](https://github.com/readur/readur/issues/1220)) ([0cdbef9](https://github.com/readur/readur/commit/0cdbef9fb02b5b8918a7366c0e0de6701edff642))
+* make the migration script rerunnable and correct duplicate uploads ([1400f0c](https://github.com/readur/readur/commit/1400f0ca9b4d7995ac38e3fded22a734d66309c2))
+* match the guides to the finished metadata and label screens ([9ba5aeb](https://github.com/readur/readur/commit/9ba5aeb580bb36fa968a764ef29e63fd1241af8f))
+* **mcp:** describe partial metadata updates and hidden label values ([e5f83ac](https://github.com/readur/readur/commit/e5f83ac358bc04cb2f5113e37050efcbfd3d7cac))
+* **mcp:** say why unknown filter arguments are refused ([227a70d](https://github.com/readur/readur/commit/227a70d7017e4314d1c17ae0cb6ce746c5b5a449))
+* **metadata:** document fields, filters and bulk editing ([7b141ce](https://github.com/readur/readur/commit/7b141ce25eee566ae563390c5236e7d0c29c39fe))
+* name shell variables in lowercase ([f5070ed](https://github.com/readur/readur/commit/f5070ed99f4f170683ddd6ddaee8cef7d489d279))
+* show upload warnings in the migration script ([da229f9](https://github.com/readur/readur/commit/da229f90f66205c1aac20f82fa79e7ad39cab15e))
+
+
+### Styles
+
+* format files touched by the metadata work ([e433e19](https://github.com/readur/readur/commit/e433e19435b4f9d1cea6c55ea353a45549566aa2))
+
+
+### Tests
+
+* **docs:** prepare the metadata examples in a function of their own ([84e703c](https://github.com/readur/readur/commit/84e703ca31635a57da96d107055eb69356574217))
+* **e2e:** check the metadata settings at phone width ([fd39a90](https://github.com/readur/readur/commit/fd39a90a07c343566a2844575f45160e908ebaa1))
+* **e2e:** wait for the focus before pressing Escape again ([bd71cda](https://github.com/readur/readur/commit/bd71cdac285293a3f9d839ffe85553551a548d86))
+* **mcp:** follow the larger MIME type limit ([1357b8e](https://github.com/readur/readur/commit/1357b8e30410c8f8b1349428211fb2c132b89807))
+* **metadata:** send a query only to the tools that have one ([1d4464a](https://github.com/readur/readur/commit/1d4464a1f4ed90801201d1896d6295061058aa5a))
+* **metadata:** share the request helpers with the filter tests ([0fa2aff](https://github.com/readur/readur/commit/0fa2aff0c00fbd1acc7bbf6752723c0cf310ca9c))
+* **search:** leave request fields at their defaults ([c646b96](https://github.com/readur/readur/commit/c646b96a4e5a65ad15226a278cb7be157469770a))
+
+
+### Miscellaneous Chores
+
+* **github-action:** Update action taiki-e/install-action (v2.91.5 ➔ v2.91.6) ([#1250](https://github.com/readur/readur/issues/1250)) ([70b3ddf](https://github.com/readur/readur/commit/70b3ddfa9c82efcafb3010ad1e9070fe975c1f23))
+* **github-action:** Update github-actions ([#1240](https://github.com/readur/readur/issues/1240)) ([ba0f569](https://github.com/readur/readur/commit/ba0f569f90a584d0c023e5936b76c621662102d8))
+* **github-action:** Update github-actions ([#1242](https://github.com/readur/readur/issues/1242)) ([e5313da](https://github.com/readur/readur/commit/e5313daa57a87f65e2ba3891537db3ffeff83923))
+* **npm:** Update dependency @playwright/test (1.66.0 ➔ 1.66.1) ([#1235](https://github.com/readur/readur/issues/1235)) ([1faafa4](https://github.com/readur/readur/commit/1faafa478051577829d7f83f023085bafe290767))
+* **npm:** Update dependency i18next-browser-languagedetector (8.3.1 ➔ 8.3.2) ([#1239](https://github.com/readur/readur/issues/1239)) ([a3d1392](https://github.com/readur/readur/commit/a3d1392c0dcf6dac924f718e5d060da4948ee9dd))
+* **npm:** Update dependency lucide-react (1.91.0 ➔ 1.94.0) ([#1229](https://github.com/readur/readur/issues/1229)) ([83f3085](https://github.com/readur/readur/commit/83f30850c6295cc907654d7fd6811c1f6ae16f92))
+* **npm:** Update dependency typescript (7.0.2 ➔ 7.1.2) ([#1236](https://github.com/readur/readur/issues/1236)) ([d6e8ec4](https://github.com/readur/readur/commit/d6e8ec43c56b05ea974fba70f07d1f4a83789c8e))
+* **npm:** Update dependency vite (8.4.4 ➔ 8.4.5) ([#1246](https://github.com/readur/readur/issues/1246)) ([560d0ed](https://github.com/readur/readur/commit/560d0ed57e8de6378e000f3c7ab8d68f8b983de9))
+* **rust:** Update crate dav-server (0.12.0 ➔ 0.12.1) ([#1241](https://github.com/readur/readur/issues/1241)) ([55b3e97](https://github.com/readur/readur/commit/55b3e9763f052fe169a769fc4b9fb43903fdf348))
+* **rust:** Update crate libc (0.2.191 ➔ 0.2.192) ([#1243](https://github.com/readur/readur/issues/1243)) ([014b89c](https://github.com/readur/readur/commit/014b89c46458040df1c4dc925f09168a88bdda95))
+* **rust:** Update crate quick-xml (0.42.0 ➔ 0.43.0) ([#1244](https://github.com/readur/readur/issues/1244)) ([6463598](https://github.com/readur/readur/commit/646359876a1fab2769183ae61636517a0840d3eb))
+* **rust:** Update crate rmcp (3.15.0 ➔ 3.16.0) ([#1237](https://github.com/readur/readur/issues/1237)) ([3a26dd6](https://github.com/readur/readur/commit/3a26dd6177bd534dcbf0b6fc71045bc5bea1b40d))
+* **rust:** Update crate rust_xlsxwriter (0.106.0 ➔ 0.107.0) ([#1248](https://github.com/readur/readur/issues/1248)) ([de0493c](https://github.com/readur/readur/commit/de0493cd31ea31a32aaf4afee62b3f3edb80ef41))
+* **rust:** Update crate tokio (1.54.2 ➔ 1.55.0) ([#1245](https://github.com/readur/readur/issues/1245)) ([69df490](https://github.com/readur/readur/commit/69df4901ff149bd4be6583d2fb9380435e55562d))
+* **rust:** Update crate zip (9.9.0 ➔ 9.10.0) ([#1238](https://github.com/readur/readur/issues/1238)) ([945af2b](https://github.com/readur/readur/commit/945af2bf7e1e49f4dfa49ee6770a639fe3b48d98))
+
 ## [3.1.7](https://github.com/readur/readur/compare/v3.1.6...v3.1.7) (2026-12-20)
 
 
