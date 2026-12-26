@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.2.1](https://github.com/readur/readur/compare/v3.2.0...v3.2.1) (2026-12-26)
+
+
+### Miscellaneous Chores
+
+* **container:** Update image sigoden/dufs (v0.47.0 ➔ v0.48.0) ([#1251](https://github.com/readur/readur/issues/1251)) ([6a179f8](https://github.com/readur/readur/commit/6a179f843340f2a2d3f6b8f41b64e2b355940214))
+* **github-action:** Update action taiki-e/install-action (v2.91.6 ➔ v2.91.7) ([#1257](https://github.com/readur/readur/issues/1257)) ([b5e2678](https://github.com/readur/readur/commit/b5e26781ae39ff679a2d88596ca0efe0c8691916))
+* **npm:** Update dependency @vitejs/plugin-react (6.3.1 ➔ 6.4.0) ([#1254](https://github.com/readur/readur/issues/1254)) ([5da0429](https://github.com/readur/readur/commit/5da04293a09831940201045cd5c56051c2002620))
+* **npm:** Update dependency axios (1.22.0 ➔ 1.23.0) ([#1259](https://github.com/readur/readur/issues/1259)) ([1f333f8](https://github.com/readur/readur/commit/1f333f81401d5ea4ee96e86675bb508418313fa0))
+* **npm:** Update dependency lucide-react (1.94.0 ➔ 1.95.0) ([#1253](https://github.com/readur/readur/issues/1253)) ([ff2c601](https://github.com/readur/readur/commit/ff2c601c6ba868b2eaef944e49f3f054358c2718))
+* **npm:** Update dependency lucide-react (1.95.0 ➔ 1.96.0) ([#1262](https://github.com/readur/readur/issues/1262)) ([926e274](https://github.com/readur/readur/commit/926e2744528a4d50c716c1e8549999fabbb2d8f0))
+* **rust:** Update aws-sdk-rust monorepo ([#1225](https://github.com/readur/readur/issues/1225)) ([f5e87f4](https://github.com/readur/readur/commit/f5e87f431dc77d49784dd53c18b2e3371d8d0440))
+* **rust:** Update crate rmcp (3.16.0 ➔ 3.17.0) ([#1255](https://github.com/readur/readur/issues/1255)) ([34c4834](https://github.com/readur/readur/commit/34c48343569ff23d0c7d1f2bd2b3be81807c4180))
+* **rust:** Update crate thiserror (2.0.21 ➔ 2.0.23) ([#1261](https://github.com/readur/readur/issues/1261)) ([8646692](https://github.com/readur/readur/commit/8646692cadd6a0a277e8ea48ce4fd8e7db4b0069))
+* **rust:** Update crate uuid (1.29.3 ➔ 1.30.0) ([#1260](https://github.com/readur/readur/issues/1260)) ([600906c](https://github.com/readur/readur/commit/600906c0faa059630e26e59ce4930138bb047832))
+* **rust:** Update crate zip (9.10.0 ➔ 9.10.1) ([#1258](https://github.com/readur/readur/issues/1258)) ([f5a997a](https://github.com/readur/readur/commit/f5a997aba7afd6bfb363ba17052f8e0e9b27f625))
+
 ## [3.2.0](https://github.com/readur/readur/compare/v3.1.7...v3.2.0) (2026-12-25)
 
 
