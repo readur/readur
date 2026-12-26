@@ -21,8 +21,8 @@
     "type-check:test": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
     "axios": "^1.23.0",
     "date-fns": "^4.4.0",
     "eventemitter3": "^5.0.4",
