@@ -32,6 +32,9 @@ export interface LibraryRow {
   ocr_progress_current?: number;
   ocr_progress_total?: number;
   snippets?: SearchSnippet[];
+  /** The account that owns the document; list rows carry it, search rows do not. */
+  user_id?: string;
+  username?: string;
 }
 
 /** `source_type` of documents picked up from the watch folder (they have no `source_id`). */
@@ -68,6 +71,8 @@ export function toRow(doc: DocumentResponse | EnhancedDocumentResponse): Library
     ocr_progress_current: doc.ocr_progress_current,
     ocr_progress_total: doc.ocr_progress_total,
     snippets: 'snippets' in doc ? doc.snippets : undefined,
+    user_id: 'user_id' in doc ? doc.user_id : undefined,
+    username: 'username' in doc ? (doc.username ?? undefined) : undefined,
   };
 }
 

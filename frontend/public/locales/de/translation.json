@@ -1141,7 +1141,8 @@
       "server": "Server",
       "users": "Benutzer",
       "account": "Konto",
-      "metadata": "Dokumentmetadaten"
+      "metadata": "Dokumentmetadaten",
+      "groups": "Gruppen"
     },
     "summary": {
       "advanced": "Fenster {{w}} · Morphologie {{m}} · Ausgleich {{h}} · Bilder speichern {{s}}",
@@ -1197,6 +1198,58 @@
       "tooManyAttempts": "Zu viele Versuche. Bitte versuchen Sie es später erneut.",
       "updatePassword": "Passwort aktualisieren",
       "wrongCurrentPassword": "Das aktuelle Passwort ist falsch"
+    },
+    "groupManagement": {
+      "intro": "Gruppen sind Zusammenstellungen von Konten. Ein geteiltes Etikett vergibt eine Rolle an eine Gruppe; alle Mitglieder der Gruppe erhalten sie.",
+      "add": "Gruppe hinzufügen",
+      "edit": "{{name}} bearbeiten",
+      "createTitle": "Gruppe erstellen",
+      "editTitle": "Gruppe bearbeiten",
+      "name": "Name",
+      "description": "Beschreibung",
+      "nameRequired": "Geben Sie einen Namen ein.",
+      "members": "Mitglieder",
+      "membersOf": "Mitglieder von {{name}}",
+      "addMember": "Mitglied hinzufügen",
+      "addMemberButton": "Hinzufügen",
+      "removeMember": "{{name}} entfernen",
+      "noMembers": "Noch keine Mitglieder",
+      "empty": "Noch keine Gruppen",
+      "loadFailed": "Gruppen konnten nicht geladen werden",
+      "saveFailed": "Die Gruppe konnte nicht gespeichert werden.",
+      "created": "Gruppe erstellt",
+      "updated": "Gruppe aktualisiert",
+      "deleted": "Gruppe gelöscht",
+      "deleteTitle": "Gruppe löschen",
+      "delete": "{{name}} löschen",
+      "deleteMessage": "{{name}} löschen? Die Mitglieder verlieren den Zugriff auf alle geteilten Etiketten, die der Gruppe gewährt wurden.",
+      "deleteFailed": "Die Gruppe konnte nicht gelöscht werden.",
+      "addMemberFailed": "Das Mitglied konnte nicht hinzugefügt werden.",
+      "removeMemberFailed": "Das Mitglied konnte nicht entfernt werden."
+    },
+    "sharedLabels": {
+      "title": "Geteilte Etiketten",
+      "intro": "Ein geteiltes Etikett ist eine Kategorie ohne Eigentümer. Mitglieder einer berechtigten Gruppe sehen jedes Dokument, das es trägt; Mitwirkende dürfen es auch auf eigene Dokumente setzen.",
+      "create": "Geteiltes Etikett erstellen",
+      "permissions": "Berechtigungen von {{name}}",
+      "group": "Gruppe",
+      "role": "Rolle",
+      "roleViewer": "Betrachter",
+      "roleContributor": "Mitwirkender",
+      "addGrant": "Gruppe hinzufügen",
+      "removeGrant": "{{name}} entfernen",
+      "noGrants": "Noch keine Gruppen",
+      "documents": "Dokumente",
+      "empty": "Noch keine geteilten Etiketten",
+      "delete": "{{name}} löschen",
+      "deleteTitle": "Geteiltes Etikett löschen",
+      "deleteMessage": "{{name}} löschen? Es wird von jedem Dokument entfernt; die Dokumente werden nicht mehr geteilt, sofern kein anderes geteiltes Etikett sie sichtbar hält.",
+      "loadFailed": "Geteilte Etiketten konnten nicht geladen werden",
+      "loadGrantsFailed": "Die Berechtigungen konnten nicht geladen werden.",
+      "saveFailed": "Die Berechtigungen konnten nicht gespeichert werden.",
+      "createFailed": "Das Etikett konnte nicht erstellt werden.",
+      "deleteFailed": "Das Etikett konnte nicht gelöscht werden.",
+      "deleted": "Geteiltes Etikett gelöscht"
     }
   },
   "labels": {
@@ -1238,7 +1291,8 @@
       "noLabelsMatch": "Keine Labels entsprechen \"{{query}}\"",
       "noLabelsAvailable": "Keine Labels verfügbar",
       "label": "Labels",
-      "selected": "Ausgewählte Labels"
+      "selected": "Ausgewählte Labels",
+      "sharedCategory": "Geteilte Kategorie"
     },
     "empty": {
       "title": "Keine Labels gefunden",
@@ -2544,7 +2598,9 @@
       "grid": "Raster",
       "label": "Ansicht",
       "table": "Tabelle"
-    }
+    },
+    "sharedBy": "Geteilt von {{name}}",
+    "sharedWithYou": "Mit Ihnen geteilt"
   },
   "intake": {
     "actions": {

@@ -5,7 +5,7 @@ import { documentService } from '../../services/api';
 import { labelService } from '../../services/api/labels';
 import { BulkActionBar, Button, Dialog, useToast } from '../../ui';
 import { BookmarkBorder, Delete, Download, Label as LabelIcon, Refresh, Tune } from '../../ui/icons';
-import { LabelSelector, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
+import { LabelSelector, isAssignable, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
 import { bulkDeleteResult, toneOf } from '../intake/attention/outcome';
 import { BulkMetadataDialog } from './BulkMetadataDialog';
 import { displayName, type LibraryRow } from './data';
@@ -52,6 +52,12 @@ export function BulkActions({
   const downloadingRef = useRef(false);
   const ids = useMemo(() => selected.map((r) => r.id), [selected]);
   const count = selected.length;
+  // Adding a label needs one the caller may assign; a shared label it only views is offered in
+  // the filter but not here.
+  const assignableLabels = useMemo(
+    () => availableLabels.filter(isAssignable),
+    [availableLabels],
+  );
 
   const close = () => {
     if (busy) return;
@@ -184,7 +190,7 @@ export function BulkActions({
           <LabelSelector
             label={t('library.columns.labels', 'Labels')}
             selectedLabels={pickedLabels}
-            availableLabels={availableLabels}
+            availableLabels={assignableLabels}
             onLabelsChange={setPickedLabels}
             onCreateLabel={createLabel}
           />

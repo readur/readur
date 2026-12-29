@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LabelsSection from '../labels/LabelsSection';
 import { createMockLabel } from '../../../test/label-test-utils';
-import { apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
+import { apiMock, httpError, ok, plainUser, renderSettings } from './settingsTestUtils';
 
 vi.mock('../../../services/api/client', async () => {
   const { apiMock: client } = await import('./apiMock');
   return { default: client, api: client };
 });
+
+// The shared labels block loads its own data and has its own tests.
+vi.mock('../labels/SharedLabels', () => ({ default: () => <p>shared labels body</p> }));
 
 const mockLabels = [
   createMockLabel({
@@ -84,6 +87,17 @@ describe('LabelsSection: initial rendering', () => {
     expect(await screen.findByText('Important')).toBeInTheDocument();
     expect(screen.getByText('Work')).toBeInTheDocument();
     expect(screen.getByText('Personal Project')).toBeInTheDocument();
+  });
+
+  it('shows the shared labels block to administrators', async () => {
+    render();
+    expect(await screen.findByText('shared labels body')).toBeInTheDocument();
+  });
+
+  it('hides the shared labels block from other users', async () => {
+    renderSettings(<LabelsSection />, { path: '/settings/labels', user: plainUser });
+    await screen.findByRole('button', { name: 'Create Label' });
+    expect(screen.queryByText('shared labels body')).not.toBeInTheDocument();
   });
 });
 

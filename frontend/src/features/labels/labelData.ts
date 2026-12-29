@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { LabelResponse } from '../../services/api/labels';
+import type { LabelResponse, LabelWithRole } from '../../services/api/labels';
 import {
   Archive,
   Assignment,
@@ -31,16 +31,20 @@ export interface LabelData {
   updated_at: string;
   document_count?: number;
   source_count?: number;
+  /** `shared` for a category with group grants; `personal` (or absent) for the owner's own. */
+  kind?: 'personal' | 'shared';
+  /** The strongest role the caller holds on a shared label. */
+  my_role?: 'viewer' | 'contributor' | null;
 }
 
 /** Fields a create/edit form hands back. */
 export type LabelDraft = Omit<
   LabelData,
-  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count'
+  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count' | 'kind' | 'my_role'
 >;
 
 /** The API sends `null` for unset optional fields; the components take `undefined`. */
-export function toLabelData(label: LabelResponse | LabelData): LabelData {
+export function toLabelData(label: LabelResponse | LabelWithRole | LabelData): LabelData {
   return {
     id: label.id,
     name: label.name,
@@ -52,7 +56,14 @@ export function toLabelData(label: LabelResponse | LabelData): LabelData {
     updated_at: label.updated_at,
     document_count: label.document_count ?? undefined,
     source_count: label.source_count ?? undefined,
+    kind: label.kind,
+    my_role: 'my_role' in label ? label.my_role : undefined,
   };
+}
+
+/** Whether the caller may put this label on its own documents. */
+export function isAssignable(label: LabelData): boolean {
+  return label.kind !== 'shared' || label.my_role === 'contributor';
 }
 
 type IconComponent = ComponentType<{ fontSize?: 'inherit' | 'small' }>;

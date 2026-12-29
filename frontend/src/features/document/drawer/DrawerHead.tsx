@@ -51,6 +51,8 @@ export interface DrawerActionsProps {
   document: Document;
   isRetrying: boolean;
   isDownloading: boolean;
+  /** False for a document shared with the caller, which it may read but not change. */
+  canManage?: boolean;
   onDownload: () => void;
   onShare: () => void;
   onRetry: () => void;
@@ -63,6 +65,7 @@ export function DrawerActions({
   document: doc,
   isRetrying,
   isDownloading,
+  canManage = true,
   onDownload,
   onShare,
   onRetry,
@@ -82,10 +85,12 @@ export function DrawerActions({
       <Button variant="primary" size="sm" icon={<Download fontSize="inherit" />} isPending={isDownloading} onPress={onDownload}>
         {t('document.actions.download', 'Download')}
       </Button>
-      <Button size="sm" icon={<Share fontSize="inherit" />} onPress={onShare}>
-        {t('document.actions.share', 'Share')}
-      </Button>
-      {failed ? (
+      {canManage ? (
+        <Button size="sm" icon={<Share fontSize="inherit" />} onPress={onShare}>
+          {t('document.actions.share', 'Share')}
+        </Button>
+      ) : null}
+      {canManage && failed ? (
         <Button size="sm" icon={<Refresh fontSize="inherit" />} isPending={isRetrying} onPress={onRetry}>
           {t('document.actions.retry', 'Retry OCR')}
         </Button>
@@ -99,10 +104,12 @@ export function DrawerActions({
               {t('document.actions.processedImage', 'View processed image')}
             </MenuItem>
           ) : null}
-          <MenuItem id="delete" danger textValue={t('document.actions.delete', 'Delete document')}>
-            <Delete fontSize="inherit" aria-hidden="true" />
-            {t('document.actions.delete', 'Delete document')}
-          </MenuItem>
+          {canManage ? (
+            <MenuItem id="delete" danger textValue={t('document.actions.delete', 'Delete document')}>
+              <Delete fontSize="inherit" aria-hidden="true" />
+              {t('document.actions.delete', 'Delete document')}
+            </MenuItem>
+          ) : null}
         </Menu>
       </MenuTrigger>
     </Toolbar>

@@ -578,6 +578,62 @@ async fn grants_must_name_existing_groups_once() {
 }
 
 #[tokio::test]
+async fn an_owner_keeps_its_published_label_after_losing_the_contributor_role() {
+    let ctx = Ctx::new().await;
+    let admin = ctx.admin().await;
+    let owner = ctx.user().await;
+
+    let contributors = ctx.group(&admin, "Contributors", &[&owner]).await;
+    let viewers = ctx.group(&admin, "Viewers", &[&owner]).await;
+    let label = ctx.shared_label(&admin, "Invoices").await;
+    ctx.grant(&admin, label, contributors, "contributor").await;
+
+    let document = ctx.document(owner.id).await;
+    assert_eq!(
+        ctx.assign(&owner, document, label).await,
+        StatusCode::CREATED
+    );
+
+    // The administrator moves the owner to viewer only.
+    ctx.grant(&admin, label, viewers, "viewer").await;
+
+    // Replacing the labels keeps the shared label that was already on the document.
+    let (status, personal) = ctx
+        .send(
+            "POST",
+            "/api/labels",
+            Some(&owner.token),
+            Some(json!({ "name": "Mine", "color": "#0969da" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{personal:?}");
+    let personal_id: Uuid = personal["id"].as_str().unwrap().parse().unwrap();
+
+    let (status, body) = ctx
+        .send(
+            "PUT",
+            &format!("/api/labels/documents/{document}"),
+            Some(&owner.token),
+            Some(json!({ "label_ids": [label, personal_id] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    // But a shared label the owner only views cannot be put on the document for the first time.
+    let other = ctx.shared_label(&admin, "Contracts").await;
+    ctx.grant(&admin, other, viewers, "viewer").await;
+    let (status, _) = ctx
+        .send(
+            "PUT",
+            &format!("/api/labels/documents/{document}"),
+            Some(&owner.token),
+            Some(json!({ "label_ids": [other] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn removing_a_grant_a_group_or_the_label_revokes_visibility() {
     let ctx = Ctx::new().await;
     let admin = ctx.admin().await;

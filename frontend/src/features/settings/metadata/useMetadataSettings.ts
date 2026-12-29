@@ -38,7 +38,11 @@ export function useMetadataSettings() {
           t('metadata.errors.invalidData', 'Received invalid data format from server'),
         );
       }
-      return { labels: labels.data, fields: fields.data };
+      // A metadata field belongs to a label its owner has; shared labels cannot be its scope.
+      return {
+        labels: labels.data.filter((label) => label.kind !== 'shared'),
+        fields: fields.data,
+      };
     } catch (err) {
       throw new Error(
         loadErrorMessage(err, {

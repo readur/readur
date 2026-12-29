@@ -128,6 +128,11 @@ function LabelSelector({
   const renderOption = (l: LabelData) => (
     <ListBoxItem key={l.id} id={l.id} textValue={l.name} className={styles.option}>
       <Label label={l} size="small" showCount variant="outlined" />
+      {l.kind === 'shared' ? (
+        <span className={styles.optionDescription}>
+          {t('labels.selector.sharedCategory', 'Shared category')}
+        </span>
+      ) : null}
       {l.description ? <span className={styles.optionDescription}>{l.description}</span> : null}
     </ListBoxItem>
   );

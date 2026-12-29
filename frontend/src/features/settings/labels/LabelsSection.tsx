@@ -7,14 +7,17 @@ import type { LabelData } from '../../labels/Label';
 import { useLastDefined } from '../../../lib/useLastDefined';
 import { ConfirmDeleteDialog } from '../shared/ConfirmDeleteDialog';
 import { LoadErrorNotice } from '../shared/LoadErrorNotice';
+import { useIsAdmin } from '../shared/useIsAdmin';
 import shared from '../shared/shared.module.css';
 import { LabelCard } from './LabelCard';
+import SharedLabels from './SharedLabels';
 import styles from './Labels.module.css';
 import { useLabels } from './useLabels';
 
 /** Label management: search, cards with usage counts, create/edit/delete. */
 export default function LabelsSection() {
   const { t } = useTranslation();
+  const isAdmin = useIsAdmin();
   const { loader, createLabel, updateLabel, deleteLabel } = useLabels();
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -22,7 +25,8 @@ export default function LabelsSection() {
   const [toDelete, setToDelete] = useState<LabelData | null>(null);
   // The closing dialog keeps its text while it animates out.
   const shownToDelete = useLastDefined(toDelete);
-  const labels = loader.data;
+  // Shared labels are managed by administrators in their own block below.
+  const labels = loader.data?.filter((l) => l.kind !== 'shared');
 
   const q = search.toLowerCase();
   const filtered = labels?.filter(
@@ -102,6 +106,8 @@ export default function LabelsSection() {
           )}
         </>
       ) : null}
+
+      {isAdmin ? <SharedLabels /> : null}
 
       <LabelCreateDialog
         open={createOpen || editing !== null}

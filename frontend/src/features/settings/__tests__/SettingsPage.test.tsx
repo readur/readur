@@ -7,6 +7,7 @@ import { plainUser, REDUCED_MOTION, renderSettings } from './settingsTestUtils';
 vi.mock('../general/GeneralSection', () => ({ default: () => <p>general body</p> }));
 vi.mock('../ocr/OcrSection', () => ({ default: () => <p>ocr body</p> }));
 vi.mock('../users/UsersSection', () => ({ default: () => <p>users body</p> }));
+vi.mock('../groups/GroupsSection', () => ({ default: () => <p>groups body</p> }));
 vi.mock('../server/ServerSection', () => ({ default: () => <p>server body</p> }));
 vi.mock('../apiKeys/ApiKeysSection', () => ({ default: () => <p>api keys body</p> }));
 vi.mock('../labels/LabelsSection', () => ({ default: () => <p>labels body</p> }));
@@ -22,6 +23,7 @@ describe('SettingsPage routing', () => {
     ['/settings/general', 'general body', 'General'],
     ['/settings/ocr', 'ocr body', 'OCR'],
     ['/settings/users', 'users body', 'Users'],
+    ['/settings/groups', 'groups body', 'Groups'],
     ['/settings/server', 'server body', 'Server'],
     ['/settings/api-keys', 'api keys body', 'API keys'],
     ['/settings/labels', 'labels body', 'Labels'],
@@ -78,6 +80,7 @@ describe('SettingsPage admin gating', () => {
       'Account',
       'OCR',
       'Users',
+      'Groups',
       'Server',
       'API keys',
       'Labels',
@@ -104,7 +107,7 @@ describe('SettingsPage admin gating', () => {
     ]);
   });
 
-  it.each(['users', 'server', 'debug'])(
+  it.each(['users', 'groups', 'server', 'debug'])(
     'shows "Admins only" for /settings/%s to a non-admin',
     async (id) => {
       renderSettings(<SettingsPage />, { path: `/settings/${id}`, user: plainUser });
@@ -207,7 +210,7 @@ describe('SettingsPage search', () => {
     const field = screen.getByRole('searchbox', { name: 'Search settings' });
     await user.type(field, 'appear');
     await user.keyboard('{Escape}');
-    expect(within(nav()).getAllByRole('link')).toHaveLength(10);
+    expect(within(nav()).getAllByRole('link')).toHaveLength(11);
   });
 });
 

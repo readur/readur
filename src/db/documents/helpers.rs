@@ -82,11 +82,7 @@ pub fn apply_document_visibility(
 /// Applies the write filter to a query builder: a user may change only the documents it owns; an
 /// administrator may change every document. Reading a document never implies the right to change
 /// it.
-pub fn apply_document_ownership(
-    query: &mut QueryBuilder<Postgres>,
-    user_id: Uuid,
-    role: UserRole,
-) {
+pub fn apply_document_ownership(query: &mut QueryBuilder<Postgres>, user_id: Uuid, role: UserRole) {
     match role {
         UserRole::Admin => {
             // Admins can change all documents - no additional filter needed

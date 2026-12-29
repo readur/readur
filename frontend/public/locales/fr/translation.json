@@ -1141,7 +1141,8 @@
       "server": "Serveur",
       "users": "Utilisateurs",
       "account": "Compte",
-      "metadata": "Métadonnées des documents"
+      "metadata": "Métadonnées des documents",
+      "groups": "Groupes"
     },
     "summary": {
       "advanced": "fenêtre {{w}} · morphologie {{m}} · égalisation {{h}} · images {{s}}",
@@ -1197,6 +1198,58 @@
       "tooManyAttempts": "Trop de tentatives. Réessayez plus tard.",
       "updatePassword": "Mettre à jour le mot de passe",
       "wrongCurrentPassword": "Le mot de passe actuel est incorrect"
+    },
+    "groupManagement": {
+      "intro": "Les groupes sont des ensembles de comptes. Une étiquette partagée accorde un rôle à un groupe, et chaque membre du groupe en bénéficie.",
+      "add": "Ajouter un groupe",
+      "edit": "Modifier {{name}}",
+      "createTitle": "Créer un groupe",
+      "editTitle": "Modifier le groupe",
+      "name": "Nom",
+      "description": "Description",
+      "nameRequired": "Saisissez un nom.",
+      "members": "Membres",
+      "membersOf": "Membres de {{name}}",
+      "addMember": "Ajouter un membre",
+      "addMemberButton": "Ajouter",
+      "removeMember": "Retirer {{name}}",
+      "noMembers": "Aucun membre pour le moment",
+      "empty": "Aucun groupe pour le moment",
+      "loadFailed": "Impossible de charger les groupes",
+      "saveFailed": "Impossible d'enregistrer le groupe.",
+      "created": "Groupe créé",
+      "updated": "Groupe mis à jour",
+      "deleted": "Groupe supprimé",
+      "deleteTitle": "Supprimer le groupe",
+      "delete": "Supprimer {{name}}",
+      "deleteMessage": "Supprimer {{name}} ? Ses membres perdent l'accès à toutes les étiquettes partagées accordées au groupe.",
+      "deleteFailed": "Impossible de supprimer le groupe.",
+      "addMemberFailed": "Impossible d'ajouter le membre.",
+      "removeMemberFailed": "Impossible de retirer le membre."
+    },
+    "sharedLabels": {
+      "title": "Étiquettes partagées",
+      "intro": "Une étiquette partagée est une catégorie sans propriétaire. Les membres d'un groupe autorisé voient tous les documents qui la portent ; les contributeurs peuvent aussi l'appliquer à leurs propres documents.",
+      "create": "Créer une étiquette partagée",
+      "permissions": "Autorisations de {{name}}",
+      "group": "Groupe",
+      "role": "Rôle",
+      "roleViewer": "Lecteur",
+      "roleContributor": "Contributeur",
+      "addGrant": "Ajouter un groupe",
+      "removeGrant": "Retirer {{name}}",
+      "noGrants": "Aucun groupe pour le moment",
+      "documents": "Documents",
+      "empty": "Aucune étiquette partagée pour le moment",
+      "delete": "Supprimer {{name}}",
+      "deleteTitle": "Supprimer l'étiquette partagée",
+      "deleteMessage": "Supprimer {{name}} ? Elle est retirée de tous les documents, qui cessent d'être partagés sauf si une autre étiquette partagée les maintient visibles.",
+      "loadFailed": "Impossible de charger les étiquettes partagées",
+      "loadGrantsFailed": "Impossible de charger les autorisations.",
+      "saveFailed": "Impossible d'enregistrer les autorisations.",
+      "createFailed": "Impossible de créer l'étiquette.",
+      "deleteFailed": "Impossible de supprimer l'étiquette.",
+      "deleted": "Étiquette partagée supprimée"
     }
   },
   "labels": {
@@ -1238,7 +1291,8 @@
       "noLabelsMatch": "Aucune étiquette ne correspond à \"{{query}}\"",
       "noLabelsAvailable": "Aucune étiquette disponible",
       "label": "Étiquettes",
-      "selected": "Étiquettes sélectionnées"
+      "selected": "Étiquettes sélectionnées",
+      "sharedCategory": "Catégorie partagée"
     },
     "empty": {
       "title": "Aucune étiquette trouvée",
@@ -2544,7 +2598,9 @@
       "grid": "Grille",
       "label": "Affichage",
       "table": "Tableau"
-    }
+    },
+    "sharedBy": "Partagé par {{name}}",
+    "sharedWithYou": "Partagé avec vous"
   },
   "intake": {
     "actions": {

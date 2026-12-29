@@ -126,13 +126,15 @@ pub(crate) const DOCUMENT_LABELS_SQL: &str = r#"
 
 /// SQL that is true for a label row `l` the user `$1` may see: one it owns, or a shared label one
 /// of its groups has a grant on (`$2` is true for administrators).
-const LABEL_VISIBLE: &str = "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
+const LABEL_VISIBLE: &str =
+    "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
      label_grants g JOIN group_members m ON m.group_id = g.group_id \
      WHERE g.label_id = l.id AND m.user_id = $1))))";
 
 /// SQL that is true for a label row `l` the user `$1` may put on its own documents: one it owns,
 /// or a shared label it is a contributor of (`$2` is true for administrators).
-const LABEL_ASSIGNABLE: &str = "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
+const LABEL_ASSIGNABLE: &str =
+    "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
      label_grants g JOIN group_members m ON m.group_id = g.group_id \
      WHERE g.label_id = l.id AND m.user_id = $1 AND g.role = 'contributor'))))";
 
@@ -438,8 +440,8 @@ impl Database {
         role: UserRole,
     ) -> Result<LabelAssignOutcome> {
         // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
-        let (owns_document, owns_label, inserted) = sqlx::query_as::<_, (bool, bool, bool)>(
-            sqlx::AssertSqlSafe(format!(
+        let (owns_document, owns_label, inserted) =
+            sqlx::query_as::<_, (bool, bool, bool)>(sqlx::AssertSqlSafe(format!(
                 r#"
                 WITH doc AS (
                     SELECT id FROM documents WHERE id = $3 AND user_id = $1 FOR KEY SHARE
@@ -458,14 +460,13 @@ impl Database {
                     EXISTS(SELECT 1 FROM lbl),
                     EXISTS(SELECT 1 FROM ins)
                 "#
-            )),
-        )
-        .bind(user_id)
-        .bind(role == UserRole::Admin)
-        .bind(document_id)
-        .bind(label_id)
-        .fetch_one(&self.pool)
-        .await?;
+            )))
+            .bind(user_id)
+            .bind(role == UserRole::Admin)
+            .bind(document_id)
+            .bind(label_id)
+            .fetch_one(&self.pool)
+            .await?;
         Ok(assign_outcome(owns_document, owns_label, inserted))
     }
 
@@ -529,13 +530,15 @@ impl Database {
             return Ok(LabelReplaceOutcome::DocumentNotFound);
         }
 
-        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
+        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds. A label already
+        // on the document may stay even if the caller only views it now.
         let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
-            "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"
+            "SELECT id FROM labels l WHERE l.id = ANY($3) AND ({LABEL_ASSIGNABLE} OR EXISTS (SELECT 1 FROM document_labels dl WHERE dl.document_id = $4 AND dl.label_id = l.id)) ORDER BY id FOR SHARE"
         )))
         .bind(user_id)
         .bind(role == UserRole::Admin)
         .bind(label_ids)
+        .bind(document_id)
         .fetch_all(&mut *tx)
         .await?;
         // A repeated id also fails this check, as it always has: the set must name each label once.
@@ -603,17 +606,21 @@ impl Database {
             return Ok(BulkLabelOutcome::DocumentNotFound);
         }
 
-        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
-        let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
-            "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"
-        )))
-        .bind(user_id)
-        .bind(role == UserRole::Admin)
-        .bind(label_ids)
-        .fetch_all(&mut *tx)
-        .await?;
-        if assignable.len() != label_ids.len() {
-            return Ok(BulkLabelOutcome::LabelNotFound);
+        // Removing labels only takes rows off the user's own documents, so it needs no
+        // assignability: an owner whose label was demoted to viewer can still unpublish them.
+        if mode != BulkLabelMode::Remove {
+            // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
+            let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
+                "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"
+            )))
+            .bind(user_id)
+            .bind(role == UserRole::Admin)
+            .bind(label_ids)
+            .fetch_all(&mut *tx)
+            .await?;
+            if assignable.len() != label_ids.len() {
+                return Ok(BulkLabelOutcome::LabelNotFound);
+            }
         }
 
         if mode == BulkLabelMode::Replace {

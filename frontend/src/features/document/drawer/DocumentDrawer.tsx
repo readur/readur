@@ -18,6 +18,7 @@ import {
   useToast,
 } from '../../../ui';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isAdmin } from '../../../auth/roles';
 import type { DocumentMetadataValueInput } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
 import type { LabelData } from '../../labels';
@@ -184,6 +185,8 @@ function DocumentBody({
   const metadataDraft = useMetadataDraft(metadataState, labelNames);
   useUnsavedChanges(metadataDraft.isDirty);
   const isOwner = Boolean(user && doc && user.id === doc.user_id);
+  // A document shared with the caller through a shared label is read-only for them.
+  const canManage = isOwner || isAdmin(user);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
@@ -455,7 +458,7 @@ function DocumentBody({
               </>
             ) : null}
           </Tab>
-          <Tab id="links">{t('document.tabs.links', 'Share links')}</Tab>
+          {canManage ? <Tab id="links">{t('document.tabs.links', 'Share links')}</Tab> : null}
         </TabList>
         <TabPanel id="text" className={styles.textPanel}>
           <OcrTextPanel
@@ -530,15 +533,18 @@ function DocumentBody({
         >
           <CommentsPanel documentId={doc.id} comments={comments} />
         </TabPanel>
-        <TabPanel id="links" className={styles.panel}>
-          <SharedLinksManager documentId={doc.id} />
-        </TabPanel>
+        {canManage ? (
+          <TabPanel id="links" className={styles.panel}>
+            <SharedLinksManager documentId={doc.id} />
+          </TabPanel>
+        ) : null}
       </Tabs>
 
       <DrawerActions
         document={doc}
         isRetrying={retrying}
         isDownloading={downloading}
+        canManage={canManage}
         onDownload={download}
         onShare={() => onTabChange('links')}
         onRetry={retryOcr}

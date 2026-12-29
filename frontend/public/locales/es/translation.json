@@ -1042,7 +1042,8 @@
       "server": "Servidor",
       "users": "Usuarios",
       "account": "Cuenta",
-      "metadata": "Metadatos de documentos"
+      "metadata": "Metadatos de documentos",
+      "groups": "Grupos"
     },
     "summary": {
       "advanced": "ventana {{w}} · morfología {{m}} · ecualización {{h}} · guardar imágenes {{s}}",
@@ -1098,6 +1099,58 @@
       "tooManyAttempts": "Demasiados intentos. Inténtalo de nuevo más tarde.",
       "updatePassword": "Actualizar contraseña",
       "wrongCurrentPassword": "La contraseña actual no es correcta"
+    },
+    "groupManagement": {
+      "intro": "Los grupos son conjuntos de cuentas. Una etiqueta compartida concede un rol a un grupo y todos los miembros del grupo lo reciben.",
+      "add": "Añadir grupo",
+      "edit": "Editar {{name}}",
+      "createTitle": "Crear grupo",
+      "editTitle": "Editar grupo",
+      "name": "Nombre",
+      "description": "Descripción",
+      "nameRequired": "Introduce un nombre.",
+      "members": "Miembros",
+      "membersOf": "Miembros de {{name}}",
+      "addMember": "Añadir miembro",
+      "addMemberButton": "Añadir",
+      "removeMember": "Quitar a {{name}}",
+      "noMembers": "Todavía no hay miembros",
+      "empty": "Todavía no hay grupos",
+      "loadFailed": "No se pudieron cargar los grupos",
+      "saveFailed": "No se pudo guardar el grupo.",
+      "created": "Grupo creado",
+      "updated": "Grupo actualizado",
+      "deleted": "Grupo eliminado",
+      "deleteTitle": "Eliminar grupo",
+      "delete": "Eliminar {{name}}",
+      "deleteMessage": "¿Eliminar {{name}}? Sus miembros pierden el acceso a todas las etiquetas compartidas concedidas al grupo.",
+      "deleteFailed": "No se pudo eliminar el grupo.",
+      "addMemberFailed": "No se pudo añadir el miembro.",
+      "removeMemberFailed": "No se pudo quitar el miembro."
+    },
+    "sharedLabels": {
+      "title": "Etiquetas compartidas",
+      "intro": "Una etiqueta compartida es una categoría sin propietario. Los miembros de un grupo autorizado ven todos los documentos que la llevan; los colaboradores pueden además ponerla en sus propios documentos.",
+      "create": "Crear etiqueta compartida",
+      "permissions": "Permisos de {{name}}",
+      "group": "Grupo",
+      "role": "Rol",
+      "roleViewer": "Lector",
+      "roleContributor": "Colaborador",
+      "addGrant": "Añadir grupo",
+      "removeGrant": "Quitar a {{name}}",
+      "noGrants": "Todavía no hay grupos",
+      "documents": "Documentos",
+      "empty": "Todavía no hay etiquetas compartidas",
+      "delete": "Eliminar {{name}}",
+      "deleteTitle": "Eliminar etiqueta compartida",
+      "deleteMessage": "¿Eliminar {{name}}? Se quita de todos los documentos y estos dejan de compartirse salvo que otra etiqueta compartida los mantenga visibles.",
+      "loadFailed": "No se pudieron cargar las etiquetas compartidas",
+      "loadGrantsFailed": "No se pudieron cargar los permisos.",
+      "saveFailed": "No se pudieron guardar los permisos.",
+      "createFailed": "No se pudo crear la etiqueta.",
+      "deleteFailed": "No se pudo eliminar la etiqueta.",
+      "deleted": "Etiqueta compartida eliminada"
     }
   },
   "labels": {
@@ -1139,7 +1192,8 @@
       "noLabelsMatch": "No hay etiquetas que coincidan con \"{{query}}\"",
       "noLabelsAvailable": "No hay etiquetas disponibles",
       "label": "Etiquetas",
-      "selected": "Etiquetas seleccionadas"
+      "selected": "Etiquetas seleccionadas",
+      "sharedCategory": "Categoría compartida"
     },
     "empty": {
       "title": "No se encontraron etiquetas",
@@ -2544,7 +2598,9 @@
       "grid": "Cuadrícula",
       "label": "Vista",
       "table": "Tabla"
-    }
+    },
+    "sharedBy": "Compartido por {{name}}",
+    "sharedWithYou": "Compartido contigo"
   },
   "intake": {
     "actions": {

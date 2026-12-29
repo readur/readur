@@ -8,6 +8,7 @@ export {
   DEFAULT_LABEL_COLOR,
   LABEL_COLORS,
   LABEL_ICONS,
+  isAssignable,
   isHexColor,
   labelIcon,
   toLabelData,

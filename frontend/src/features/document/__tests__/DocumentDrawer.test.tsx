@@ -320,3 +320,17 @@ describe('document drawer: states', () => {
     expect(m.documentService.getById).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('document drawer: shared document', () => {
+  it('opens read-only for a document someone else shared with the caller', async () => {
+    const user = userEvent.setup();
+    load(makeDocument({ user_id: 'someone-else' }));
+    renderDrawer();
+    await title();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Share links' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete document' })).not.toBeInTheDocument();
+  });
+});

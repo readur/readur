@@ -4,7 +4,7 @@ use sqlx::{PgConnection, Postgres, QueryBuilder, Row, Transaction};
 use uuid::Uuid;
 
 use super::helpers::{
-    apply_document_filters, apply_pagination, apply_document_visibility, apply_sort,
+    apply_document_filters, apply_document_visibility, apply_pagination, apply_sort,
     map_row_to_document_with_progress, DocumentWithProgress, DOCUMENT_FIELDS, OCR_PROGRESS_FIELDS,
     OCR_PROGRESS_JOIN,
 };

@@ -538,8 +538,42 @@ pub async fn update_document_labels(
     if payload.label_ids.len() > MAX_BULK_IDS {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if let Err(failure) = check_labels_assignable(&state, &auth_user.user, &payload.label_ids).await
+    // Labels already on the caller's own document may stay even when the caller only views them:
+    // a member demoted after publishing can still edit the rest of the labels on its document.
+    let current: Vec<Uuid> = match state
+        .db
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .await
     {
+        Ok(Some(document)) => state
+            .db
+            .get_document_labels_for_viewer(
+                document_id,
+                auth_user.user.id,
+                auth_user.user.role,
+                document.user_id,
+            )
+            .await
+            .map_err(|e| {
+                tracing::error!("Failed to fetch document labels: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?
+            .into_iter()
+            .map(|label| label.id)
+            .collect(),
+        Ok(None) => Vec::new(),
+        Err(e) => {
+            tracing::error!("Failed to fetch document: {}", e);
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+    let new_labels: Vec<Uuid> = payload
+        .label_ids
+        .iter()
+        .copied()
+        .filter(|id| !current.contains(id))
+        .collect();
+    if let Err(failure) = check_labels_assignable(&state, &auth_user.user, &new_labels).await {
         return Err(assign_failure_status(failure, StatusCode::BAD_REQUEST));
     }
     let outcome = state
@@ -667,9 +701,14 @@ pub async fn bulk_update_document_labels(
     if payload.document_ids.len() > MAX_BULK_IDS || payload.label_ids.len() > MAX_BULK_IDS {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if let Err(failure) = check_labels_assignable(&state, &auth_user.user, &payload.label_ids).await
-    {
-        return Err(assign_failure_status(failure, StatusCode::BAD_REQUEST));
+    // Taking a label off the caller's own documents only needs ownership: a member who lost the
+    // contributor role must still be able to unpublish its own documents.
+    if mode != BulkLabelMode::Remove {
+        if let Err(failure) =
+            check_labels_assignable(&state, &auth_user.user, &payload.label_ids).await
+        {
+            return Err(assign_failure_status(failure, StatusCode::BAD_REQUEST));
+        }
     }
 
     let outcome = state

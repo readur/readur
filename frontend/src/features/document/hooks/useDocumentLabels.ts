@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { labelService } from '../../../services/api';
-import { notifyLabelsChanged, type LabelData } from '../../labels';
+import { isAssignable, notifyLabelsChanged, toLabelData, type LabelData } from '../../labels';
 
 export type NewLabel = Omit<
   LabelData,
-  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count'
+  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count' | 'kind' | 'my_role'
 >;
 
 export interface LabelSaveResult {
@@ -58,11 +58,14 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
         setFailed(!read);
         setRead(read);
         if (read) {
-          setLabels(mine.value.data as LabelData[]);
-          saved.current = mine.value.data as LabelData[];
+          const labels = mine.value.data.map(toLabelData);
+          setLabels(labels);
+          saved.current = labels;
         }
-        if (all.status === 'fulfilled' && Array.isArray(all.value?.data))
-          setAvailable(all.value.data as LabelData[]);
+        if (all.status === 'fulfilled' && Array.isArray(all.value?.data)) {
+          // A shared label the caller only views cannot be put on a document.
+          setAvailable(all.value.data.map(toLabelData).filter(isAssignable));
+        }
         setLoading(false);
       },
     );
@@ -101,7 +104,7 @@ export function useDocumentLabels(documentId: string | undefined): UseDocumentLa
 
   const create = useCallback(async (label: NewLabel) => {
     const res = await labelService.create(label);
-    const created = res.data as LabelData;
+    const created = toLabelData(res.data);
     setAvailable((prev) => [...prev, created]);
     return created;
   }, []);
