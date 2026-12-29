@@ -2400,7 +2400,8 @@
       "metadataWasSet": "«{{name}}» asignado en {{count}} documentos",
       "metadataWasSet_one": "«{{name}}» asignado en 1 documento",
       "metadataWasCleared": "«{{name}}» borrado en {{count}} documentos",
-      "metadataWasCleared_one": "«{{name}}» borrado en 1 documento"
+      "metadataWasCleared_one": "«{{name}}» borrado en 1 documento",
+      "readOnlyNote": "Los documentos compartidos de la selección solo se pueden descargar"
     },
     "cancel": "Cancelar",
     "columns": {
@@ -2478,7 +2479,8 @@
         "dateUpTo": "{{field}} hasta el {{value}}",
         "unreadable": "Filtro ilegible",
         "unknownField": "Campo desconocido"
-      }
+      },
+      "shared": "Compartido conmigo"
     },
     "help": {
       "boolean": "Operadores",

@@ -102,6 +102,7 @@ function filterParams(query: LibraryQuery, mimeTypes: string[]) {
     metadata: query.metadata.length ? query.metadata : undefined,
     created_from: from ?? undefined,
     created_to: to ?? undefined,
+    ...(query.shared ? { shared_with_me: true } : {}),
   };
 }
 

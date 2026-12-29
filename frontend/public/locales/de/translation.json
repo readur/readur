@@ -2400,7 +2400,8 @@
       "metadataWasSet": "„{{name}}“ bei {{count}} Dokumenten gesetzt",
       "metadataWasSet_one": "„{{name}}“ bei 1 Dokument gesetzt",
       "metadataWasCleared": "„{{name}}“ bei {{count}} Dokumenten geleert",
-      "metadataWasCleared_one": "„{{name}}“ bei 1 Dokument geleert"
+      "metadataWasCleared_one": "„{{name}}“ bei 1 Dokument geleert",
+      "readOnlyNote": "Geteilte Dokumente in der Auswahl können nur heruntergeladen werden"
     },
     "cancel": "Abbrechen",
     "columns": {
@@ -2478,7 +2479,8 @@
         "dateUpTo": "{{field}} bis {{value}}",
         "unreadable": "Unlesbarer Filter",
         "unknownField": "Unbekanntes Feld"
-      }
+      },
+      "shared": "Mit mir geteilt"
     },
     "help": {
       "boolean": "Operatoren",

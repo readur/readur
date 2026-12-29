@@ -8,6 +8,14 @@ export type EnhancedDocumentResponse = {
  */
 id: string, 
 /**
+ * User who uploaded/owns the document
+ */
+user_id: string, 
+/**
+ * Username of the user who uploaded/owns the document
+ */
+username?: string, 
+/**
  * Current filename in the system
  */
 filename: string, 

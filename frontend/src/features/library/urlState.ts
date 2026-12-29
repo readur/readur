@@ -57,6 +57,8 @@ export interface LibraryQuery {
   size: number;
   /** Search syntax; unset means simple. */
   mode: SearchMode | null;
+  /** Only documents shared with the caller through a shared label. */
+  shared?: boolean;
 }
 
 const list = (value: string | null) =>
@@ -77,6 +79,7 @@ export function parseQuery(params: URLSearchParams): LibraryQuery {
   const labels = [...list(params.get('labels')), ...list(params.get('label'))];
   const size = Number(params.get('size'));
   const page = Math.floor(Number(params.get('page')));
+  const shared = params.get('shared') === '1';
   return {
     q: params.get('q') ?? '',
     sort: sort ?? DEFAULT_SORT,
@@ -95,6 +98,7 @@ export function parseQuery(params: URLSearchParams): LibraryQuery {
     page: Number.isFinite(page) && page > 1 ? page : 1,
     size: (PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_SIZE,
     mode: oneOf(params.get('mode'), SEARCH_MODES),
+    ...(shared ? { shared: true } : {}),
   };
 }
 
@@ -116,6 +120,7 @@ export function toParams(query: LibraryQuery): URLSearchParams {
   if (query.from) p.set('from', query.from);
   if (query.to) p.set('to', query.to);
   if (query.mode && query.mode !== 'simple') p.set('mode', query.mode);
+  if (query.shared) p.set('shared', '1');
   if (query.page > 1) p.set('page', String(query.page));
   if (query.size !== DEFAULT_SIZE) p.set('size', String(query.size));
   return p;
@@ -137,6 +142,7 @@ export const LIBRARY_KEYS = [
   'page',
   'size',
   'mode',
+  'shared',
 ] as const;
 
 /** `query`'s params followed by every param of `prev` the Library does not own, as they were. */
@@ -158,6 +164,7 @@ export const NO_FILTERS: QueryPatch = {
   sources: [],
   from: null,
   to: null,
+  shared: false,
 };
 
 export function hasFilters(query: LibraryQuery): boolean {
@@ -168,7 +175,8 @@ export function hasFilters(query: LibraryQuery): boolean {
     query.status ||
     query.sources.length ||
     query.from ||
-    query.to,
+    query.to ||
+    query.shared,
   );
 }
 

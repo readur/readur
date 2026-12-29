@@ -494,6 +494,7 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `metadata` | JSON array, URL-encoded | | [Conditions on custom metadata values](#metadata-conditions); a document must meet all of them |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
+| `shared_with_me` | boolean | | Only documents owned by another account: for a regular user, the ones shared with it through a shared label |
 
 Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, an invalid UUID, an unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
 
@@ -712,6 +713,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `ocr_status` | string | | `pending` (also documents without a status), `processing`, `completed` or `failed` |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
+| `shared_with_me` | boolean | | Only documents owned by another account: for a regular user, the ones shared with it through a shared label |
 
 Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). All three endpoints use the same codes, and the message says what is wrong: for example `SEARCH_QUERY_TOO_SHORT`, or `SEARCH_INVALID_SYNTAX` for an unknown `ocr_status`, a `metadata` value that does not suit its `op`, or more than 10 conditions. A parameter that cannot be parsed, such as an unknown `search_mode`, an invalid UUID, malformed JSON or a list that is too long, gets `BAD_REQUEST`. A search the server cannot run gets `503 Service Unavailable` (`SEARCH_INDEX_UNAVAILABLE`). `GET /api/search` also refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
@@ -741,6 +743,8 @@ Search in any mode, ranked by relevance (`search_rank`; in fuzzy mode the pg_trg
   "documents": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
+      "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "username": "alice",
       "filename": "march_invoice.pdf",
       "original_filename": "march_invoice.pdf",
       "file_size": 2048,

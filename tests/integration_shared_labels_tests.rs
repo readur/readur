@@ -311,6 +311,36 @@ async fn a_contributor_shares_a_document_with_the_group() {
         "{listed:?}"
     );
 
+    // The shared-with-me filter returns the documents owned by someone else.
+    let (status, shared) = ctx
+        .send(
+            "GET",
+            "/api/documents?shared_with_me=true",
+            Some(&viewer.token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(shared["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["id"] == document.to_string()));
+    let (status, own) = ctx
+        .send(
+            "GET",
+            "/api/documents?shared_with_me=true",
+            Some(&owner.token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!own["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["id"] == document.to_string()));
+
     // An outsider still cannot read it.
     let (status, _) = ctx
         .send(

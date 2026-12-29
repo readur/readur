@@ -2400,7 +2400,8 @@
       "metadataWasSet": "{{name}} set on {{count}} documents",
       "metadataWasSet_one": "{{name}} set on 1 document",
       "metadataWasCleared": "{{name}} cleared on {{count}} documents",
-      "metadataWasCleared_one": "{{name}} cleared on 1 document"
+      "metadataWasCleared_one": "{{name}} cleared on 1 document",
+      "readOnlyNote": "Shared documents in the selection can only be downloaded"
     },
     "cancel": "Cancel",
     "columns": {
@@ -2478,7 +2479,8 @@
         "dateUpTo": "{{field}} up to {{value}}",
         "unreadable": "Unreadable filter",
         "unknownField": "Unknown field"
-      }
+      },
+      "shared": "Shared with me"
     },
     "help": {
       "boolean": "Operators",

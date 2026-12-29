@@ -268,6 +268,15 @@ describe('Library', () => {
       expect(screen.getByRole('button', { name: /type pdf/i })).toBeInTheDocument();
     });
 
+    test('the Shared with me chip filters to documents shared with the caller', async () => {
+      const user = userEvent.setup();
+      renderLibrary();
+      await loaded();
+      await user.click(screen.getByRole('button', { name: 'Shared with me' }));
+      await waitFor(() => expect(currentUrl()).toBe('/documents?shared=1'));
+      await waitFor(() => expect(lastListParams()).toMatchObject({ shared_with_me: true }));
+    });
+
     test('choosing a status writes it to the URL and refetches', async () => {
       const user = userEvent.setup();
       renderLibrary();

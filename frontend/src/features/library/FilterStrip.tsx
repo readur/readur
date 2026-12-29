@@ -175,6 +175,12 @@ export function FilterStrip({
           onClear={() => update({ status: null })}
           popover={<StatusPanel value={query.status} onChange={(status) => update({ status })} />}
         />
+        <FilterChip
+          label={t('library.filters.shared', 'Shared with me')}
+          isActive={Boolean(query.shared)}
+          onPress={() => update({ shared: !query.shared })}
+          onClear={() => update({ shared: false })}
+        />
         {hasFilters(query) ? (
           <button type="button" className={styles.clearAll} onClick={clearFilters}>
             {t('library.filters.clearAll', 'Clear all')}

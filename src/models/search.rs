@@ -96,6 +96,20 @@ fn created_to<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc
     named("created_to", Option::deserialize(value))
 }
 
+fn shared_with_me<'de, D: Deserializer<'de>>(value: D) -> Result<Option<bool>, D::Error> {
+    let Some(text) = named("shared_with_me", Option::<String>::deserialize(value))? else {
+        return Ok(None);
+    };
+    match text.trim().to_ascii_lowercase().as_str() {
+        "" => Ok(None),
+        "true" | "1" => Ok(Some(true)),
+        "false" | "0" => Ok(Some(false)),
+        other => Err(D::Error::custom(format_args!(
+            "shared_with_me must be true or false, got {other:?}"
+        ))),
+    }
+}
+
 /// Whitelisted columns that document lists and searches can be sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, TS)]
 #[ts(export)]
@@ -201,6 +215,11 @@ pub struct DocumentFilters {
     /// Only documents created at or before this RFC 3339 timestamp
     #[serde(default, deserialize_with = "created_to")]
     pub created_to: Option<DateTime<Utc>>,
+    /// Only documents owned by another account: for a regular user, the ones shared with it
+    /// through a shared label
+    #[serde(default, deserialize_with = "shared_with_me")]
+    #[ts(optional = nullable)]
+    pub shared_with_me: Option<bool>,
 }
 
 impl DocumentFilters {
@@ -257,6 +276,7 @@ impl DocumentFilters {
             || non_empty(&self.metadata)
             || self.created_from.is_some()
             || self.created_to.is_some()
+            || self.shared_with_me == Some(true)
     }
 }
 
@@ -528,6 +548,35 @@ mod sort_filter_tests {
             "2026-01-01T00:00:00+00:00"
         );
         assert!(filters.validate().is_ok());
+    }
+
+    #[test]
+    fn parses_the_shared_with_me_flag() {
+        let req = parse("query=ab&shared_with_me=true").unwrap();
+        assert_eq!(req.filters.shared_with_me, Some(true));
+        assert!(req.filters.is_active());
+        assert_eq!(
+            parse("query=ab&shared_with_me=0")
+                .unwrap()
+                .filters
+                .shared_with_me,
+            Some(false)
+        );
+        assert!(!parse("query=ab&shared_with_me=false")
+            .unwrap()
+            .filters
+            .is_active());
+        assert_eq!(
+            parse("query=ab&shared_with_me=")
+                .unwrap()
+                .filters
+                .shared_with_me,
+            None
+        );
+        for bad in ["maybe", "yes", "2"] {
+            let error = parse(&format!("query=ab&shared_with_me={bad}")).unwrap_err();
+            assert!(error.contains("shared_with_me"), "{error}");
+        }
     }
 
     #[test]

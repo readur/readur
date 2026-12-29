@@ -125,6 +125,12 @@ pub struct DocumentResponse {
 pub struct EnhancedDocumentResponse {
     /// Unique identifier for the document
     pub id: Uuid,
+    /// User who uploaded/owns the document
+    pub user_id: Uuid,
+    /// Username of the user who uploaded/owns the document
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub username: Option<String>,
     /// Current filename in the system
     pub filename: String,
     /// Original filename when uploaded
@@ -185,6 +191,8 @@ impl EnhancedDocumentResponse {
     ) -> Self {
         Self {
             id: document.id,
+            user_id: document.user_id,
+            username: None,
             filename: document.filename,
             original_filename: document.original_filename,
             file_size: document.file_size,

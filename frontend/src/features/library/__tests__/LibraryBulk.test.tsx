@@ -35,6 +35,23 @@ describe('Library bulk actions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  test('disables write actions when the selection includes a document shared with the caller', async () => {
+    const user = userEvent.setup();
+    documentService.listFiltered.mockResolvedValue(
+      listResponse([DOCS[0], doc('d-shared', 'shared.pdf', { user_id: 'u2', username: 'bob' })]),
+    );
+    renderLibrary();
+    await select(user, /invoice-march/, /shared\.pdf/);
+    const toolbar = bar();
+    expect(within(toolbar).getByRole('button', { name: 'Download' })).toBeEnabled();
+    for (const name of ['Add label', 'Retry OCR', 'Delete']) {
+      expect(within(toolbar).getByRole('button', { name })).toBeDisabled();
+    }
+    expect(
+      within(toolbar).getByText('Shared documents in the selection can only be downloaded'),
+    ).toBeInTheDocument();
+  });
+
   test('Space on a focused row selects it', async () => {
     const user = userEvent.setup();
     renderLibrary();

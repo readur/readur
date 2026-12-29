@@ -173,7 +173,7 @@ fn push_search_scope(
         query.push(" AND ");
         push_parts(query, condition);
     }
-    apply_document_filters(query, &search_request.filters);
+    apply_document_filters(query, &search_request.filters, user_id);
 }
 
 /// The request's search mode (simple when unset).
@@ -416,10 +416,13 @@ impl Database {
             .await?
             .into_iter()
             .collect();
+        let owner_ids: Vec<Uuid> = results.iter().map(|r| r.user_id).collect();
+        let mut usernames = self.get_usernames_by_ids(&owner_ids).await?;
         for result in results.iter_mut() {
             if let Some(doc_labels) = labels.remove(&result.id) {
                 result.labels = doc_labels;
             }
+            result.username = usernames.remove(&result.user_id);
         }
         Ok(())
     }

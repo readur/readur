@@ -431,7 +431,7 @@ impl Database {
         let mut query =
             QueryBuilder::<Postgres>::new("SELECT COUNT(*) as total FROM documents WHERE 1=1");
         apply_document_visibility(&mut query, user_id, user_role);
-        apply_document_filters(&mut query, filters);
+        apply_document_filters(&mut query, filters, user_id);
         let row = query.build().fetch_one(&self.pool).await?;
         Ok(row.get("total"))
     }

@@ -65,6 +65,11 @@
   font-weight: 500;
 }
 
+.note {
+  font-size: var(--fs-sm);
+  color: var(--fg-meta);
+}
+
 .clearIcon {
   display: inline-flex;
   font-size: var(--fs-lg);

@@ -20,6 +20,8 @@ export interface BulkActionBarProps {
   count: number;
   actions: BulkAction[];
   onClear: () => void;
+  /** Extra line after the count, for example why some actions are disabled. */
+  note?: ReactNode;
   /** Accessible name of the toolbar. Defaults to "Bulk actions". */
   'aria-label'?: string;
   className?: string;
@@ -29,7 +31,7 @@ export interface BulkActionBarProps {
  * Floating toolbar for acting on a selection. The bar is hidden when nothing is selected, but its
  * polite status region stays mounted so the first selection ("1 selected") is announced.
  */
-export function BulkActionBar({ count, actions, onClear, className, 'aria-label': ariaLabel }: BulkActionBarProps) {
+export function BulkActionBar({ count, actions, onClear, note, className, 'aria-label': ariaLabel }: BulkActionBarProps) {
   const { t } = useTranslation();
   // One sentence per language, so translators can order the number and the word freely.
   const countText = (
@@ -52,6 +54,7 @@ export function BulkActionBar({ count, actions, onClear, className, 'aria-label'
             aria-label={ariaLabel ?? t('ui.bulk.label', { defaultValue: 'Bulk actions' })}
           >
             <span className={styles.count}>{countText}</span>
+            {note ? <span className={styles.note}>{note}</span> : null}
             <span className={styles.actions}>
               {actions.map((action) => (
                 <Button

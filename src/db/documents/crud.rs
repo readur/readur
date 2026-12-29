@@ -135,7 +135,7 @@ impl Database {
         query.push(" WHERE 1=1");
 
         apply_document_visibility(&mut query, user_id, user_role);
-        apply_document_filters(&mut query, filters);
+        apply_document_filters(&mut query, filters, user_id);
         apply_sort(&mut query, sort, order, false);
         apply_pagination(&mut query, limit, offset);
 
