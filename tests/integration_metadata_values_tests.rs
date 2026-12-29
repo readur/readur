@@ -637,7 +637,9 @@ async fn deleting_a_definition_does_not_deadlock_with_deleting_its_documents() {
                 if delete_label {
                     db.delete_label_for_user(label, user_id).await.unwrap()
                 } else {
-                    let deleted = db.delete_metadata_field_for_user(field, user_id).await;
+                    let deleted = db
+                        .delete_metadata_field_for_user(field, user_id, UserRole::User)
+                        .await;
                     deleted.unwrap()
                 }
             };

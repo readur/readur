@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use readur::db::labels::{is_label_name_taken, LabelAssignOutcome};
+use readur::models::UserRole;
 use readur::test_utils::{document_helpers, TestContext, TestUser};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -200,7 +201,13 @@ async fn add_document_label_statuses() {
     }
 
     // None of the refused calls wrote anything.
-    let labels = ctx.state.db.get_document_labels(document_id).await.unwrap();
+    let labels = ctx
+        .state
+        .db
+        .get_document_labels_for_user(document_id, user.user_response.id, UserRole::User)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         labels.iter().map(|l| l.id).collect::<Vec<_>>(),
         vec![label_id]
@@ -208,8 +215,9 @@ async fn add_document_label_statuses() {
     assert!(ctx
         .state
         .db
-        .get_document_labels(foreign_document)
+        .get_document_labels_for_user(foreign_document, owner.user_response.id, UserRole::User)
         .await
+        .unwrap()
         .unwrap()
         .is_empty());
 }
@@ -235,8 +243,9 @@ async fn remove_document_label_statuses() {
     assert_eq!(
         ctx.state
             .db
-            .get_document_labels(document_id)
+            .get_document_labels_for_user(document_id, user.user_response.id, UserRole::User)
             .await
+            .unwrap()
             .unwrap()
             .len(),
         1
@@ -259,8 +268,9 @@ async fn remove_document_label_statuses() {
     assert!(ctx
         .state
         .db
-        .get_document_labels(document_id)
+        .get_document_labels_for_user(document_id, user.user_response.id, UserRole::User)
         .await
+        .unwrap()
         .unwrap()
         .is_empty());
 }
@@ -283,7 +293,7 @@ async fn concurrent_assignments_add_exactly_once() {
             let barrier = barrier.clone();
             tokio::spawn(async move {
                 barrier.wait().await;
-                db.add_document_label_for_user(document_id, label_id, user_id)
+                db.add_document_label_for_user(document_id, label_id, user_id, UserRole::User)
                     .await
             })
         })
@@ -307,8 +317,9 @@ async fn concurrent_assignments_add_exactly_once() {
     assert_eq!(
         ctx.state
             .db
-            .get_document_labels(document_id)
+            .get_document_labels_for_user(document_id, user_id, UserRole::User)
             .await
+            .unwrap()
             .unwrap()
             .len(),
         1

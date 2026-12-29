@@ -2389,7 +2389,7 @@
       "metadataField": "Field",
       "metadataFieldPlaceholder": "Choose a field",
       "metadataNoFields": "No field applies to all of them",
-      "metadataFieldsHidden": "A label’s fields are offered only when every selected document has that label.",
+      "metadataFieldsHidden": "Fields are offered only when they apply to every selected document.",
       "metadataOperation": "Change",
       "metadataSet": "Set a value",
       "metadataClear": "Clear the value",

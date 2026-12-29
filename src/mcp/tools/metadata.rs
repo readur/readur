@@ -270,7 +270,7 @@ mod tests {
     fn applicable_fields_without_a_value_are_named() {
         let field = |name: &str, field_type| MetadataField {
             id: Uuid::new_v4(),
-            user_id: Uuid::nil(),
+            user_id: Some(Uuid::nil()),
             label_id: None,
             name: name.to_string(),
             description: None,

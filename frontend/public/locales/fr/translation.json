@@ -2389,7 +2389,7 @@
       "metadataField": "Champ",
       "metadataFieldPlaceholder": "Choisissez un champ",
       "metadataNoFields": "Aucun champ ne s’applique à tous",
-      "metadataFieldsHidden": "Les champs d’une étiquette ne sont proposés que si tous les documents sélectionnés portent cette étiquette.",
+      "metadataFieldsHidden": "Les champs ne sont proposés que s'ils s'appliquent à tous les documents sélectionnés.",
       "metadataOperation": "Modification",
       "metadataSet": "Définir une valeur",
       "metadataClear": "Effacer la valeur",

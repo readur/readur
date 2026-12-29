@@ -1,6 +1,6 @@
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AuthContext } from '../../contexts/AuthContext';
+import { AuthContext, isAdmin } from '../../contexts/AuthContext';
 import { BulkRetryModal } from '../../components/BulkRetryModal';
 import { documentService } from '../../services/api';
 import { labelService } from '../../services/api/labels';
@@ -54,15 +54,21 @@ export function BulkActions({
   const ids = useMemo(() => selected.map((r) => r.id), [selected]);
   const count = selected.length;
   // The context is optional here: a row renders without a session in tests.
-  const currentUserId = useContext(AuthContext)?.user?.id;
+  const currentUser = useContext(AuthContext)?.user;
+  const currentUserId = currentUser?.id;
+  const admin = isAdmin(currentUser);
   // A selected document owned by someone else is shared with the caller: other writes are not
-  // allowed, but a contributor of one of its shared labels may edit its metadata.
+  // allowed, but a contributor of one of its shared labels may edit its metadata. Administrators
+  // may delete and retry OCR on any document; labels on another user's document stay owner-only.
   const ownsRow = (row: LibraryRow) =>
     !(row.user_id && currentUserId && row.user_id !== currentUserId);
-  const hasReadOnly = selected.some((row) => !ownsRow(row));
+  const hasForeign = selected.some((row) => !ownsRow(row));
+  const canWriteAll = admin || !hasForeign;
   const canEditMetadata = selected.every(
     (row) => ownsRow(row) || canEditSharedDocumentMetadata(row.labels, availableLabels),
   );
+  const showsMetadata =
+    metadataFields.data?.length !== 0 || selected.some((row) => canEditSharedDocumentMetadata(row.labels, availableLabels));
   // Adding a label needs one the caller may assign; a shared label it only views is offered in
   // the filter but not here.
   const assignableLabels = useMemo(
@@ -163,7 +169,7 @@ export function BulkActions({
         count={count}
         onClear={onClear}
         note={
-          hasReadOnly
+          !admin && hasForeign
             ? canEditMetadata
               ? t(
                   'library.bulk.sharedMetadataNote',
@@ -177,13 +183,13 @@ export function BulkActions({
         }
         actions={[
           ...(onSaveCollection
-            ? [{ id: 'collection', label: t('library.collection.action', 'Save as collection'), icon: <BookmarkBorder fontSize="small" />, isDisabled: hasReadOnly, onPress: onSaveCollection }]
+            ? [{ id: 'collection', label: t('library.collection.action', 'Save as collection'), icon: <BookmarkBorder fontSize="small" />, isDisabled: !canWriteAll, onPress: onSaveCollection }]
             : []),
-          { id: 'label', label: t('library.bulk.addLabel', 'Add label'), icon: <LabelIcon fontSize="small" />, isDisabled: hasReadOnly, onPress: () => setOpen('label') },
-          ...(metadataFields.data?.length !== 0
+          { id: 'label', label: t('library.bulk.addLabel', 'Add label'), icon: <LabelIcon fontSize="small" />, isDisabled: hasForeign, onPress: () => setOpen('label') },
+          ...(showsMetadata
             ? [{ id: 'metadata', label: t('library.bulk.editMetadata', 'Edit metadata'), icon: <Tune fontSize="small" />, isDisabled: !canEditMetadata, onPress: () => setOpen('metadata') }]
             : []),
-          { id: 'retry', label: t('library.bulk.retry', 'Retry OCR'), icon: <Refresh fontSize="small" />, isDisabled: hasReadOnly, onPress: () => setOpen('retry') },
+          { id: 'retry', label: t('library.bulk.retry', 'Retry OCR'), icon: <Refresh fontSize="small" />, isDisabled: !canWriteAll, onPress: () => setOpen('retry') },
           {
             id: 'download',
             label: downloading ? t('library.bulk.downloading', 'Downloading…') : t('library.bulk.download', 'Download'),
@@ -191,7 +197,7 @@ export function BulkActions({
             isDisabled: downloading,
             onPress: () => void download(),
           },
-          { id: 'delete', label: t('library.bulk.delete', 'Delete'), icon: <Delete fontSize="small" />, tone: 'danger', isDisabled: hasReadOnly, onPress: () => setOpen('delete') },
+          { id: 'delete', label: t('library.bulk.delete', 'Delete'), icon: <Delete fontSize="small" />, tone: 'danger', isDisabled: !canWriteAll, onPress: () => setOpen('delete') },
         ]}
       />
 

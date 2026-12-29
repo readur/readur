@@ -2389,7 +2389,7 @@
       "metadataField": "Campo",
       "metadataFieldPlaceholder": "Elige un campo",
       "metadataNoFields": "Ningún campo se aplica a todos",
-      "metadataFieldsHidden": "Los campos de una etiqueta solo se ofrecen si todos los documentos seleccionados llevan esa etiqueta.",
+      "metadataFieldsHidden": "Los campos solo se ofrecen si se aplican a todos los documentos seleccionados.",
       "metadataOperation": "Cambio",
       "metadataSet": "Asignar un valor",
       "metadataClear": "Borrar el valor",

@@ -1,5 +1,6 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useContext, useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AuthContext } from '../../contexts/AuthContext';
 import { metadataService, type DocumentMetadataValueInput } from '../../services/api';
 import type { MetadataField } from '../../types/generated';
 import { Button, Dialog, Notice, Segmented, Select, SelectItem, useToast } from '../../ui';
@@ -12,6 +13,7 @@ import {
   notifyMetadataChanged,
 } from '../metadata/metadataData';
 import { MetadataValueInput } from '../metadata/MetadataValueInput';
+import { useLoader } from '../intake/shared/useLoader';
 import type { LibraryRow } from './data';
 import { MetadataFieldsState, type MetadataFieldsLoader } from './MetadataFieldsState';
 import styles from './BulkMetadataDialog.module.css';
@@ -48,13 +50,62 @@ export function BulkMetadataDialog({
   const [saveError, setSaveError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const fields = loader.data ?? NO_FIELDS;
-  const count = selected.length;
-  const offered = fields.filter(
-    ({ label_id }) =>
-      label_id === null || selected.every((row) => row.labels.some((l) => l.id === label_id)),
+  const currentUserId = useContext(AuthContext)?.user?.id;
+  const isForeign = (row: LibraryRow) =>
+    !!(row.user_id && currentUserId && row.user_id !== currentUserId);
+  const foreignIds = useMemo(
+    () => selected.filter(isForeign).map((row) => row.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected, currentUserId],
   );
-  const names = distinctFieldLabels(fields, labels);
+  const hasForeign = foreignIds.length > 0;
+  // Another owner's document is validated against the fields that owner may edit: read them from
+  // its metadata. Own documents keep using the caller's loaded field list filtered by their labels.
+  const foreignMetadata = useLoader(async () => {
+    const responses = await Promise.all(
+      foreignIds.map((id) => metadataService.getDocumentMetadata(id)),
+    );
+    return new Map(
+      foreignIds.map((id, index) => [id, responses[index].data?.fields ?? []]),
+    );
+  }, [foreignIds.join(',')], hasForeign);
+
+  const ownFields = loader.data ?? NO_FIELDS;
+  const fieldsReady =
+    loader.data !== undefined && (!hasForeign || foreignMetadata.data !== undefined);
+  const loadError = loader.error ?? (hasForeign ? foreignMetadata.error : null);
+  const retryLoad = () => {
+    void loader.reload();
+    if (hasForeign) void foreignMetadata.reload();
+  };
+  const applicable = selected.map((row) =>
+    isForeign(row)
+      ? (foreignMetadata.data?.get(row.id) ?? NO_FIELDS)
+      : ownFields.filter(
+          ({ label_id }) =>
+            label_id === null || row.labels.some((label) => label.id === label_id),
+        ),
+  );
+  const allFieldsById = new Map<string, MetadataField>();
+  for (const rowFields of applicable) {
+    for (const field of rowFields) {
+      if (!allFieldsById.has(field.id)) allFieldsById.set(field.id, field);
+    }
+  }
+  const allFields = fieldsReady ? [...allFieldsById.values()] : NO_FIELDS;
+  const offered = fieldsReady
+    ? allFields.filter((field) =>
+        applicable.every((rowFields) => rowFields.some((f) => f.id === field.id)),
+      )
+    : NO_FIELDS;
+  const fieldsState: MetadataFieldsLoader = {
+    data: fieldsReady ? allFields : undefined,
+    error: loadError,
+    isLoading: !fieldsReady && !loadError,
+    reload: async () => retryLoad(),
+  };
+  const count = selected.length;
+  const names = distinctFieldLabels(allFields, labels);
   // Looked up among the offered ones, which can change while the dialog is open.
   const field = offered.find((f) => f.id === fieldId);
   const name = field ? names.get(field.id) : '';
@@ -181,8 +232,8 @@ export function BulkMetadataDialog({
       }
     >
       <form id={formId} className={styles.form} onSubmit={(e) => void apply(e)} noValidate>
-        {fields.length === 0 ? (
-          <MetadataFieldsState loader={loader} />
+        {allFields.length === 0 ? (
+          <MetadataFieldsState loader={fieldsState} />
         ) : (
           <Select
             label={t('library.bulk.metadataField', 'Field')}
@@ -192,10 +243,10 @@ export function BulkMetadataDialog({
                 : t('library.bulk.metadataNoFields', 'No field applies to all of them')
             }
             description={
-              offered.length < fields.length
+              offered.length < allFields.length
                 ? t(
                     'library.bulk.metadataFieldsHidden',
-                    'A label’s fields are offered only when every selected document has that label.',
+                    'Fields are offered only when they apply to every selected document.',
                   )
                 : undefined
             }

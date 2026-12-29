@@ -35,12 +35,15 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Saving replaces every grant, so it stays blocked until the current ones were read.
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (!label) return undefined;
     let active = true;
     setPicked(null);
     setError(null);
+    setLoaded(false);
     setGrants([]);
     setGroups([]);
     Promise.all([labelService.listGrants(label.id), groupService.list()])
@@ -53,6 +56,7 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
             role: grant.role as Role,
           })),
         );
+        setLoaded(true);
       })
       .catch((err) => {
         if (active) {
@@ -72,6 +76,7 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
   const available = groups.filter((group) => !grants.some((g) => g.group_id === group.id));
 
   const save = async () => {
+    if (!loaded) return;
     setSaving(true);
     setError(null);
     try {
@@ -95,7 +100,12 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
           <Button variant="ghost" onPress={onClose} isDisabled={saving}>
             {t('common.actions.cancel')}
           </Button>
-          <Button variant="primary" onPress={() => void save()} isPending={saving}>
+          <Button
+            variant="primary"
+            onPress={() => void save()}
+            isPending={saving}
+            isDisabled={!loaded}
+          >
             {t('common.actions.save', 'Save')}
           </Button>
         </>
@@ -103,7 +113,13 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
     >
       <div className={styles.grantsDialog}>
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {grants.length === 0 ? (
+        {!loaded ? (
+          error ? null : (
+            <p className={shared.meta}>
+              {t('settings.sharedLabels.loadingGrants', 'Loading permissions…')}
+            </p>
+          )
+        ) : grants.length === 0 ? (
           <p className={shared.meta}>
             {t('settings.sharedLabels.noGrants', 'No groups have access yet')}
           </p>
@@ -149,7 +165,7 @@ export function GrantsDialog({ label, onClose, onSaved }: GrantsDialogProps) {
             ))}
           </ul>
         )}
-        {available.length > 0 ? (
+        {loaded && available.length > 0 ? (
           <div className={styles.addGrantRow}>
             <div className={styles.addGrantSelect}>
               <Select

@@ -37,9 +37,11 @@ export function useGroups() {
 
   /** Resolves on success; rejects with the display message so a dialog can show it inline. */
   const saveGroup = async (form: GroupForm, existing: Group | null) => {
+    const description = form.description.trim();
     const data = {
       name: form.name.trim(),
-      description: form.description.trim() || undefined,
+      // An empty string clears the description on an update; an omitted field leaves it as is.
+      description: existing ? description : description || undefined,
     };
     try {
       if (existing) await groupService.update(existing.id, data);

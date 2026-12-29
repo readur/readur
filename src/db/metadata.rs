@@ -24,12 +24,16 @@ use crate::utils::bounds::MAX_BULK_IDS;
 pub const METADATA_FIELD_GENERAL_UNIQUE_INDEX: &str = "idx_metadata_fields_general_unique_name";
 /// The partial unique index on metadata field names inside one label.
 pub const METADATA_FIELD_LABEL_UNIQUE_INDEX: &str = "idx_metadata_fields_label_unique_name";
+/// The partial unique index on metadata field names inside one shared label.
+pub const METADATA_FIELD_SHARED_LABEL_UNIQUE_INDEX: &str =
+    "idx_metadata_fields_shared_label_unique_name";
 
 /// Whether a failed metadata field insert/update collided with a field name the user already
 /// uses in the same scope (general fields or the same label).
 pub fn is_metadata_field_name_taken(error: &sqlx::Error) -> bool {
     violates_unique_constraint(error, METADATA_FIELD_GENERAL_UNIQUE_INDEX)
         || violates_unique_constraint(error, METADATA_FIELD_LABEL_UNIQUE_INDEX)
+        || violates_unique_constraint(error, METADATA_FIELD_SHARED_LABEL_UNIQUE_INDEX)
 }
 
 fn internal<E: std::fmt::Display>(context: &str, error: E) -> MetadataError {
@@ -152,15 +156,22 @@ impl Database {
         let result = sqlx::query_as::<_, MetadataField>(concat!(
             r#"
             WITH scoped_label AS (
-                SELECT id FROM labels
+                SELECT id, kind FROM labels
                 WHERE id = $2
                   AND (user_id = $1 OR (kind = 'shared' AND $7))
                 FOR KEY SHARE
+            ),
+            target AS (
+                SELECT $1::uuid AS owner, NULL::uuid AS creator
+                WHERE $2::uuid IS NULL
+                UNION ALL
+                SELECT CASE WHEN kind = 'shared' THEN NULL ELSE $1::uuid END,
+                       CASE WHEN kind = 'shared' THEN $1::uuid ELSE NULL END
+                FROM scoped_label
             )
             INSERT INTO metadata_fields
-                (user_id, label_id, name, description, field_type, options)
-            SELECT $1, $2, $3, $4, $5, $6
-            WHERE $2::uuid IS NULL OR EXISTS (SELECT 1 FROM scoped_label)
+                (user_id, created_by, label_id, name, description, field_type, options)
+            SELECT owner, creator, $2, $3, $4, $5, $6 FROM target
             RETURNING "#,
             metadata_field_columns!()
         ))
@@ -385,7 +396,12 @@ impl Database {
         tx.commit()
             .await
             .map_err(|e| internal("committing bulk metadata update", e))?;
-        Ok(documents.len())
+        // An empty change list validates the documents but updates none of them.
+        Ok(if values.is_empty() {
+            0
+        } else {
+            documents.len()
+        })
     }
 }
 
@@ -512,7 +528,7 @@ async fn change_values(
             .get(&input.field_id)
             .ok_or(MetadataError::FieldNotFound)?;
         let allowed = documents.iter().all(|(_, owner_id)| {
-            field.user_id == *owner_id
+            field.user_id == Some(*owner_id)
                 || field
                     .label_id
                     .is_some_and(|label_id| shared_labels.contains(&label_id))

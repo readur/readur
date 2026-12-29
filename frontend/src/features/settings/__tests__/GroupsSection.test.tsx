@@ -105,6 +105,21 @@ describe('GroupsSection', () => {
     );
   });
 
+  it('clears a group description with an empty string', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Edit Finance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit group' });
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Description' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    await waitFor(() =>
+      expect(groupService.update).toHaveBeenCalledWith('g1', {
+        name: 'Finance',
+        description: '',
+      }),
+    );
+  });
+
   it('lists the members of a group and removes one', async () => {
     const user = userEvent.setup();
     render();

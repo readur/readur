@@ -608,7 +608,21 @@ impl Database {
 
         // Removing labels only takes rows off the user's own documents, so it needs no
         // assignability: an owner whose label was demoted to viewer can still unpublish them.
-        if mode != BulkLabelMode::Remove {
+        // Every listed label must still exist, be visible to the caller, and appear once.
+        if mode == BulkLabelMode::Remove {
+            // SQL interpolates only the LABEL_VISIBLE constant; values are binds.
+            let visible = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
+                "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_VISIBLE} ORDER BY id FOR SHARE"
+            )))
+            .bind(user_id)
+            .bind(role == UserRole::Admin)
+            .bind(label_ids)
+            .fetch_all(&mut *tx)
+            .await?;
+            if visible.len() != label_ids.len() {
+                return Ok(BulkLabelOutcome::LabelNotFound);
+            }
+        } else {
             // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
             let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
                 "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"

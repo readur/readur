@@ -2389,7 +2389,7 @@
       "metadataField": "Feld",
       "metadataFieldPlaceholder": "Feld auswählen",
       "metadataNoFields": "Kein Feld gilt für alle",
-      "metadataFieldsHidden": "Die Felder eines Labels werden nur angeboten, wenn alle ausgewählten Dokumente dieses Label haben.",
+      "metadataFieldsHidden": "Felder werden nur angeboten, wenn sie auf alle ausgewählten Dokumente zutreffen.",
       "metadataOperation": "Änderung",
       "metadataSet": "Wert setzen",
       "metadataClear": "Feld leeren",

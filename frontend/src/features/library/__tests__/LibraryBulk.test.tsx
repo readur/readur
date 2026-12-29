@@ -78,6 +78,27 @@ describe('Library bulk actions', () => {
     ).toBeInTheDocument();
   });
 
+  test('lets an administrator delete and retry another owner’s documents', async () => {
+    const user = userEvent.setup();
+    metadataService.listFields.mockResolvedValue({ data: [FIELDS.supplier] });
+    documentService.listFiltered.mockResolvedValue(
+      listResponse([
+        DOCS[0],
+        doc('d-other', 'other.pdf', { user_id: 'u2', username: 'bob' }),
+      ]),
+    );
+    renderLibrary('/documents', undefined, 'admin');
+    await select(user, /invoice-march/, /other\.pdf/);
+    const toolbar = bar();
+    expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: 'Retry OCR' })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: 'Add label' })).toBeDisabled();
+    expect(within(toolbar).getByRole('button', { name: 'Edit metadata' })).toBeDisabled();
+    expect(
+      within(toolbar).queryByText('Shared documents in the selection can only be downloaded'),
+    ).not.toBeInTheDocument();
+  });
+
   test('Space on a focused row selects it', async () => {
     const user = userEvent.setup();
     renderLibrary();

@@ -38,11 +38,15 @@ export function currentUrl(): string {
 }
 
 /** The Library and Search routes with the document drawer over them, at `url`. */
-export function renderLibrary(url: string | Partial<Location> = '/documents', extra?: ReactNode) {
+export function renderLibrary(
+  url: string | Partial<Location> = '/documents',
+  extra?: ReactNode,
+  role: 'user' | 'admin' = 'user',
+) {
   return render(
     <I18nextProvider i18n={i18n}>
       <ToastProvider>
-        <AuthContext.Provider value={auth}>
+        <AuthContext.Provider value={{ ...auth, user: { ...auth.user, role } }}>
           <MemoryRouter initialEntries={[url]}>
             <DocumentDrawerProvider>
               <Routes>

@@ -172,7 +172,9 @@ pub(crate) enum NormalizedValue {
 #[ts(export)]
 pub struct MetadataField {
     pub id: Uuid,
-    pub user_id: Uuid,
+    /// The owner of a personal field; null for a field scoped to a shared label, whose lifetime
+    /// does not depend on the account that created it.
+    pub user_id: Option<Uuid>,
     /// The label this field belongs to; null for a general field.
     pub label_id: Option<Uuid>,
     pub name: String,

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LabelsSection from '../labels/LabelsSection';
@@ -111,6 +111,53 @@ describe('LabelsSection: shared labels', () => {
         grants: [{ group_id: 'g1', role: 'viewer' }],
       }),
     );
+  });
+
+  it('blocks saving while the grants are still loading', async () => {
+    let resolveGrants: (value: unknown) => void = () => undefined;
+    const pending = new Promise((resolve) => {
+      resolveGrants = resolve;
+    });
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/labels') return Promise.resolve(ok([SHARED, PERSONAL]));
+      if (url === '/labels/l-shared/grants') return pending;
+      if (url === '/groups') return Promise.resolve(ok([GROUP]));
+      return Promise.resolve(ok([]));
+    });
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Permissions of Invoices' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Permissions of Invoices' });
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    expect(within(dialog).getByText('Loading permissions…')).toBeInTheDocument();
+    await user.click(save);
+    expect(apiMock.put).not.toHaveBeenCalled();
+    await act(async () => {
+      resolveGrants(ok([GRANT]));
+    });
+    expect(await within(dialog).findByText('Finance')).toBeInTheDocument();
+    expect(save).toBeEnabled();
+  });
+
+  it('blocks saving when the grants could not be loaded', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/labels') return Promise.resolve(ok([SHARED, PERSONAL]));
+      if (url === '/labels/l-shared/grants') return Promise.reject(new Error('down'));
+      if (url === '/groups') return Promise.resolve(ok([GROUP]));
+      return Promise.resolve(ok([]));
+    });
+    const user = userEvent.setup();
+    render();
+    await user.click(await screen.findByRole('button', { name: 'Permissions of Invoices' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Permissions of Invoices' });
+    await waitFor(() =>
+      expect(within(dialog).queryByText('Loading permissions…')).not.toBeInTheDocument(),
+    );
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await user.click(save);
+    expect(apiMock.put).not.toHaveBeenCalled();
   });
 
   it('adds a group to the grants', async () => {

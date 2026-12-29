@@ -422,7 +422,7 @@ impl Database {
             if let Some(doc_labels) = labels.remove(&result.id) {
                 result.labels = doc_labels;
             }
-            result.username = usernames.remove(&result.user_id);
+            result.username = usernames.get(&result.user_id).cloned();
         }
         Ok(())
     }

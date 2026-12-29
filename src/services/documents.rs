@@ -81,7 +81,7 @@ pub async fn list_documents(
             if let Some(labels) = labels.remove(&response.id) {
                 response.labels = labels;
             }
-            response.username = usernames.remove(&response.user_id);
+            response.username = usernames.get(&response.user_id).cloned();
             response.ocr_progress_current = item.ocr_progress_current;
             response.ocr_progress_total = item.ocr_progress_total;
             response
