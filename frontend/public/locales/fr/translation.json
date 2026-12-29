@@ -2406,7 +2406,8 @@
       "metadataWasSet_one": "« {{name}} » défini sur {{count}} document",
       "metadataWasCleared": "« {{name}} » effacé sur {{count}} documents",
       "metadataWasCleared_one": "« {{name}} » effacé sur {{count}} document",
-      "readOnlyNote": "Les documents partagés de la sélection peuvent seulement être téléchargés"
+      "readOnlyNote": "Les documents partagés de la sélection peuvent seulement être téléchargés",
+      "sharedMetadataNote": "Les documents partagés permettent seulement le téléchargement et la modification des métadonnées"
     },
     "cancel": "Annuler",
     "columns": {

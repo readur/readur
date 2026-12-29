@@ -2406,7 +2406,8 @@
       "metadataWasSet_one": "„{{name}}“ bei 1 Dokument gesetzt",
       "metadataWasCleared": "„{{name}}“ bei {{count}} Dokumenten geleert",
       "metadataWasCleared_one": "„{{name}}“ bei 1 Dokument geleert",
-      "readOnlyNote": "Geteilte Dokumente in der Auswahl können nur heruntergeladen werden"
+      "readOnlyNote": "Geteilte Dokumente in der Auswahl können nur heruntergeladen werden",
+      "sharedMetadataNote": "Geteilte Dokumente erlauben nur Herunterladen und Metadatenbearbeitung"
     },
     "cancel": "Abbrechen",
     "columns": {

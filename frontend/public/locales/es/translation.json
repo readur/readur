@@ -2406,7 +2406,8 @@
       "metadataWasSet_one": "«{{name}}» asignado en 1 documento",
       "metadataWasCleared": "«{{name}}» borrado en {{count}} documentos",
       "metadataWasCleared_one": "«{{name}}» borrado en 1 documento",
-      "readOnlyNote": "Los documentos compartidos de la selección solo se pueden descargar"
+      "readOnlyNote": "Los documentos compartidos de la selección solo se pueden descargar",
+      "sharedMetadataNote": "Los documentos compartidos solo permiten descargarlos y editar sus metadatos"
     },
     "cancel": "Cancelar",
     "columns": {

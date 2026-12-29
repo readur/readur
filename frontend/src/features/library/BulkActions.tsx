@@ -6,7 +6,7 @@ import { documentService } from '../../services/api';
 import { labelService } from '../../services/api/labels';
 import { BulkActionBar, Button, Dialog, useToast } from '../../ui';
 import { BookmarkBorder, Delete, Download, Label as LabelIcon, Refresh, Tune } from '../../ui/icons';
-import { LabelSelector, isAssignable, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
+import { LabelSelector, canEditSharedDocumentMetadata, isAssignable, notifyLabelsChanged, toLabelData, type LabelData, type LabelDraft } from '../labels';
 import { bulkDeleteResult, toneOf } from '../intake/attention/outcome';
 import { BulkMetadataDialog } from './BulkMetadataDialog';
 import { displayName, type LibraryRow } from './data';
@@ -55,9 +55,13 @@ export function BulkActions({
   const count = selected.length;
   // The context is optional here: a row renders without a session in tests.
   const currentUserId = useContext(AuthContext)?.user?.id;
-  // A selected document owned by someone else is shared with the caller: readable, not editable.
-  const hasReadOnly = selected.some((row) =>
-    Boolean(row.user_id && currentUserId && row.user_id !== currentUserId),
+  // A selected document owned by someone else is shared with the caller: other writes are not
+  // allowed, but a contributor of one of its shared labels may edit its metadata.
+  const ownsRow = (row: LibraryRow) =>
+    !(row.user_id && currentUserId && row.user_id !== currentUserId);
+  const hasReadOnly = selected.some((row) => !ownsRow(row));
+  const canEditMetadata = selected.every(
+    (row) => ownsRow(row) || canEditSharedDocumentMetadata(row.labels, availableLabels),
   );
   // Adding a label needs one the caller may assign; a shared label it only views is offered in
   // the filter but not here.
@@ -160,10 +164,15 @@ export function BulkActions({
         onClear={onClear}
         note={
           hasReadOnly
-            ? t(
-                'library.bulk.readOnlyNote',
-                'Shared documents in the selection can only be downloaded',
-              )
+            ? canEditMetadata
+              ? t(
+                  'library.bulk.sharedMetadataNote',
+                  'Shared documents only allow download and metadata edits',
+                )
+              : t(
+                  'library.bulk.readOnlyNote',
+                  'Shared documents in the selection can only be downloaded',
+                )
             : undefined
         }
         actions={[
@@ -172,7 +181,7 @@ export function BulkActions({
             : []),
           { id: 'label', label: t('library.bulk.addLabel', 'Add label'), icon: <LabelIcon fontSize="small" />, isDisabled: hasReadOnly, onPress: () => setOpen('label') },
           ...(metadataFields.data?.length !== 0
-            ? [{ id: 'metadata', label: t('library.bulk.editMetadata', 'Edit metadata'), icon: <Tune fontSize="small" />, isDisabled: hasReadOnly, onPress: () => setOpen('metadata') }]
+            ? [{ id: 'metadata', label: t('library.bulk.editMetadata', 'Edit metadata'), icon: <Tune fontSize="small" />, isDisabled: !canEditMetadata, onPress: () => setOpen('metadata') }]
             : []),
           { id: 'retry', label: t('library.bulk.retry', 'Retry OCR'), icon: <Refresh fontSize="small" />, isDisabled: hasReadOnly, onPress: () => setOpen('retry') },
           {

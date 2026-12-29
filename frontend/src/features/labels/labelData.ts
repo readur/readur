@@ -66,6 +66,22 @@ export function isAssignable(label: LabelData): boolean {
   return label.kind !== 'shared' || label.my_role === 'contributor';
 }
 
+/**
+ * Whether any shared label on the document gives the caller the contributor role, which allows
+ * editing the metadata of a document shared with the caller. The catalogue supplies the caller's
+ * role when the document's labels do not carry it.
+ */
+export function canEditSharedDocumentMetadata(
+  documentLabels: readonly Pick<LabelData, 'id' | 'kind' | 'my_role'>[],
+  catalogue: readonly Pick<LabelData, 'id' | 'my_role'>[],
+): boolean {
+  return documentLabels.some((label) => {
+    if (label.kind !== 'shared') return false;
+    const role = label.my_role ?? catalogue.find((item) => item.id === label.id)?.my_role;
+    return role === 'contributor';
+  });
+}
+
 type IconComponent = ComponentType<{ fontSize?: 'inherit' | 'small' }>;
 
 /** Icons a label may carry. `key` is what the API stores; `nameKey` names it for people. */

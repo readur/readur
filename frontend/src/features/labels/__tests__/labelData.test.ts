@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { isAssignable, LABEL_ICONS, labelIcon, toLabelData } from '../labelData';
+import {
+  canEditSharedDocumentMetadata,
+  isAssignable,
+  LABEL_ICONS,
+  labelIcon,
+  toLabelData,
+} from '../labelData';
 
 describe('labelIcon', () => {
   test('finds every offered icon and the legacy user icon', () => {
@@ -71,5 +77,24 @@ describe('isAssignable', () => {
   test('refuses a shared label the caller only views, and one it has no role on', () => {
     expect(isAssignable(toLabelData({ ...base, kind: 'shared', my_role: 'viewer' }))).toBe(false);
     expect(isAssignable(toLabelData({ ...base, kind: 'shared', my_role: null }))).toBe(false);
+  });
+});
+
+describe('canEditSharedDocumentMetadata', () => {
+  test('allows a contributor of a shared label on the document and refuses a viewer', () => {
+    const documentLabel = { id: 'l-shared', kind: 'shared' as const };
+    expect(
+      canEditSharedDocumentMetadata([documentLabel], [{ id: 'l-shared', my_role: 'contributor' }]),
+    ).toBe(true);
+    expect(
+      canEditSharedDocumentMetadata([documentLabel], [{ id: 'l-shared', my_role: 'viewer' }]),
+    ).toBe(false);
+  });
+
+  test('ignores personal labels and labels with no role', () => {
+    expect(
+      canEditSharedDocumentMetadata([{ id: 'l1', kind: 'personal' }], [{ id: 'l1', my_role: 'contributor' }]),
+    ).toBe(false);
+    expect(canEditSharedDocumentMetadata([{ id: 'l-shared', kind: 'shared' }], [])).toBe(false);
   });
 });
