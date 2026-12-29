@@ -464,7 +464,6 @@ async fn a_viewer_cannot_change_a_shared_document() {
             format!("/api/documents/{document}/ocr/retry"),
             Some(json!({ "language": null, "languages": null })),
         ),
-        ("GET", format!("/api/metadata/documents/{document}"), None),
         (
             "POST",
             "/api/shared/links".to_string(),
@@ -475,6 +474,112 @@ async fn a_viewer_cannot_change_a_shared_document() {
     ] {
         let (status, _) = ctx.send(method, &uri, Some(&viewer.token), body).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+
+    // Reading the metadata of a shared document works; changing it does not.
+    let (status, metadata) = ctx
+        .send(
+            "GET",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&viewer.token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{metadata:?}");
+    let (status, _) = ctx
+        .send(
+            "PATCH",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&viewer.token),
+            Some(json!({ "values": [] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn shared_label_metadata_fields_are_managed_by_admins_and_filled_by_owners() {
+    let ctx = Ctx::new().await;
+    let admin = ctx.admin().await;
+    let owner = ctx.user().await;
+    let viewer = ctx.user().await;
+
+    let contributors = ctx.group(&admin, "Contributors", &[&owner]).await;
+    let viewers = ctx.group(&admin, "Viewers", &[&viewer]).await;
+    let label = ctx.shared_label(&admin, "Invoices").await;
+    ctx.grant(&admin, label, contributors, "contributor").await;
+    ctx.grant(&admin, label, viewers, "viewer").await;
+
+    // Only an administrator may scope a metadata field to a shared label.
+    let field_body = json!({ "name": "Supplier", "field_type": "text", "label_id": label });
+    let (status, _) = ctx
+        .send(
+            "POST",
+            "/api/metadata/fields",
+            Some(&owner.token),
+            Some(field_body.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, field) = ctx
+        .send(
+            "POST",
+            "/api/metadata/fields",
+            Some(&admin.token),
+            Some(field_body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{field:?}");
+    let field_id = field["id"].as_str().unwrap().to_string();
+
+    let document = ctx.document(owner.id).await;
+    assert_eq!(
+        ctx.assign(&owner, document, label).await,
+        StatusCode::CREATED
+    );
+    let (status, saved) = ctx
+        .send(
+            "PATCH",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&owner.token),
+            Some(json!({ "values": [{ "field_id": field_id, "value": "ACME" }] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved:?}");
+
+    // A viewer reads the document's metadata, including the shared label's field and value.
+    let (status, read) = ctx
+        .send(
+            "GET",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&viewer.token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{read:?}");
+    assert!(read["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["id"] == field_id.as_str()));
+    assert!(read["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["field_id"] == field_id.as_str() && v["value"] == "ACME"));
+
+    // The field is listed for administrators and for members of a granted group.
+    for token in [&admin.token, &viewer.token, &owner.token] {
+        let (status, fields) = ctx
+            .send("GET", "/api/metadata/fields", Some(token), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{fields:?}");
+        assert!(fields
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["id"] == field_id.as_str()));
     }
 }
 

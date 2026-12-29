@@ -1238,7 +1238,7 @@
       "roleContributor": "Mitwirkender",
       "addGrant": "Gruppe hinzufügen",
       "removeGrant": "{{name}} entfernen",
-      "noGrants": "Noch keine Gruppen",
+      "noGrants": "Noch keine Gruppen mit Zugriff",
       "documents": "Dokumente",
       "empty": "Noch keine geteilten Etiketten",
       "delete": "{{name}} löschen",
@@ -1249,7 +1249,8 @@
       "saveFailed": "Die Berechtigungen konnten nicht gespeichert werden.",
       "createFailed": "Das Etikett konnte nicht erstellt werden.",
       "deleteFailed": "Das Etikett konnte nicht gelöscht werden.",
-      "deleted": "Geteiltes Etikett gelöscht"
+      "deleted": "Geteiltes Etikett gelöscht",
+      "selectGroup": "Gruppe auswählen"
     }
   },
   "labels": {

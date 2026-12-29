@@ -1139,7 +1139,7 @@
       "roleContributor": "Colaborador",
       "addGrant": "Añadir grupo",
       "removeGrant": "Quitar a {{name}}",
-      "noGrants": "Todavía no hay grupos",
+      "noGrants": "Todavía no hay grupos con acceso",
       "documents": "Documentos",
       "empty": "Todavía no hay etiquetas compartidas",
       "delete": "Eliminar {{name}}",
@@ -1150,7 +1150,8 @@
       "saveFailed": "No se pudieron guardar los permisos.",
       "createFailed": "No se pudo crear la etiqueta.",
       "deleteFailed": "No se pudo eliminar la etiqueta.",
-      "deleted": "Etiqueta compartida eliminada"
+      "deleted": "Etiqueta compartida eliminada",
+      "selectGroup": "Seleccionar un grupo"
     }
   },
   "labels": {

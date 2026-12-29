@@ -40,7 +40,7 @@ pub fn router() -> Router<Arc<AppState>> {
     tag = "metadata",
     security(("bearer_auth" = [])),
     responses(
-        (status = 200, description = "The user's metadata fields", body = Vec<MetadataField>),
+        (status = 200, description = "The user's metadata fields, including those scoped to shared labels", body = Vec<MetadataField>),
     )
 )]
 pub async fn list_metadata_fields(
@@ -49,7 +49,7 @@ pub async fn list_metadata_fields(
 ) -> Result<Json<Vec<MetadataField>>, MetadataError> {
     state
         .db
-        .list_metadata_fields(auth_user.user.id)
+        .list_metadata_fields(auth_user.user.id, auth_user.user.role)
         .await
         .map(Json)
 }
@@ -63,7 +63,7 @@ pub async fn list_metadata_fields(
     responses(
         (status = 201, description = "Metadata field created", body = MetadataField),
         (status = 400, description = "Invalid metadata field"),
-        (status = 404, description = "Label not found"),
+        (status = 404, description = "Label not found; a shared label can only scope fields for an administrator"),
         (status = 409, description = "Duplicate name or limit reached"),
         (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
@@ -76,7 +76,7 @@ pub async fn create_metadata_field(
     payload.validate()?;
     let field = state
         .db
-        .create_metadata_field(auth_user.user.id, &payload)
+        .create_metadata_field(auth_user.user.id, auth_user.user.role, &payload)
         .await?
         .ok_or(MetadataError::LabelNotFound)?;
     Ok((StatusCode::CREATED, Json(field)))
@@ -100,7 +100,7 @@ pub async fn get_metadata_field(
 ) -> Result<Json<MetadataField>, MetadataError> {
     state
         .db
-        .get_metadata_field_for_user(field_id, auth_user.user.id)
+        .get_metadata_field_for_user(field_id, auth_user.user.id, auth_user.user.role)
         .await?
         .map(Json)
         .ok_or(MetadataError::FieldNotFound)
@@ -130,7 +130,7 @@ pub async fn update_metadata_field(
     payload.validate()?;
     state
         .db
-        .update_metadata_field(field_id, auth_user.user.id, &payload)
+        .update_metadata_field(field_id, auth_user.user.id, auth_user.user.role, &payload)
         .await
         .map(Json)
 }
@@ -153,7 +153,7 @@ pub async fn delete_metadata_field(
 ) -> Result<StatusCode, MetadataError> {
     if state
         .db
-        .delete_metadata_field_for_user(field_id, auth_user.user.id)
+        .delete_metadata_field_for_user(field_id, auth_user.user.id, auth_user.user.role)
         .await?
     {
         Ok(StatusCode::NO_CONTENT)
@@ -170,7 +170,7 @@ pub async fn delete_metadata_field(
     params(("document_id" = Uuid, Path, description = "Document ID")),
     responses(
         (status = 200, description = "Applicable fields and stored values", body = DocumentMetadataResponse),
-        (status = 404, description = "Document not found"),
+        (status = 404, description = "Document not found or not visible"),
     )
 )]
 pub async fn get_document_metadata(
@@ -180,7 +180,7 @@ pub async fn get_document_metadata(
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
     let document = state
         .db
-        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             tracing::error!("Failed to load document for metadata: {}", e);

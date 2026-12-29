@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MetadataSection from '../metadata/MetadataSection';
-import { apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
+import { apiMock, httpError, ok, plainUser, renderSettings } from './settingsTestUtils';
 
 vi.mock('../../../services/api/client', async () => {
   const { apiMock: client } = await import('./apiMock');
@@ -83,6 +83,64 @@ describe('MetadataSection', () => {
     expect(within(labelCard).getByText('Select: EUR, USD')).toBeInTheDocument();
     expect(within(labelCard).getByText('Documents: 2')).toBeInTheDocument();
     expect(within(labelCard).getByText('Fields: 2')).toBeInTheDocument();
+  });
+
+  it('shows shared labels to administrators and lets them add fields to one', async () => {
+    const sharedLabel = {
+      ...label,
+      id: 't-shared',
+      name: 'Facturas compartidas',
+      user_id: null,
+      kind: 'shared',
+    };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        ok(
+          String(url).startsWith('/labels')
+            ? [label, sharedLabel]
+            : String(url).startsWith('/metadata/fields')
+              ? mockFields
+              : [],
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render();
+    const card = (await screen.findByText('Facturas compartidas')).closest('li') as HTMLElement;
+    await user.click(within(card).getByRole('button', { name: 'Add field' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New metadata field' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Importe');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(apiMock.post).toHaveBeenCalledWith(
+        '/metadata/fields',
+        expect.objectContaining({ name: 'Importe', label_id: 't-shared' }),
+      ),
+    );
+  });
+
+  it('hides shared labels from other users', async () => {
+    const sharedLabel = {
+      ...label,
+      id: 't-shared',
+      name: 'Facturas compartidas',
+      user_id: null,
+      kind: 'shared',
+    };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        ok(
+          String(url).startsWith('/labels')
+            ? [label, sharedLabel]
+            : String(url).startsWith('/metadata/fields')
+              ? mockFields
+              : [],
+        ),
+      ),
+    );
+    renderSettings(<MetadataSection />, { path: '/settings/metadata', user: plainUser });
+    await screen.findByText('Factura');
+    expect(screen.queryByText('Facturas compartidas')).not.toBeInTheDocument();
   });
 
   it('shows loading, empty and error states', async () => {

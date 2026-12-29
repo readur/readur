@@ -1,6 +1,7 @@
 //! Custom metadata queries. Field definitions belong to the user who creates them; label-scoped
-//! fields are only available to documents carrying that label. Document values are changed only
-//! by the owner of the document, whatever that user's role.
+//! fields are only available to documents carrying that label. Fields scoped to a shared label are
+//! managed by administrators and apply to every document carrying that label, whatever its owner.
+//! Document values are changed only by the owner of the document, whatever that user's role.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,6 +17,7 @@ use crate::models::metadata::{
     DocumentMetadataValueInput, MetadataField, MetadataFieldType, NormalizedValue,
     UpdateMetadataField, MAX_METADATA_FIELDS_PER_USER,
 };
+use crate::models::UserRole;
 use crate::utils::bounds::MAX_BULK_IDS;
 
 /// The partial unique index on general metadata field names.
@@ -57,47 +59,67 @@ macro_rules! field_applies_to {
 
 impl Database {
     /// The user's metadata fields: general fields first, then label-specific fields, by name.
+    /// Fields scoped to a shared label the user may see are included too, since they apply to
+    /// every document carrying that label, whoever defined them.
     pub async fn list_metadata_fields(
         &self,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<Vec<MetadataField>, MetadataError> {
         sqlx::query_as(concat!(
             "SELECT ",
             metadata_field_columns!(),
-            " FROM metadata_fields WHERE user_id = $1 \
-              ORDER BY (label_id IS NOT NULL), name, id"
+            " FROM metadata_fields mf \
+              WHERE mf.user_id = $1 \
+                 OR EXISTS (SELECT 1 FROM labels l \
+                            WHERE l.id = mf.label_id AND l.kind = 'shared' \
+                              AND ($2 OR EXISTS ( \
+                                  SELECT 1 FROM label_grants g \
+                                  JOIN group_members m ON m.group_id = g.group_id \
+                                  WHERE g.label_id = l.id AND m.user_id = $1))) \
+              ORDER BY (mf.label_id IS NOT NULL), mf.name, mf.id"
         ))
         .bind(user_id)
+        .bind(role == UserRole::Admin)
         .fetch_all(&self.pool)
         .await
         .map_err(|e| internal("listing metadata fields", e))
     }
 
-    /// One of the user's metadata fields.
+    /// One metadata field the user may manage: its own, or (for an administrator) one scoped to
+    /// a shared label.
     pub async fn get_metadata_field_for_user(
         &self,
         field_id: Uuid,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<Option<MetadataField>, MetadataError> {
         sqlx::query_as(concat!(
             "SELECT ",
             metadata_field_columns!(),
-            " FROM metadata_fields WHERE id = $1 AND user_id = $2"
+            " FROM metadata_fields mf \
+              WHERE mf.id = $1 \
+                AND (mf.user_id = $2 \
+                     OR ($3 AND EXISTS (SELECT 1 FROM labels l \
+                                        WHERE l.id = mf.label_id AND l.kind = 'shared')))"
         ))
         .bind(field_id)
         .bind(user_id)
+        .bind(role == UserRole::Admin)
         .fetch_optional(&self.pool)
         .await
         .map_err(|e| internal("fetching metadata field", e))
     }
 
     /// Inserts a metadata field for the user. Call [`CreateMetadataField::validate`] first.
-    /// Returns `None` when the requested label is not the user's (or does not exist).
+    /// Returns `None` when the requested label is not the user's personal label (or does not
+    /// exist), or is a shared label and the user is not an administrator.
     /// The user row is locked while checking the limit and inserting, so concurrent creates
     /// cannot exceed [`MAX_METADATA_FIELDS_PER_USER`].
     pub async fn create_metadata_field(
         &self,
         user_id: Uuid,
+        role: UserRole,
         field: &CreateMetadataField,
     ) -> Result<Option<MetadataField>, MetadataError> {
         let mut tx = self
@@ -129,15 +151,16 @@ impl Database {
             .map(|options| serde_json::json!(options));
         let result = sqlx::query_as::<_, MetadataField>(concat!(
             r#"
-            WITH owned_label AS (
+            WITH scoped_label AS (
                 SELECT id FROM labels
-                WHERE id = $2 AND user_id = $1
+                WHERE id = $2
+                  AND (user_id = $1 OR (kind = 'shared' AND $7))
                 FOR KEY SHARE
             )
             INSERT INTO metadata_fields
                 (user_id, label_id, name, description, field_type, options)
             SELECT $1, $2, $3, $4, $5, $6
-            WHERE $2::uuid IS NULL OR EXISTS (SELECT 1 FROM owned_label)
+            WHERE $2::uuid IS NULL OR EXISTS (SELECT 1 FROM scoped_label)
             RETURNING "#,
             metadata_field_columns!()
         ))
@@ -147,6 +170,7 @@ impl Database {
         .bind(field.description.for_db())
         .bind(field.field_type.as_str().for_db())
         .bind(options_json.for_db())
+        .bind(role == UserRole::Admin)
         .fetch_optional(&mut *tx)
         .await;
 
@@ -163,15 +187,18 @@ impl Database {
         Ok(field)
     }
 
-    /// Updates name, description and (for `select` fields) options of one of the user's fields.
+    /// Updates name, description and (for `select` fields) options of one of the user's fields,
+    /// or of a shared-label field when the user is an administrator.
     /// Call [`UpdateMetadataField::validate`] first. The field type and scope are immutable;
     /// removing an option still in use is refused.
     pub async fn update_metadata_field(
         &self,
         field_id: Uuid,
         user_id: Uuid,
+        role: UserRole,
         changes: &UpdateMetadataField,
     ) -> Result<MetadataField, MetadataError> {
+        let is_admin = role == UserRole::Admin;
         let mut tx = self
             .pool
             .begin()
@@ -181,10 +208,16 @@ impl Database {
         let current: MetadataField = sqlx::query_as(concat!(
             "SELECT ",
             metadata_field_columns!(),
-            " FROM metadata_fields WHERE id = $1 AND user_id = $2 FOR UPDATE"
+            " FROM metadata_fields mf \
+              WHERE mf.id = $1 \
+                AND (mf.user_id = $2 \
+                     OR ($3 AND EXISTS (SELECT 1 FROM labels l \
+                                        WHERE l.id = mf.label_id AND l.kind = 'shared'))) \
+              FOR UPDATE"
         ))
         .bind(field_id)
         .bind(user_id)
+        .bind(is_admin)
         .fetch_optional(&mut *tx)
         .await
         .map_err(|e| internal("locking metadata field", e))?
@@ -220,17 +253,21 @@ impl Database {
             .as_ref()
             .map(|options| serde_json::json!(options));
         let result = sqlx::query_as(concat!(
-            "UPDATE metadata_fields \
-             SET name = COALESCE($3, name), \
-                 description = COALESCE($4, description), \
-                 options = COALESCE($5, options), \
+            "UPDATE metadata_fields AS mf \
+             SET name = COALESCE($4, name), \
+                 description = COALESCE($5, description), \
+                 options = COALESCE($6, options), \
                  updated_at = NOW() \
-             WHERE id = $1 AND user_id = $2 \
+             WHERE mf.id = $1 \
+               AND (mf.user_id = $2 \
+                    OR ($3 AND EXISTS (SELECT 1 FROM labels l \
+                                       WHERE l.id = mf.label_id AND l.kind = 'shared'))) \
              RETURNING ",
             metadata_field_columns!()
         ))
         .bind(field_id)
         .bind(user_id)
+        .bind(is_admin)
         .bind(changes.name.for_db())
         .bind(changes.description.for_db())
         .bind(options_json.for_db())
@@ -252,34 +289,44 @@ impl Database {
         Ok(updated)
     }
 
-    /// Deletes one of the user's metadata fields; its document values go with it by cascade.
+    /// Deletes one of the user's metadata fields, or a shared-label field when the user is an
+    /// administrator; its document values go with it by cascade.
     pub async fn delete_metadata_field_for_user(
         &self,
         field_id: Uuid,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<bool, MetadataError> {
+        let is_admin = role == UserRole::Admin;
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|e| internal("starting metadata field deletion", e))?;
-        lock_documents_using(&mut tx, user_id, field_id)
+        lock_documents_using(&mut tx, user_id, role, field_id)
             .await
             .map_err(|e| internal("locking documents for metadata field deletion", e))?;
-        let result = sqlx::query("DELETE FROM metadata_fields WHERE id = $1 AND user_id = $2")
-            .bind(field_id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| internal("deleting metadata field", e))?;
+        let result = sqlx::query(
+            "DELETE FROM metadata_fields AS mf \
+             WHERE mf.id = $1 \
+               AND (mf.user_id = $2 \
+                    OR ($3 AND EXISTS (SELECT 1 FROM labels l \
+                                       WHERE l.id = mf.label_id AND l.kind = 'shared')))",
+        )
+        .bind(field_id)
+        .bind(user_id)
+        .bind(is_admin)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| internal("deleting metadata field", e))?;
         tx.commit()
             .await
             .map_err(|e| internal("committing metadata field deletion", e))?;
         Ok(result.rows_affected() > 0)
     }
 
-    /// The metadata of one document. The caller checks that the document exists and the viewer may
-    /// see it.
+    /// The metadata of one document: its owner's fields that apply plus any shared-label fields
+    /// of labels it carries. The caller checks that the document exists and the viewer may see it.
     pub async fn get_document_metadata_for_owner(
         &self,
         owner_id: Uuid,
@@ -336,7 +383,8 @@ impl Database {
     }
 }
 
-/// The fields of the document's owner that apply to it, and their values in the same order.
+/// The fields of the document's owner that apply to it, plus those of its shared labels, and
+/// their values in the same order.
 async fn read_document_metadata(
     conn: &mut PgConnection,
     owner_id: Uuid,
@@ -345,9 +393,13 @@ async fn read_document_metadata(
     let fields: Vec<MetadataField> = sqlx::query_as(concat!(
         "SELECT ",
         metadata_field_columns!(),
-        " FROM metadata_fields mf WHERE user_id = $1 AND ",
+        " FROM metadata_fields mf \
+          WHERE (mf.user_id = $1 \
+                 OR EXISTS (SELECT 1 FROM labels l \
+                            WHERE l.id = mf.label_id AND l.kind = 'shared')) \
+            AND ",
         field_applies_to!("$2"),
-        " ORDER BY (label_id IS NOT NULL), name, id"
+        " ORDER BY (mf.label_id IS NOT NULL), mf.name, mf.id"
     ))
     .bind(owner_id)
     .bind(document_id)
@@ -462,11 +514,12 @@ async fn change_values(
 pub(crate) async fn lock_documents_using(
     conn: &mut PgConnection,
     user_id: Uuid,
+    role: UserRole,
     label_or_field_id: Uuid,
 ) -> sqlx::Result<()> {
     sqlx::query(
         "SELECT id FROM documents \
-         WHERE user_id = $1 AND id IN ( \
+         WHERE ($3 OR user_id = $1) AND id IN ( \
              SELECT document_id FROM document_labels WHERE label_id = $2 \
              UNION ALL \
              SELECT dm.document_id FROM document_metadata dm \
@@ -476,6 +529,7 @@ pub(crate) async fn lock_documents_using(
     )
     .bind(user_id)
     .bind(label_or_field_id)
+    .bind(role == UserRole::Admin)
     .execute(conn)
     .await?;
     Ok(())
@@ -490,7 +544,7 @@ async fn lock_fields(
 ) -> Result<HashMap<Uuid, MetadataField>, MetadataError> {
     sqlx::query(
         "SELECT id FROM labels \
-         WHERE user_id = $2 \
+         WHERE (user_id = $2 OR kind = 'shared') \
            AND id IN (SELECT label_id FROM metadata_fields WHERE id = ANY($1)) \
          ORDER BY id FOR KEY SHARE",
     )
@@ -503,7 +557,12 @@ async fn lock_fields(
     let fields: Vec<MetadataField> = sqlx::query_as(concat!(
         "SELECT ",
         metadata_field_columns!(),
-        " FROM metadata_fields WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR SHARE"
+        " FROM metadata_fields mf \
+          WHERE mf.id = ANY($1) \
+            AND (mf.user_id = $2 \
+                 OR EXISTS (SELECT 1 FROM labels l \
+                            WHERE l.id = mf.label_id AND l.kind = 'shared')) \
+          ORDER BY mf.id FOR SHARE"
     ))
     .bind(field_ids)
     .bind(user_id)

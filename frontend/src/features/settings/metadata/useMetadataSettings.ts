@@ -13,6 +13,7 @@ import { useToast } from '../../../ui';
 import { useLoader } from '../../intake/shared/useLoader';
 import { metadataErrorMessage } from '../../metadata/metadataData';
 import { loadErrorMessage } from '../shared/loadErrorMessage';
+import { useIsAdmin } from '../shared/useIsAdmin';
 
 interface MetadataSettings {
   labels: LabelResponse[];
@@ -26,6 +27,7 @@ interface MetadataSettings {
 export function useMetadataSettings() {
   const { t } = useTranslation();
   const toast = useToast();
+  const isAdmin = useIsAdmin();
 
   const loader = useLoader<MetadataSettings>(async () => {
     try {
@@ -38,9 +40,9 @@ export function useMetadataSettings() {
           t('metadata.errors.invalidData', 'Received invalid data format from server'),
         );
       }
-      // A metadata field belongs to a label its owner has; shared labels cannot be its scope.
+      // Only administrators manage fields scoped to shared labels.
       return {
-        labels: labels.data.filter((label) => label.kind !== 'shared'),
+        labels: isAdmin ? labels.data : labels.data.filter((label) => label.kind !== 'shared'),
         fields: fields.data,
       };
     } catch (err) {

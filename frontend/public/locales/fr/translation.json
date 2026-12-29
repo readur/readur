@@ -1238,7 +1238,7 @@
       "roleContributor": "Contributeur",
       "addGrant": "Ajouter un groupe",
       "removeGrant": "Retirer {{name}}",
-      "noGrants": "Aucun groupe pour le moment",
+      "noGrants": "Aucun groupe n'a encore accès",
       "documents": "Documents",
       "empty": "Aucune étiquette partagée pour le moment",
       "delete": "Supprimer {{name}}",
@@ -1249,7 +1249,8 @@
       "saveFailed": "Impossible d'enregistrer les autorisations.",
       "createFailed": "Impossible de créer l'étiquette.",
       "deleteFailed": "Impossible de supprimer l'étiquette.",
-      "deleted": "Étiquette partagée supprimée"
+      "deleted": "Étiquette partagée supprimée",
+      "selectGroup": "Sélectionner un groupe"
     }
   },
   "labels": {

@@ -74,6 +74,9 @@ export function DrawerActions({
 }: DrawerActionsProps) {
   const { t } = useTranslation();
   const failed = ocrState(doc.ocr_status) === 'failed';
+  const isImage = fileKind(doc.mime_type) === 'image';
+  // Without any item the menu would open empty, so the trigger is left out too.
+  const hasMore = isImage || canManage;
 
   const onMore = (key: Key) => {
     if (key === 'delete') onDelete();
@@ -95,23 +98,25 @@ export function DrawerActions({
           {t('document.actions.retry', 'Retry OCR')}
         </Button>
       ) : null}
-      <MenuTrigger>
-        <IconButton size="sm" label={t('document.actions.more', 'More actions')} icon={<MoreVert fontSize="inherit" />} />
-        <Menu aria-label={t('document.actions.more', 'More actions')} onAction={onMore}>
-          {fileKind(doc.mime_type) === 'image' ? (
-            <MenuItem id="processed" textValue={t('document.actions.processedImage', 'View processed image')}>
-              <PhotoFilter fontSize="inherit" aria-hidden="true" />
-              {t('document.actions.processedImage', 'View processed image')}
-            </MenuItem>
-          ) : null}
-          {canManage ? (
-            <MenuItem id="delete" danger textValue={t('document.actions.delete', 'Delete document')}>
-              <Delete fontSize="inherit" aria-hidden="true" />
-              {t('document.actions.delete', 'Delete document')}
-            </MenuItem>
-          ) : null}
-        </Menu>
-      </MenuTrigger>
+      {hasMore ? (
+        <MenuTrigger>
+          <IconButton size="sm" label={t('document.actions.more', 'More actions')} icon={<MoreVert fontSize="inherit" />} />
+          <Menu aria-label={t('document.actions.more', 'More actions')} onAction={onMore}>
+            {isImage ? (
+              <MenuItem id="processed" textValue={t('document.actions.processedImage', 'View processed image')}>
+                <PhotoFilter fontSize="inherit" aria-hidden="true" />
+                {t('document.actions.processedImage', 'View processed image')}
+              </MenuItem>
+            ) : null}
+            {canManage ? (
+              <MenuItem id="delete" danger textValue={t('document.actions.delete', 'Delete document')}>
+                <Delete fontSize="inherit" aria-hidden="true" />
+                {t('document.actions.delete', 'Delete document')}
+              </MenuItem>
+            ) : null}
+          </Menu>
+        </MenuTrigger>
+      ) : null}
     </Toolbar>
   );
 }

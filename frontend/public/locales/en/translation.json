@@ -1238,7 +1238,7 @@
       "roleContributor": "Contributor",
       "addGrant": "Add group",
       "removeGrant": "Remove {{name}}",
-      "noGrants": "No groups yet",
+      "noGrants": "No groups have access yet",
       "documents": "Documents",
       "empty": "No shared labels yet",
       "delete": "Delete {{name}}",
@@ -1249,7 +1249,8 @@
       "saveFailed": "Could not save the permissions.",
       "createFailed": "Could not create the label.",
       "deleteFailed": "Could not delete the label.",
-      "deleted": "Shared label deleted"
+      "deleted": "Shared label deleted",
+      "selectGroup": "Select a group"
     }
   },
   "labels": {

@@ -90,6 +90,22 @@ beforeEach(() => {
 });
 
 describe('document metadata editor', () => {
+  it('shows a document shared with the caller read-only', async () => {
+    load(
+      metadata({
+        fields: [generalField, invoiceNumber],
+        values: [{ field_id: 'f1', value: 'ACME' }],
+      }),
+    );
+    m.documentService.getById.mockResolvedValue({
+      data: makeDocument({ user_id: 'someone-else' }),
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    expect(within(section).getByText('ACME')).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
   it('sends only the edited fields, typed, and tells the filters', async () => {
     const fields = [generalField, invoiceNumber, amount, currency];
     load(

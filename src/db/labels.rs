@@ -317,7 +317,7 @@ impl Database {
     /// another user is never touched and there is nothing to race with.
     pub async fn delete_label_for_user(&self, label_id: Uuid, user_id: Uuid) -> Result<bool> {
         let mut tx = self.pool.begin().await?;
-        lock_documents_using(&mut tx, user_id, label_id).await?;
+        lock_documents_using(&mut tx, user_id, UserRole::User, label_id).await?;
         let result = sqlx::query("DELETE FROM labels WHERE id = $1 AND user_id = $2")
             .bind(label_id)
             .bind(user_id)

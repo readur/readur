@@ -1,3 +1,10 @@
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -43,4 +50,59 @@
   display: inline-flex;
   flex: none;
   gap: var(--s-1);
+}
+
+/* Shared label permissions dialog: a hairline list and the add-group row. */
+
+.grantsDialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.grantList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.grantRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+
+.grantRow + .grantRow {
+  border-top: 1px solid var(--line);
+}
+
+.grantName {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.grantRole {
+  flex: 0 1 12rem;
+  min-width: 0;
+}
+
+.addGrantRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.addGrantSelect {
+  flex: 1 1 12rem;
+  min-width: 0;
 }

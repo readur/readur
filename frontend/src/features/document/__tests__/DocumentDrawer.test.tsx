@@ -330,7 +330,7 @@ describe('document drawer: shared document', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Share links' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Delete document' })).not.toBeInTheDocument();
+    // A PDF shared read-only has no actions for the menu, so its trigger is hidden too.
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
   });
 });

@@ -112,8 +112,9 @@ Documents are private to their owner unless they carry a **shared label** (a cat
 - Putting a shared label on a document is what shares it. Removing the label takes the document out of the groups' view again, unless another shared label keeps it visible. Deleting a shared label, a group or a grant revokes access the same way.
 - A document's owner keeps every right over it: editing, re-running OCR, custom metadata, public share links and deletion stay with the owner (and administrators). A viewer of a shared document cannot change or delete it.
 - Personal labels are unchanged: they belong to one user and nobody else sees them.
+- Metadata fields scoped to a shared label are defined by administrators in Settings → Document metadata and apply to every document carrying the label. Document owners fill in their values on their own documents; viewers read them.
 
-Administrators manage shared labels and their grants in Settings → Labels. The REST API is described in the [API reference](api-reference.md#labels) and [Groups](api-reference.md#groups).
+Administrators manage shared labels and their grants in Settings → Labels, together with their personal labels. The REST API is described in the [API reference](api-reference.md#labels) and [Groups](api-reference.md#groups).
 
 ## Admin User Management
 

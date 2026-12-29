@@ -1,23 +1,34 @@
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../../../ui';
-import { Delete, Edit } from '../../../ui/icons';
+import { AdminPanelSettings, Delete, Edit } from '../../../ui/icons';
 import Label, { type LabelData } from '../../labels/Label';
 import shared from '../shared/shared.module.css';
 import styles from './Labels.module.css';
 
 export interface LabelCardProps {
   label: LabelData;
+  onPermissions?: (label: LabelData) => void;
   onEdit?: (label: LabelData) => void;
   onDelete?: (label: LabelData) => void;
 }
 
-export function LabelCard({ label, onEdit, onDelete }: LabelCardProps) {
+export function LabelCard({ label, onPermissions, onEdit, onDelete }: LabelCardProps) {
   const { t } = useTranslation();
   return (
     <li className={styles.card}>
       <div className={styles.cardHead}>
         <Label label={label} showCount />
         <span className={styles.cardActions}>
+          {onPermissions ? (
+            <IconButton
+              size="sm"
+              label={t('settings.sharedLabels.permissions', 'Permissions of {{name}}', {
+                name: label.name,
+              })}
+              icon={<AdminPanelSettings fontSize="inherit" />}
+              onPress={() => onPermissions(label)}
+            />
+          ) : null}
           {onEdit ? (
             <IconButton
               size="sm"

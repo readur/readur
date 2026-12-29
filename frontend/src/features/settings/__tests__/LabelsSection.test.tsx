@@ -10,9 +10,6 @@ vi.mock('../../../services/api/client', async () => {
   return { default: client, api: client };
 });
 
-// The shared labels block loads its own data and has its own tests.
-vi.mock('../labels/SharedLabels', () => ({ default: () => <p>shared labels body</p> }));
-
 const mockLabels = [
   createMockLabel({
     id: 'label-1',
@@ -89,15 +86,24 @@ describe('LabelsSection: initial rendering', () => {
     expect(screen.getByText('Personal Project')).toBeInTheDocument();
   });
 
-  it('shows the shared labels block to administrators', async () => {
+  it('offers both create buttons to administrators', async () => {
     render();
-    expect(await screen.findByText('shared labels body')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Create Label' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create shared label' })).toBeInTheDocument();
   });
 
-  it('hides the shared labels block from other users', async () => {
+  it('hides shared-label creation and shared labels from other users', async () => {
+    const shared = createMockLabel({
+      id: 'label-shared',
+      name: 'Shared Invoices',
+      kind: 'shared',
+      my_role: 'viewer',
+    });
+    apiMock.get.mockResolvedValue(ok([...mockLabels, shared]));
     renderSettings(<LabelsSection />, { path: '/settings/labels', user: plainUser });
     await screen.findByRole('button', { name: 'Create Label' });
-    expect(screen.queryByText('shared labels body')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create shared label' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Shared Invoices')).not.toBeInTheDocument();
   });
 });
 
