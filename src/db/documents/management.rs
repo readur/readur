@@ -32,7 +32,7 @@ impl Database {
 
         let rows = sqlx::query(
             r#"
-            SELECT dl.document_id, l.id as label_id, l.user_id, l.name, l.color, l.created_at, l.updated_at
+            SELECT dl.document_id, l.id as label_id, l.user_id, l.name, l.color, l.kind, l.created_at, l.updated_at
             FROM labels l
             JOIN document_labels dl ON l.id = dl.label_id
             WHERE dl.document_id = ANY($1)
@@ -59,6 +59,10 @@ impl Database {
                 icon: None,
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
+                kind: row
+                    .get::<String, _>("kind")
+                    .try_into()
+                    .unwrap_or(crate::models::label::LabelKind::Personal),
                 document_count: 0,
                 source_count: 0,
             };

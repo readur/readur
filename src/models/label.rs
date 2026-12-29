@@ -11,11 +11,50 @@ use uuid::Uuid;
 use crate::errors::label::LabelError;
 use crate::utils::bounds::check_required;
 
+/// Whether a label belongs to one user or is a category shared through group grants.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ToSchema, TS)]
+#[ts(export)]
+pub enum LabelKind {
+    #[serde(rename = "personal")]
+    Personal,
+    #[serde(rename = "shared")]
+    Shared,
+}
+
+impl LabelKind {
+    /// The stored value.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LabelKind::Personal => "personal",
+            LabelKind::Shared => "shared",
+        }
+    }
+}
+
+impl std::fmt::Display for LabelKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl TryFrom<String> for LabelKind {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "personal" => Ok(LabelKind::Personal),
+            "shared" => Ok(LabelKind::Shared),
+            _ => Err(format!("Invalid label kind: {}", value)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema, TS)]
 #[ts(export)]
 pub struct Label {
     pub id: Uuid,
-    pub user_id: Uuid,
+    /// The owner of a personal label; `None` for a shared label, which has none.
+    pub user_id: Option<Uuid>,
     pub name: String,
     pub description: Option<String>,
     pub color: String,
@@ -23,6 +62,8 @@ pub struct Label {
     pub icon: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[sqlx(try_from = "String")]
+    pub kind: LabelKind,
     #[serde(default)]
     pub document_count: i64,
     #[serde(default)]
@@ -313,5 +354,13 @@ mod tests {
             .collect();
         server.sort_unstable();
         assert_eq!(server, frontend, "LABEL_ICON_KEYS and LABEL_ICONS disagree");
+    }
+
+    #[test]
+    fn label_kinds_round_trip_through_their_stored_value() {
+        for kind in [LabelKind::Personal, LabelKind::Shared] {
+            assert_eq!(LabelKind::try_from(kind.to_string()).unwrap(), kind);
+        }
+        assert!(LabelKind::try_from("system".to_string()).is_err());
     }
 }

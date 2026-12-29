@@ -52,6 +52,18 @@ pub enum LabelError {
     #[error("Label '{name}' is reserved and cannot be created")]
     ReservedName { name: String },
 
+    #[error("Only administrators can manage shared labels")]
+    SharedLabelAdminOnly,
+
+    #[error("Permission denied: the label requires the contributor role")]
+    GrantRequired,
+
+    #[error("Invalid label grant: {reason}")]
+    GrantInvalidRole { reason: String },
+
+    #[error("Group {group_id} not found")]
+    GrantGroupNotFound { group_id: Uuid },
+
     /// A database failure; the cause is logged, never sent to the client.
     #[error("Internal error while saving the label")]
     Internal,
@@ -73,6 +85,9 @@ impl AppError for LabelError {
             LabelError::DeleteRestricted { .. } => StatusCode::CONFLICT,
             LabelError::InvalidAssignment { .. } => StatusCode::BAD_REQUEST,
             LabelError::ReservedName { .. } => StatusCode::CONFLICT,
+            LabelError::SharedLabelAdminOnly | LabelError::GrantRequired => StatusCode::FORBIDDEN,
+            LabelError::GrantInvalidRole { .. } => StatusCode::BAD_REQUEST,
+            LabelError::GrantGroupNotFound { .. } => StatusCode::NOT_FOUND,
             LabelError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -107,6 +122,14 @@ impl AppError for LabelError {
             LabelError::ReservedName { .. } => {
                 "Label name is reserved and cannot be used".to_string()
             }
+            LabelError::SharedLabelAdminOnly => {
+                "Only administrators can manage shared labels".to_string()
+            }
+            LabelError::GrantRequired => {
+                "You need the contributor role on this label to assign it".to_string()
+            }
+            LabelError::GrantInvalidRole { reason } => format!("Invalid label grant: {}", reason),
+            LabelError::GrantGroupNotFound { .. } => "Group not found".to_string(),
             LabelError::Internal => "Could not save the label. Please try again later.".to_string(),
         }
     }
@@ -127,20 +150,28 @@ impl AppError for LabelError {
             LabelError::DeleteRestricted { .. } => "LABEL_DELETE_RESTRICTED",
             LabelError::InvalidAssignment { .. } => "LABEL_INVALID_ASSIGNMENT",
             LabelError::ReservedName { .. } => "LABEL_RESERVED_NAME",
+            LabelError::SharedLabelAdminOnly => "LABEL_SHARED_ADMIN_ONLY",
+            LabelError::GrantRequired => "LABEL_GRANT_REQUIRED",
+            LabelError::GrantInvalidRole { .. } => "LABEL_GRANT_INVALID_ROLE",
+            LabelError::GrantGroupNotFound { .. } => "LABEL_GRANT_GROUP_NOT_FOUND",
             LabelError::Internal => "LABEL_INTERNAL_ERROR",
         }
     }
 
     fn error_category(&self) -> ErrorCategory {
         match self {
-            LabelError::PermissionDenied { .. } => ErrorCategory::Auth,
+            LabelError::PermissionDenied { .. }
+            | LabelError::SharedLabelAdminOnly
+            | LabelError::GrantRequired => ErrorCategory::Auth,
             _ => ErrorCategory::Database, // Most label operations are database-related
         }
     }
 
     fn error_severity(&self) -> ErrorSeverity {
         match self {
-            LabelError::PermissionDenied { .. } => ErrorSeverity::Important,
+            LabelError::PermissionDenied { .. }
+            | LabelError::SharedLabelAdminOnly
+            | LabelError::GrantRequired => ErrorSeverity::Important,
             LabelError::NotFound
             | LabelError::DuplicateName { .. }
             | LabelError::LabelInUse { .. } => ErrorSeverity::Expected,
@@ -263,5 +294,15 @@ impl LabelError {
 
     pub fn reserved_name<S: Into<String>>(name: S) -> Self {
         Self::ReservedName { name: name.into() }
+    }
+
+    pub fn grant_invalid_role<S: Into<String>>(reason: S) -> Self {
+        Self::GrantInvalidRole {
+            reason: reason.into(),
+        }
+    }
+
+    pub fn grant_group_not_found(group_id: Uuid) -> Self {
+        Self::GrantGroupNotFound { group_id }
     }
 }

@@ -116,7 +116,7 @@ pub enum BulkLabelOutcome {
 pub(crate) const DOCUMENT_LABELS_SQL: &str = r#"
     SELECT
         l.id, l.user_id, l.name, l.description, l.color,
-        l.background_color, l.icon, l.created_at, l.updated_at,
+        l.background_color, l.icon, l.created_at, l.updated_at, l.kind,
         0::bigint as document_count, 0::bigint as source_count
     FROM labels l
     JOIN document_labels dl ON l.id = dl.label_id
@@ -134,7 +134,7 @@ impl Database {
                 r#"
                 SELECT
                     l.id, l.user_id, l.name, l.description, l.color,
-                    l.background_color, l.icon, l.created_at, l.updated_at,
+                    l.background_color, l.icon, l.created_at, l.updated_at, l.kind,
                     COUNT(DISTINCT dl.document_id) as document_count,
                     COUNT(DISTINCT sl.source_id) as source_count
                 FROM labels l
@@ -142,7 +142,7 @@ impl Database {
                 LEFT JOIN source_labels sl ON l.id = sl.label_id
                 WHERE l.user_id = $1
                 GROUP BY l.id, l.user_id, l.name, l.description, l.color,
-                         l.background_color, l.icon, l.created_at, l.updated_at
+                         l.background_color, l.icon, l.created_at, l.updated_at, l.kind
                 ORDER BY l.name
                 "#,
             )
@@ -154,7 +154,8 @@ impl Database {
                 r#"
                 SELECT
                     id, user_id, name, description, color, background_color, icon,
-                    created_at, updated_at, 0::bigint as document_count, 0::bigint as source_count
+                    created_at, updated_at, kind,
+                    0::bigint as document_count, 0::bigint as source_count
                 FROM labels
                 WHERE user_id = $1
                 ORDER BY name
@@ -173,7 +174,7 @@ impl Database {
             r#"
             SELECT
                 l.id, l.user_id, l.name, l.description, l.color,
-                l.background_color, l.icon, l.created_at, l.updated_at,
+                l.background_color, l.icon, l.created_at, l.updated_at, l.kind,
                 COUNT(DISTINCT dl.document_id) as document_count,
                 COUNT(DISTINCT sl.source_id) as source_count
             FROM labels l
@@ -181,7 +182,7 @@ impl Database {
             LEFT JOIN source_labels sl ON l.id = sl.label_id
             WHERE l.id = $1 AND l.user_id = $2
             GROUP BY l.id, l.user_id, l.name, l.description, l.color,
-                     l.background_color, l.icon, l.created_at, l.updated_at
+                     l.background_color, l.icon, l.created_at, l.updated_at, l.kind
             "#,
         )
         .bind(label_id)
@@ -227,7 +228,8 @@ impl Database {
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING
                 id, user_id, name, description, color, background_color, icon,
-                created_at, updated_at, 0::bigint as document_count, 0::bigint as source_count
+                created_at, updated_at, kind,
+                0::bigint as document_count, 0::bigint as source_count
             "#,
         )
         .bind(user_id)
@@ -261,7 +263,8 @@ impl Database {
             WHERE id = $1 AND user_id = $2
             RETURNING
                 id, user_id, name, description, color, background_color, icon,
-                created_at, updated_at, 0::bigint as document_count, 0::bigint as source_count
+                created_at, updated_at, kind,
+                0::bigint as document_count, 0::bigint as source_count
             "#,
         )
         .bind(label_id)

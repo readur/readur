@@ -78,6 +78,15 @@ use crate::{
         crate::routes::labels::add_document_label,
         crate::routes::labels::remove_document_label,
         crate::routes::labels::bulk_update_document_labels,
+        // Groups endpoints
+        crate::routes::groups::list_groups,
+        crate::routes::groups::create_group,
+        crate::routes::groups::get_group,
+        crate::routes::groups::update_group,
+        crate::routes::groups::delete_group,
+        crate::routes::groups::list_group_members,
+        crate::routes::groups::add_group_member,
+        crate::routes::groups::remove_group_member,
         // Document metadata endpoints
         crate::routes::metadata::list_metadata_fields,
         crate::routes::metadata::create_metadata_field,
@@ -203,6 +212,12 @@ use crate::{
             SystemMetrics, DatabaseMetrics, OcrMetrics, DocumentMetrics, UserMetrics, GeneralSystemMetrics,
             // Labels schemas
             Label, CreateLabel, UpdateLabel, LabelAssignment, LabelQuery, LabelBulkUpdateRequest,
+            // Groups schemas
+            crate::models::group::Group,
+            crate::models::group::GroupMember,
+            crate::models::group::CreateGroup,
+            crate::models::group::UpdateGroup,
+            crate::models::group::AddGroupMember,
             // Document metadata schemas
             MetadataField, MetadataFieldType, CreateMetadataField, UpdateMetadataField,
             DocumentMetadataResponse, DocumentMetadataValue, DocumentMetadataValueInput,
@@ -224,6 +239,7 @@ use crate::{
         (name = "auth", description = "Authentication endpoints"),
         (name = "documents", description = "Document management endpoints"),
         (name = "labels", description = "Document labeling and categorization endpoints"),
+        (name = "groups", description = "User group management endpoints"),
         (name = "metadata", description = "Custom document metadata endpoints"),
         (name = "search", description = "Document search endpoints"),
         (name = "settings", description = "User settings endpoints"),

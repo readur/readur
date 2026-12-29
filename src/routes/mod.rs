@@ -3,6 +3,7 @@ pub mod auth;
 pub mod comments;
 pub mod documents;
 pub mod documents_ocr_retry;
+pub mod groups;
 pub mod ignored_files;
 pub mod labels;
 pub mod metadata;
@@ -33,6 +34,7 @@ pub fn mounted_routers() -> Vec<(&'static str, Router<Arc<AppState>>)> {
     vec![
         ("/api/auth", auth::router()),
         ("/api/documents", documents::router()),
+        ("/api/groups", groups::router()),
         ("/api/ignored/files", ignored_files::ignored_files_routes()),
         ("/api/labels", labels::router()),
         ("/api/metadata", metadata::router()),

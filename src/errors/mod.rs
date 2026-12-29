@@ -258,6 +258,7 @@ impl ApiError {
 pub mod api_key;
 pub mod comment;
 pub mod document;
+pub mod group;
 pub mod label;
 pub mod search;
 pub mod settings;
