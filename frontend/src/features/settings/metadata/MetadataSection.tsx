@@ -6,6 +6,7 @@ import { useLastDefined } from '../../../lib/useLastDefined';
 import { ConfirmDeleteDialog } from '../shared/ConfirmDeleteDialog';
 import { Tag } from '../shared/Facts';
 import { LoadErrorNotice } from '../shared/LoadErrorNotice';
+import { useIsAdmin } from '../shared/useIsAdmin';
 import shared from '../shared/shared.module.css';
 import { FieldGroup, type FieldActions } from './FieldGroup';
 import { MetadataFieldDialog } from './MetadataFieldDialog';
@@ -15,6 +16,7 @@ import { useMetadataSettings } from './useMetadataSettings';
 /** Settings screen: general metadata fields and fields attached to each label. */
 export default function MetadataSection() {
   const { t } = useTranslation();
+  const isAdmin = useIsAdmin();
   const { loader, createField, updateField, deleteField } = useMetadataSettings();
   const [editor, setEditor] = useState<{ labelId: string | null; field?: MetadataField } | null>(
     null,
@@ -66,6 +68,7 @@ export default function MetadataSection() {
               <ul className={styles.labelGrid}>
                 {data.labels.map((label) => {
                   const fields = data.fields.filter((field) => field.label_id === label.id);
+                  const readOnly = label.kind === 'shared' && !isAdmin;
                   return (
                     <FieldGroup
                       key={label.id}
@@ -106,7 +109,7 @@ export default function MetadataSection() {
                         'metadata.settings.noLabelFields',
                         'No metadata fields for this label yet.',
                       )}
-                      actions={actions}
+                      actions={readOnly ? undefined : actions}
                     />
                   );
                 })}
@@ -124,7 +127,9 @@ export default function MetadataSection() {
           <MetadataFieldDialog
             open={editor !== null}
             onClose={() => setEditor(null)}
-            labels={data.labels}
+            labels={
+              isAdmin ? data.labels : data.labels.filter((label) => label.kind !== 'shared')
+            }
             scopeLabelId={shownEditor?.labelId ?? null}
             editingField={shownEditor?.field}
             onCreate={createField}

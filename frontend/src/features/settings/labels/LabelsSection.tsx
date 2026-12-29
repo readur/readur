@@ -27,8 +27,8 @@ export default function LabelsSection() {
   const [grantsFor, setGrantsFor] = useState<LabelData | null>(null);
   // The closing dialog keeps its text while it animates out.
   const shownToDelete = useLastDefined(toDelete);
-  // Shared labels are managed by administrators, in the same list as their own labels.
-  const labels = loader.data?.filter((l) => isAdmin || l.kind !== 'shared');
+  // Shared labels are visible to members of a granted group; only administrators may change them.
+  const labels = loader.data;
 
   const q = search.toLowerCase();
   const filtered = labels?.filter(
@@ -89,15 +89,20 @@ export default function LabelsSection() {
 
           {filtered.length > 0 ? (
             <ul className={styles.grid} aria-label={t('settings.labels.list', 'Labels')}>
-              {filtered.map((label) => (
-                <LabelCard
-                  key={label.id}
-                  label={label}
-                  onPermissions={label.kind === 'shared' ? setGrantsFor : undefined}
-                  onEdit={setEditing}
-                  onDelete={setToDelete}
-                />
-              ))}
+              {filtered.map((label) => {
+                const canManage = isAdmin || label.kind !== 'shared';
+                return (
+                  <LabelCard
+                    key={label.id}
+                    label={label}
+                    onPermissions={
+                      isAdmin && label.kind === 'shared' ? setGrantsFor : undefined
+                    }
+                    onEdit={canManage ? setEditing : undefined}
+                    onDelete={canManage ? setToDelete : undefined}
+                  />
+                );
+              })}
             </ul>
           ) : (
             <EmptyState

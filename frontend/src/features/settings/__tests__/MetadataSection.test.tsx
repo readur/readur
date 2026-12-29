@@ -121,7 +121,7 @@ describe('MetadataSection', () => {
     );
   });
 
-  it('hides shared labels from other users', async () => {
+  it('shows shared labels and their fields read-only to other users', async () => {
     const sharedLabel = {
       ...label,
       id: 't-shared',
@@ -129,20 +129,40 @@ describe('MetadataSection', () => {
       user_id: null,
       kind: 'shared',
     };
+    const sharedField = field('f-shared', 't-shared', 'Proveedor compartido');
     apiMock.get.mockImplementation((url: string) =>
       Promise.resolve(
         ok(
           String(url).startsWith('/labels')
             ? [label, sharedLabel]
             : String(url).startsWith('/metadata/fields')
-              ? mockFields
+              ? [...mockFields, sharedField]
               : [],
         ),
       ),
     );
+    const user = userEvent.setup();
     renderSettings(<MetadataSection />, { path: '/settings/metadata', user: plainUser });
-    await screen.findByText('Factura');
-    expect(screen.queryByText('Facturas compartidas')).not.toBeInTheDocument();
+    const sharedCard = (await screen.findByText('Facturas compartidas')).closest(
+      'li',
+    ) as HTMLElement;
+    expect(within(sharedCard).getByText('Shared')).toBeInTheDocument();
+    expect(within(sharedCard).getByText('Proveedor compartido')).toBeInTheDocument();
+    expect(within(sharedCard).queryByRole('button', { name: 'Add field' })).not.toBeInTheDocument();
+    expect(
+      within(sharedCard).queryByRole('button', { name: 'Edit field Proveedor compartido' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sharedCard).queryByRole('button', { name: 'Delete field Proveedor compartido' }),
+    ).not.toBeInTheDocument();
+
+    // Own labels stay editable, and their field dialog does not offer shared scopes.
+    const personalCard = screen.getByText('Factura').closest('li') as HTMLElement;
+    await user.click(within(personalCard).getByRole('button', { name: 'Add field' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New metadata field' });
+    await user.click(within(dialog).getByRole('button', { name: /Applies to/ }));
+    expect(await screen.findByRole('option', { name: 'Factura' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Facturas compartidas' })).not.toBeInTheDocument();
   });
 
   it('shows loading, empty and error states', async () => {
