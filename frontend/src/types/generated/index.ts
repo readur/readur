@@ -76,6 +76,7 @@ export type { LabelGrantInput } from './LabelGrantInput';
 export type { LabelGrantRole } from './LabelGrantRole';
 export type { LabelKind } from './LabelKind';
 export type { LabelQuery } from './LabelQuery';
+export type { LabelWithRole } from './LabelWithRole';
 export type { LanguageInfo } from './LanguageInfo';
 export type { LegacyBulkDeleteResponse } from './LegacyBulkDeleteResponse';
 export type { ListFailuresQuery } from './ListFailuresQuery';

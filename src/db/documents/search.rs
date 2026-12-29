@@ -395,21 +395,24 @@ impl Database {
                 )
             })
             .collect();
-        self.attach_labels_to_search_results(&mut results).await?;
+        self.attach_labels_to_search_results(&mut results, user_id, user_role)
+            .await?;
         Ok(results)
     }
 
-    /// Batch-loads labels onto search results.
+    /// Batch-loads labels onto search results, as `viewer_id` may see them.
     pub async fn attach_labels_to_search_results(
         &self,
         results: &mut [EnhancedDocumentResponse],
+        viewer_id: Uuid,
+        viewer_role: UserRole,
     ) -> Result<()> {
         if results.is_empty() {
             return Ok(());
         }
         let ids: Vec<Uuid> = results.iter().map(|r| r.id).collect();
         let mut labels: std::collections::HashMap<Uuid, _> = self
-            .get_labels_for_documents(&ids)
+            .get_labels_for_documents(&ids, viewer_id, viewer_role)
             .await?
             .into_iter()
             .collect();

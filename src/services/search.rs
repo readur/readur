@@ -55,7 +55,7 @@ pub async fn run_basic_search(
 
     state
         .db
-        .attach_labels_to_search_results(&mut documents)
+        .attach_labels_to_search_results(&mut documents, user.id, user.role)
         .await
         .map_err(|e| SearchError::index_unavailable(format!("Loading labels failed: {}", e)))?;
 

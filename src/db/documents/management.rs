@@ -11,20 +11,15 @@ use crate::models::{
 };
 
 impl Database {
-    /// Gets labels for a specific document
-    pub async fn get_document_labels(&self, document_id: Uuid) -> Result<Vec<Label>> {
-        let rows = sqlx::query_as::<_, Label>(crate::db::labels::DOCUMENT_LABELS_SQL)
-            .bind(document_id)
-            .fetch_all(&self.pool)
-            .await?;
-
-        Ok(rows)
-    }
-
-    /// Gets labels for multiple documents in batch
+    /// Gets labels for multiple documents in batch, as `viewer_id` may see them: all of them for
+    /// the documents it owns and for an administrator, otherwise only the shared labels one of its
+    /// groups has a grant on. A personal label of a document's owner is never shown to anyone
+    /// else.
     pub async fn get_labels_for_documents(
         &self,
         document_ids: &[Uuid],
+        viewer_id: Uuid,
+        viewer_role: UserRole,
     ) -> Result<Vec<(Uuid, Vec<Label>)>> {
         if document_ids.is_empty() {
             return Ok(Vec::new());
@@ -35,11 +30,18 @@ impl Database {
             SELECT dl.document_id, l.id as label_id, l.user_id, l.name, l.color, l.kind, l.created_at, l.updated_at
             FROM labels l
             JOIN document_labels dl ON l.id = dl.label_id
+            JOIN documents d ON d.id = dl.document_id
             WHERE dl.document_id = ANY($1)
+              AND ($3 OR d.user_id = $2 OR (l.kind = 'shared' AND EXISTS (
+                    SELECT 1 FROM label_grants g
+                    JOIN group_members m ON m.group_id = g.group_id
+                    WHERE g.label_id = l.id AND m.user_id = $2)))
             ORDER BY dl.document_id, l.name
             "#
         )
         .bind(document_ids)
+        .bind(viewer_id)
+        .bind(viewer_role == UserRole::Admin)
         .fetch_all(&self.pool)
         .await?;
 

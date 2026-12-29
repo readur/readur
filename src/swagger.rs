@@ -78,6 +78,9 @@ use crate::{
         crate::routes::labels::add_document_label,
         crate::routes::labels::remove_document_label,
         crate::routes::labels::bulk_update_document_labels,
+        crate::routes::labels::create_shared_label,
+        crate::routes::labels::list_label_grants,
+        crate::routes::labels::replace_label_grants,
         // Groups endpoints
         crate::routes::groups::list_groups,
         crate::routes::groups::create_group,
@@ -212,6 +215,11 @@ use crate::{
             SystemMetrics, DatabaseMetrics, OcrMetrics, DocumentMetrics, UserMetrics, GeneralSystemMetrics,
             // Labels schemas
             Label, CreateLabel, UpdateLabel, LabelAssignment, LabelQuery, LabelBulkUpdateRequest,
+            crate::models::label::LabelWithRole,
+            crate::models::label_grant::LabelGrant,
+            crate::models::label_grant::LabelGrantInput,
+            crate::models::label_grant::LabelGrantRole,
+            crate::models::label_grant::ReplaceLabelGrants,
             // Groups schemas
             crate::models::group::Group,
             crate::models::group::GroupMember,

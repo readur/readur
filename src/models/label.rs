@@ -70,6 +70,51 @@ pub struct Label {
     pub source_count: i64,
 }
 
+/// A label as the API reports it, with the strongest role the caller holds on it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, TS)]
+#[ts(export)]
+pub struct LabelWithRole {
+    pub id: Uuid,
+    /// The owner of a personal label; `None` for a shared label, which has none.
+    pub user_id: Option<Uuid>,
+    pub name: String,
+    pub description: Option<String>,
+    pub color: String,
+    pub background_color: Option<String>,
+    pub icon: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub kind: LabelKind,
+    #[serde(default)]
+    pub document_count: i64,
+    #[serde(default)]
+    pub source_count: i64,
+    /// The strongest role the caller holds on a shared label; `None` for a personal label, and
+    /// for a shared label the caller holds no grant on.
+    pub my_role: Option<crate::models::label_grant::LabelGrantRole>,
+}
+
+impl LabelWithRole {
+    /// `label` as the caller sees it, holding `my_role` on it.
+    pub fn new(label: Label, my_role: Option<crate::models::label_grant::LabelGrantRole>) -> Self {
+        Self {
+            id: label.id,
+            user_id: label.user_id,
+            name: label.name,
+            description: label.description,
+            color: label.color,
+            background_color: label.background_color,
+            icon: label.icon,
+            created_at: label.created_at,
+            updated_at: label.updated_at,
+            kind: label.kind,
+            document_count: label.document_count,
+            source_count: label.source_count,
+            my_role,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, ToSchema, TS)]
 #[ts(export, optional_fields)]
 pub struct CreateLabel {

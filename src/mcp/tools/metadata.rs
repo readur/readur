@@ -148,7 +148,7 @@ get_document_metadata, set_document_metadata, list_documents and search filters.
         let labels = self
             .state
             .db
-            .list_labels(user.id, true)
+            .list_labels(user.id, true, user.role)
             .await
             .map_err(|e| format::internal("list labels for metadata", e))?;
         let fields = self

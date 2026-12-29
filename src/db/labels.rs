@@ -1,10 +1,10 @@
 use anyhow::Result;
-use sqlx::{PgConnection, Postgres, QueryBuilder};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::db::{
-    documents::apply_document_visibility, metadata::lock_documents_using, sanitize::ToDb,
-    unique_violation::violates_unique_constraint, Database,
+    metadata::lock_documents_using, sanitize::ToDb, unique_violation::violates_unique_constraint,
+    Database,
 };
 use crate::errors::label::LabelError;
 use crate::models::label::{CreateLabel, Label, UpdateLabel, MAX_LABELS_PER_USER};
@@ -124,13 +124,35 @@ pub(crate) const DOCUMENT_LABELS_SQL: &str = r#"
     ORDER BY l.name
 "#;
 
-/// Label queries for one user. Labels and label assignments belong to the user who owns them:
-/// every function here scopes by `user_id`, whatever that user's role.
+/// SQL that is true for a label row `l` the user `$1` may see: one it owns, or a shared label one
+/// of its groups has a grant on (`$2` is true for administrators).
+const LABEL_VISIBLE: &str = "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
+     label_grants g JOIN group_members m ON m.group_id = g.group_id \
+     WHERE g.label_id = l.id AND m.user_id = $1))))";
+
+/// SQL that is true for a label row `l` the user `$1` may put on its own documents: one it owns,
+/// or a shared label it is a contributor of (`$2` is true for administrators).
+const LABEL_ASSIGNABLE: &str = "(l.user_id = $1 OR (l.kind = 'shared' AND ($2 OR EXISTS (SELECT 1 FROM \
+     label_grants g JOIN group_members m ON m.group_id = g.group_id \
+     WHERE g.label_id = l.id AND m.user_id = $1 AND g.role = 'contributor'))))";
+
+/// Label queries for one user. Personal labels and their assignments belong to the user who owns
+/// them; shared labels are visible to the members of the groups they are granted to.
 impl Database {
-    /// The user's labels by name, optionally with how many documents and sources use each.
-    pub async fn list_labels(&self, user_id: Uuid, include_counts: bool) -> Result<Vec<Label>> {
+    /// The labels the user may see, by name: its own, and the shared labels one of its groups has
+    /// a grant on (every shared label for an administrator), optionally with how many documents
+    /// and sources use each. Only the owner ever sees a personal label, and every document
+    /// carrying a listed label is one the user may read, so the counts need no further filtering.
+    pub async fn list_labels(
+        &self,
+        user_id: Uuid,
+        include_counts: bool,
+        role: UserRole,
+    ) -> Result<Vec<Label>> {
+        let is_admin = role == UserRole::Admin;
         let labels = if include_counts {
-            sqlx::query_as::<_, Label>(
+            // SQL interpolates only the LABEL_VISIBLE constant; values are binds.
+            sqlx::query_as::<_, Label>(sqlx::AssertSqlSafe(format!(
                 r#"
                 SELECT
                     l.id, l.user_id, l.name, l.description, l.color,
@@ -140,37 +162,46 @@ impl Database {
                 FROM labels l
                 LEFT JOIN document_labels dl ON l.id = dl.label_id
                 LEFT JOIN source_labels sl ON l.id = sl.label_id
-                WHERE l.user_id = $1
+                WHERE {LABEL_VISIBLE}
                 GROUP BY l.id, l.user_id, l.name, l.description, l.color,
                          l.background_color, l.icon, l.created_at, l.updated_at, l.kind
                 ORDER BY l.name
-                "#,
-            )
+                "#
+            )))
             .bind(user_id)
+            .bind(is_admin)
             .fetch_all(&self.pool)
             .await?
         } else {
-            sqlx::query_as::<_, Label>(
+            // SQL interpolates only the LABEL_VISIBLE constant; values are binds.
+            sqlx::query_as::<_, Label>(sqlx::AssertSqlSafe(format!(
                 r#"
                 SELECT
-                    id, user_id, name, description, color, background_color, icon,
-                    created_at, updated_at, kind,
+                    l.id, l.user_id, l.name, l.description, l.color,
+                    l.background_color, l.icon, l.created_at, l.updated_at, l.kind,
                     0::bigint as document_count, 0::bigint as source_count
-                FROM labels
-                WHERE user_id = $1
-                ORDER BY name
-                "#,
-            )
+                FROM labels l
+                WHERE {LABEL_VISIBLE}
+                ORDER BY l.name
+                "#
+            )))
             .bind(user_id)
+            .bind(is_admin)
             .fetch_all(&self.pool)
             .await?
         };
         Ok(labels)
     }
 
-    /// One of the user's labels with its usage counts.
-    pub async fn get_label_for_user(&self, label_id: Uuid, user_id: Uuid) -> Result<Option<Label>> {
-        let label = sqlx::query_as::<_, Label>(
+    /// One of the labels the user may see, with its usage counts.
+    pub async fn get_label_for_user(
+        &self,
+        label_id: Uuid,
+        user_id: Uuid,
+        role: UserRole,
+    ) -> Result<Option<Label>> {
+        // SQL interpolates only the LABEL_VISIBLE constant; values are binds.
+        let label = sqlx::query_as::<_, Label>(sqlx::AssertSqlSafe(format!(
             r#"
             SELECT
                 l.id, l.user_id, l.name, l.description, l.color,
@@ -180,13 +211,14 @@ impl Database {
             FROM labels l
             LEFT JOIN document_labels dl ON l.id = dl.label_id
             LEFT JOIN source_labels sl ON l.id = sl.label_id
-            WHERE l.id = $1 AND l.user_id = $2
+            WHERE l.id = $3 AND {LABEL_VISIBLE}
             GROUP BY l.id, l.user_id, l.name, l.description, l.color,
                      l.background_color, l.icon, l.created_at, l.updated_at, l.kind
-            "#,
-        )
-        .bind(label_id)
+            "#
+        )))
         .bind(user_id)
+        .bind(role == UserRole::Admin)
+        .bind(label_id)
         .fetch_optional(&self.pool)
         .await?;
         Ok(label)
@@ -293,116 +325,145 @@ impl Database {
         Ok(result.rows_affected() > 0)
     }
 
-    /// True when every id in `label_ids` is a label owned by `user_id`.
-    pub async fn user_owns_labels(&self, label_ids: &[Uuid], user_id: Uuid) -> Result<bool> {
-        if label_ids.is_empty() {
-            return Ok(true);
-        }
-        let mut unique = label_ids.to_vec();
-        unique.sort_unstable();
-        unique.dedup();
-        let count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM labels WHERE id = ANY($1) AND user_id = $2")
-                .bind(&unique)
-                .bind(user_id)
-                .fetch_one(&self.pool)
-                .await?;
-        Ok(count as usize == unique.len())
-    }
-
     /// Attaches labels to one of `user_id`'s documents, skipping ones it already has.
     ///
-    /// Ownership is enforced by the statement itself: only labels and a document `user_id` owns
-    /// are joined into the insert, so an id that is someone else's (or no longer exists) is
-    /// skipped, never attached. The rows are locked `FOR KEY SHARE` (what the foreign keys take),
-    /// so a label or document deleted concurrently is either skipped or waits for this insert,
-    /// instead of failing it with a foreign-key violation. Callers that must reject foreign
-    /// labels up front still check with [`Database::user_owns_labels`] first.
+    /// The statement itself enforces what may be attached: only labels the user may assign (its
+    /// own, and the shared ones it is a contributor of) and a document `user_id` owns are joined
+    /// into the insert, so an id that is someone else's (or no longer exists) is skipped, never
+    /// attached. The rows are locked `FOR KEY SHARE` (what the foreign keys take), so a label or
+    /// document deleted concurrently is either skipped or waits for this insert, instead of
+    /// failing it with a foreign-key violation. Callers that must reject labels up front check
+    /// with [`Database::assignable_label_ids`] first.
     pub async fn add_labels_to_document(
         &self,
         document_id: Uuid,
         label_ids: &[Uuid],
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<()> {
         if label_ids.is_empty() {
             return Ok(());
         }
-        sqlx::query(
+        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             r#"
             WITH doc AS (
-                SELECT id FROM documents WHERE id = $1 AND user_id = $3 FOR KEY SHARE
+                SELECT id FROM documents WHERE id = $3 AND user_id = $1 FOR KEY SHARE
             ),
             lbl AS (
-                SELECT id FROM labels WHERE id = ANY($2) AND user_id = $3 ORDER BY id FOR KEY SHARE
+                SELECT id FROM labels l WHERE l.id = ANY($4) AND {LABEL_ASSIGNABLE} ORDER BY id FOR KEY SHARE
             )
             INSERT INTO document_labels (document_id, label_id, assigned_by)
-            SELECT doc.id, lbl.id, $3 FROM doc CROSS JOIN lbl
+            SELECT doc.id, lbl.id, $1 FROM doc CROSS JOIN lbl
             ON CONFLICT (document_id, label_id) DO NOTHING
-            "#,
-        )
+            "#
+        )))
+        .bind(user_id)
+        .bind(role == UserRole::Admin)
         .bind(document_id)
         .bind(label_ids)
-        .bind(user_id)
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
-    /// The labels on a document the user may read: their own, or any for an administrator.
-    /// `None` when there is no such document. Changing labels stays with the owner.
+    /// The labels on a document the user may read, as the user may see them: all of them for the
+    /// owner and for an administrator, otherwise only the shared labels one of the user's groups
+    /// has a grant on. `None` when there is no such document. Changing labels stays with the
+    /// owner.
     pub async fn get_document_labels_for_user(
         &self,
         document_id: Uuid,
         user_id: Uuid,
         user_role: UserRole,
     ) -> Result<Option<Vec<Label>>> {
-        let mut readable = QueryBuilder::<Postgres>::new("SELECT 1 FROM documents WHERE id = ");
-        readable.push_bind(document_id);
-        apply_document_visibility(&mut readable, user_id, user_role);
-        if readable.build().fetch_optional(&self.pool).await?.is_none() {
+        let Some(document) = self
+            .get_document_by_id(document_id, user_id, user_role)
+            .await?
+        else {
             return Ok(None);
-        }
-        Ok(Some(self.get_document_labels(document_id).await?))
+        };
+        Ok(Some(
+            self.get_document_labels_for_viewer(document_id, user_id, user_role, document.user_id)
+                .await?,
+        ))
     }
 
-    /// Puts one of the user's labels on one of the user's documents.
+    /// The labels on a document as `viewer_id` may see them: all of them for the document's owner
+    /// and for an administrator, otherwise only the shared labels one of the viewer's groups has a
+    /// grant on. A personal label of the owner is never shown to anyone else.
+    pub async fn get_document_labels_for_viewer(
+        &self,
+        document_id: Uuid,
+        viewer_id: Uuid,
+        viewer_role: UserRole,
+        owner_id: Uuid,
+    ) -> Result<Vec<Label>> {
+        let sees_all = viewer_role == UserRole::Admin || owner_id == viewer_id;
+        // SQL interpolates only the LABEL_VISIBLE constant; values are binds.
+        let labels = sqlx::query_as::<_, Label>(sqlx::AssertSqlSafe(format!(
+            r#"
+            SELECT
+                l.id, l.user_id, l.name, l.description, l.color,
+                l.background_color, l.icon, l.created_at, l.updated_at, l.kind,
+                0::bigint as document_count, 0::bigint as source_count
+            FROM labels l
+            JOIN document_labels dl ON l.id = dl.label_id
+            WHERE dl.document_id = $3 AND ($2 OR {LABEL_VISIBLE})
+            ORDER BY l.name
+            "#
+        )))
+        .bind(viewer_id)
+        .bind(sees_all)
+        .bind(document_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(labels)
+    }
+
+    /// Puts a label the user may assign on one of the user's documents.
     ///
-    /// One statement checks both ownerships and inserts, so there is no gap between the check
-    /// and the write and only one round trip. Both rows are locked `FOR KEY SHARE` (the lock the
-    /// foreign keys take): a label or document deleted concurrently is either already gone (and
-    /// reported not found) or waits for this insert, so the race never surfaces as a
-    /// foreign-key error. Concurrent calls for the same pair are settled by the
-    /// `(document_id, label_id)` unique constraint: exactly one reports `Added`, the rest
-    /// `AlreadyAssigned`.
+    /// One statement checks the document's ownership, the label's assignability and inserts, so
+    /// there is no gap between the check and the write and only one round trip. Both rows are
+    /// locked `FOR KEY SHARE` (the lock the foreign keys take): a label or document deleted
+    /// concurrently is either already gone (and reported not found) or waits for this insert, so
+    /// the race never surfaces as a foreign-key error. Concurrent calls for the same pair are
+    /// settled by the `(document_id, label_id)` unique constraint: exactly one reports `Added`,
+    /// the rest `AlreadyAssigned`.
     pub async fn add_document_label_for_user(
         &self,
         document_id: Uuid,
         label_id: Uuid,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<LabelAssignOutcome> {
+        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
         let (owns_document, owns_label, inserted) = sqlx::query_as::<_, (bool, bool, bool)>(
-            r#"
-            WITH doc AS (
-                SELECT id FROM documents WHERE id = $1 AND user_id = $3 FOR KEY SHARE
-            ),
-            lbl AS (
-                SELECT id FROM labels WHERE id = $2 AND user_id = $3 FOR KEY SHARE
-            ),
-            ins AS (
-                INSERT INTO document_labels (document_id, label_id, assigned_by)
-                SELECT doc.id, lbl.id, $3 FROM doc CROSS JOIN lbl
-                ON CONFLICT (document_id, label_id) DO NOTHING
-                RETURNING 1
-            )
-            SELECT
-                EXISTS(SELECT 1 FROM doc),
-                EXISTS(SELECT 1 FROM lbl),
-                EXISTS(SELECT 1 FROM ins)
-            "#,
+            sqlx::AssertSqlSafe(format!(
+                r#"
+                WITH doc AS (
+                    SELECT id FROM documents WHERE id = $3 AND user_id = $1 FOR KEY SHARE
+                ),
+                lbl AS (
+                    SELECT id FROM labels l WHERE l.id = $4 AND {LABEL_ASSIGNABLE} FOR KEY SHARE
+                ),
+                ins AS (
+                    INSERT INTO document_labels (document_id, label_id, assigned_by)
+                    SELECT doc.id, lbl.id, $1 FROM doc CROSS JOIN lbl
+                    ON CONFLICT (document_id, label_id) DO NOTHING
+                    RETURNING 1
+                )
+                SELECT
+                    EXISTS(SELECT 1 FROM doc),
+                    EXISTS(SELECT 1 FROM lbl),
+                    EXISTS(SELECT 1 FROM ins)
+                "#
+            )),
         )
+        .bind(user_id)
+        .bind(role == UserRole::Admin)
         .bind(document_id)
         .bind(label_id)
-        .bind(user_id)
         .fetch_one(&self.pool)
         .await?;
         Ok(assign_outcome(owns_document, owns_label, inserted))
@@ -442,8 +503,9 @@ impl Database {
     ///
     /// Runs in one transaction that locks the document row (`FOR UPDATE`, so concurrent
     /// replacements of the same document run one after the other) and the requested label rows
-    /// (`FOR SHARE`, so none can be deleted before the commit). Every write repeats the
-    /// ownership condition, so nothing outside the user's documents and labels can be touched
+    /// (`FOR SHARE`, so none can be deleted before the commit). Only labels the user may assign
+    /// are accepted (its own, and the shared ones it is a contributor of). Every write repeats
+    /// the document's ownership condition, so nothing outside the user's documents can be touched
     /// whatever happens between statements. The returned list is read inside the same
     /// transaction, so it is exactly what was committed.
     pub async fn replace_document_labels_for_user(
@@ -451,14 +513,15 @@ impl Database {
         document_id: Uuid,
         label_ids: &[Uuid],
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<LabelReplaceOutcome> {
         let mut tx = self.pool.begin().await?;
 
         let owns_document = sqlx::query_scalar::<_, i32>(
-            "SELECT 1 FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE",
+            "SELECT 1 FROM documents WHERE id = $2 AND user_id = $1 FOR UPDATE",
         )
-        .bind(document_id)
         .bind(user_id)
+        .bind(document_id)
         .fetch_optional(&mut *tx)
         .await?
         .is_some();
@@ -466,35 +529,37 @@ impl Database {
             return Ok(LabelReplaceOutcome::DocumentNotFound);
         }
 
-        let owned_labels = sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM labels WHERE id = ANY($1) AND user_id = $2 FOR SHARE",
-        )
-        .bind(label_ids)
+        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
+        let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"
+        )))
         .bind(user_id)
+        .bind(role == UserRole::Admin)
+        .bind(label_ids)
         .fetch_all(&mut *tx)
         .await?;
         // A repeated id also fails this check, as it always has: the set must name each label once.
-        if owned_labels.len() != label_ids.len() {
+        if assignable.len() != label_ids.len() {
             return Ok(LabelReplaceOutcome::LabelNotFound);
         }
 
         sqlx::query(
             "DELETE FROM document_labels dl USING documents d
-             WHERE dl.document_id = $1 AND d.id = dl.document_id AND d.user_id = $2",
+             WHERE dl.document_id = $2 AND d.id = dl.document_id AND d.user_id = $1",
         )
-        .bind(document_id)
         .bind(user_id)
+        .bind(document_id)
         .execute(&mut *tx)
         .await?;
 
         sqlx::query(
             "INSERT INTO document_labels (document_id, label_id, assigned_by)
-             SELECT d.id, l.id, $2
-             FROM documents d JOIN labels l ON l.user_id = d.user_id
-             WHERE d.id = $1 AND d.user_id = $2 AND l.id = ANY($3)",
+             SELECT d.id, l.id, $1
+             FROM documents d JOIN labels l ON l.id = ANY($3)
+             WHERE d.id = $2 AND d.user_id = $1",
         )
-        .bind(document_id)
         .bind(user_id)
+        .bind(document_id)
         .bind(label_ids)
         .execute(&mut *tx)
         .await?;
@@ -512,73 +577,77 @@ impl Database {
     /// One transaction: the documents are locked `FOR UPDATE` and the labels `FOR SHARE`, both in
     /// id order, so concurrent bulk updates (and single-document replacements) over overlapping
     /// documents run one after the other instead of interleaving or deadlocking, and no listed
-    /// label can be deleted before the commit. Every write repeats the ownership condition, so
-    /// nothing outside the user's documents and labels is touched whatever happens between
-    /// statements. As before, every id must be listed once: a repeated id fails the check.
+    /// label can be deleted before the commit. Only labels the user may assign are accepted (its
+    /// own, and the shared ones it is a contributor of). Every write repeats the documents'
+    /// ownership condition, so nothing outside the user's documents is touched whatever happens
+    /// between statements. As before, every id must be listed once: a repeated id fails the
+    /// check.
     pub async fn bulk_update_document_labels_for_user(
         &self,
         document_ids: &[Uuid],
         label_ids: &[Uuid],
         mode: BulkLabelMode,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<BulkLabelOutcome> {
         let mut tx = self.pool.begin().await?;
 
         let owned_documents = sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM documents WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
+            "SELECT id FROM documents WHERE id = ANY($2) AND user_id = $1 ORDER BY id FOR UPDATE",
         )
-        .bind(document_ids)
         .bind(user_id)
+        .bind(document_ids)
         .fetch_all(&mut *tx)
         .await?;
         if owned_documents.len() != document_ids.len() {
             return Ok(BulkLabelOutcome::DocumentNotFound);
         }
 
-        let owned_labels = sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM labels WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR SHARE",
-        )
-        .bind(label_ids)
+        // SQL interpolates only the LABEL_ASSIGNABLE constant; values are binds.
+        let assignable = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM labels l WHERE l.id = ANY($3) AND {LABEL_ASSIGNABLE} ORDER BY id FOR SHARE"
+        )))
         .bind(user_id)
+        .bind(role == UserRole::Admin)
+        .bind(label_ids)
         .fetch_all(&mut *tx)
         .await?;
-        if owned_labels.len() != label_ids.len() {
+        if assignable.len() != label_ids.len() {
             return Ok(BulkLabelOutcome::LabelNotFound);
         }
 
         if mode == BulkLabelMode::Replace {
             sqlx::query(
                 "DELETE FROM document_labels dl USING documents d
-                 WHERE dl.document_id = ANY($1) AND d.id = dl.document_id AND d.user_id = $2",
+                 WHERE dl.document_id = ANY($2) AND d.id = dl.document_id AND d.user_id = $1",
             )
-            .bind(document_ids)
             .bind(user_id)
+            .bind(document_ids)
             .execute(&mut *tx)
             .await?;
         }
         if mode == BulkLabelMode::Remove {
             sqlx::query(
-                "DELETE FROM document_labels dl USING documents d, labels l
-                 WHERE dl.document_id = ANY($1) AND dl.label_id = ANY($2)
-                   AND d.id = dl.document_id AND d.user_id = $3
-                   AND l.id = dl.label_id AND l.user_id = $3",
+                "DELETE FROM document_labels dl USING documents d
+                 WHERE dl.document_id = ANY($2) AND dl.label_id = ANY($3)
+                   AND d.id = dl.document_id AND d.user_id = $1",
             )
+            .bind(user_id)
             .bind(document_ids)
             .bind(label_ids)
-            .bind(user_id)
             .execute(&mut *tx)
             .await?;
         } else {
             sqlx::query(
                 "INSERT INTO document_labels (document_id, label_id, assigned_by)
-                 SELECT d.id, l.id, $3
-                 FROM documents d JOIN labels l ON l.user_id = d.user_id
-                 WHERE d.id = ANY($1) AND d.user_id = $3 AND l.id = ANY($2)
+                 SELECT d.id, l.id, $1
+                 FROM documents d JOIN labels l ON l.id = ANY($3)
+                 WHERE d.id = ANY($2) AND d.user_id = $1
                  ON CONFLICT (document_id, label_id) DO NOTHING",
             )
+            .bind(user_id)
             .bind(document_ids)
             .bind(label_ids)
-            .bind(user_id)
             .execute(&mut *tx)
             .await?;
         }

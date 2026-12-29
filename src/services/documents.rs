@@ -66,10 +66,13 @@ pub async fn list_documents(
     let document_ids: Vec<Uuid> = documents.iter().map(|d| d.document.id).collect();
     let mut labels: HashMap<_, _> = state
         .db
-        .get_labels_for_documents(&document_ids)
+        .get_labels_for_documents(&document_ids, user.id, user.role)
         .await?
         .into_iter()
         .collect();
+    // Documents shared with the caller belong to someone else, so a page names their owners.
+    let owner_ids: Vec<Uuid> = documents.iter().map(|d| d.document.user_id).collect();
+    let mut usernames = state.db.get_usernames_by_ids(&owner_ids).await?;
 
     let documents = documents
         .into_iter()
@@ -78,6 +81,7 @@ pub async fn list_documents(
             if let Some(labels) = labels.remove(&response.id) {
                 response.labels = labels;
             }
+            response.username = usernames.remove(&response.user_id);
             response.ocr_progress_current = item.ocr_progress_current;
             response.ocr_progress_total = item.ocr_progress_total;
             response
@@ -111,7 +115,10 @@ pub async fn get_document(
     };
 
     // Sequential for the same reason as `list_documents`.
-    let labels = state.db.get_document_labels(document_id).await?;
+    let labels = state
+        .db
+        .get_document_labels_for_viewer(document_id, user.id, user.role, document.user_id)
+        .await?;
     let owner = state.db.get_user_by_id(document.user_id).await?;
     let username = owner.map(|owner| owner.username);
 
@@ -278,7 +285,7 @@ async fn ingest_upload(
         .as_ref()
         .is_none_or(|settings| settings.enable_background_ocr);
 
-    check_label_ownership(state, user, &label_ids).await?;
+    check_labels_assignable(state, user, &label_ids).await?;
 
     info!("Uploading document: {} ({} bytes)", filename, data.len());
 
@@ -496,27 +503,44 @@ async fn upload_file_info(
     file_info
 }
 
-/// Fails an upload whose labels are not all the caller's own.
-async fn check_label_ownership(
+/// Fails an upload whose labels are not all ones the caller may assign: its own, or shared labels
+/// it is a contributor of. A label it can see but only as a viewer is reported apart from one it
+/// cannot see at all, so a caller learns nothing about labels it has no access to.
+async fn check_labels_assignable(
     state: &AppState,
     user: &User,
     label_ids: &[Uuid],
 ) -> Result<(), DocumentError> {
-    let owns_labels = state
+    let assignable = state
         .db
-        .user_owns_labels(label_ids, user.id)
+        .assignable_label_ids(label_ids, user.id, user.role)
         .await
         .map_err(|e| {
             error!("Failed to verify upload labels: {}", e);
             DocumentError::InternalServerError("Failed to verify labels")
         })?;
-    if owns_labels {
-        Ok(())
-    } else {
-        Err(DocumentError::BadRequest(
-            "One or more labels were not found".to_string(),
-        ))
+    if assignable.len() == label_ids.len() {
+        return Ok(());
     }
+    let roles = state
+        .db
+        .effective_label_roles(label_ids, user.id, user.role)
+        .await
+        .map_err(|e| {
+            error!("Failed to verify upload labels: {}", e);
+            DocumentError::InternalServerError("Failed to verify labels")
+        })?;
+    if label_ids
+        .iter()
+        .any(|id| !assignable.contains(id) && roles.contains_key(id))
+    {
+        return Err(DocumentError::BadRequest(
+            "One or more labels require the contributor role".to_string(),
+        ));
+    }
+    Err(DocumentError::BadRequest(
+        "One or more labels were not found".to_string(),
+    ))
 }
 
 /// An upload identical to one of the caller's documents: return that
@@ -597,7 +621,7 @@ async fn attach_labels(
 ) -> Option<String> {
     let result = state
         .db
-        .add_labels_to_document(document_id, label_ids, user.id)
+        .add_labels_to_document(document_id, label_ids, user.id, user.role)
         .await;
     result.err().map(|e| {
         error!("Failed to label document {}: {}", document_id, e);
