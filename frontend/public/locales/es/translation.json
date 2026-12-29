@@ -1259,6 +1259,10 @@
     },
     "tag": {
       "remove": "Quitar {{name}}"
+    },
+    "kind": {
+      "personal": "Propia",
+      "shared": "Compartida"
     }
   },
   "notifications": {

@@ -80,12 +80,19 @@
 .cardCounts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--s-3);
   margin: 0;
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-xs);
   color: var(--fg-meta);
+}
+
+.cardKind {
+  display: flex;
+  align-items: center;
+  margin-top: auto;
 }
 
 /* Facts */

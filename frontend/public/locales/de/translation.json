@@ -1358,6 +1358,10 @@
     },
     "tag": {
       "remove": "{{name}} entfernen"
+    },
+    "kind": {
+      "personal": "Eigene",
+      "shared": "Geteilte"
     }
   },
   "notifications": {

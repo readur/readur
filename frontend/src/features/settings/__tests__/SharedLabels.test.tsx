@@ -78,6 +78,8 @@ describe('LabelsSection: shared labels', () => {
     expect(screen.getByText('Private')).toBeInTheDocument();
     const grid = screen.getByRole('list', { name: 'Labels' });
     expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(grid).getByText('Shared')).toBeInTheDocument();
+    expect(within(grid).getByText('Personal')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Permissions of Invoices' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Permissions of Private' })).not.toBeInTheDocument();
   });

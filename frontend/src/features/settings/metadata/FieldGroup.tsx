@@ -21,6 +21,8 @@ interface FieldGroupProps {
   title: string;
   /** Lines under the title, e.g. the label's description and counts. */
   details?: ReactNode;
+  /** Content at the bottom of the card, after its fields. */
+  footer?: ReactNode;
   labelId: string | null;
   fields: MetadataField[];
   emptyText: string;
@@ -33,6 +35,7 @@ export function FieldGroup({
   headingAs: Heading,
   title,
   details,
+  footer,
   labelId,
   fields,
   emptyText,
@@ -67,6 +70,7 @@ export function FieldGroup({
           ))}
         </ul>
       )}
+      {footer ? <div className={shared.cardKind}>{footer}</div> : null}
     </Card>
   );
 }

@@ -4,6 +4,7 @@ import { Skeleton } from '../../../ui';
 import type { MetadataField } from '../../../types/generated';
 import { useLastDefined } from '../../../lib/useLastDefined';
 import { ConfirmDeleteDialog } from '../shared/ConfirmDeleteDialog';
+import { Tag } from '../shared/Facts';
 import { LoadErrorNotice } from '../shared/LoadErrorNotice';
 import shared from '../shared/shared.module.css';
 import { FieldGroup, type FieldActions } from './FieldGroup';
@@ -91,6 +92,13 @@ export default function MetadataSection() {
                             </span>
                           </p>
                         </>
+                      }
+                      footer={
+                        <Tag>
+                          {label.kind === 'shared'
+                            ? t('labels.kind.shared', 'Shared')
+                            : t('labels.kind.personal', 'Personal')}
+                        </Tag>
                       }
                       labelId={label.id}
                       fields={fields}

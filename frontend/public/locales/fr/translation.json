@@ -1358,6 +1358,10 @@
     },
     "tag": {
       "remove": "Retirer {{name}}"
+    },
+    "kind": {
+      "personal": "Personnelle",
+      "shared": "Partagée"
     }
   },
   "notifications": {

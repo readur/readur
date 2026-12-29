@@ -1358,6 +1358,10 @@
     },
     "tag": {
       "remove": "Remove {{name}}"
+    },
+    "kind": {
+      "personal": "Personal",
+      "shared": "Shared"
     }
   },
   "notifications": {

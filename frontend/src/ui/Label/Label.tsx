@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Button as RACButton } from 'react-aria-components';
 import { Close } from '../icons';
+import { TruncatedText } from '../Pass';
 import { cx } from '../shared/FieldParts';
 import styles from './Label.module.css';
 
@@ -62,7 +63,7 @@ export function LabelChip({
           {icon}
         </span>
       ) : null}
-      <span className={styles.tagName}>{name}</span>
+      <TruncatedText className={styles.tagName}>{name}</TruncatedText>
       {count !== undefined && count > 0 ? <span className={styles.tagCount}>({count})</span> : null}
     </>
   );

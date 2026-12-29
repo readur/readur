@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton } from '../../../ui';
 import { AdminPanelSettings, Delete, Edit } from '../../../ui/icons';
 import Label, { type LabelData } from '../../labels/Label';
+import { Tag } from '../shared/Facts';
 import shared from '../shared/shared.module.css';
 import styles from './Labels.module.css';
 
@@ -53,6 +54,13 @@ export function LabelCard({ label, onPermissions, onEdit, onDelete }: LabelCardP
         <span>{t('labels.stats.documents', { count: label.document_count || 0 })}</span>
         <span>{t('labels.stats.sources', { count: label.source_count || 0 })}</span>
       </p>
+      <div className={shared.cardKind}>
+        <Tag>
+          {label.kind === 'shared'
+            ? t('labels.kind.shared', 'Shared')
+            : t('labels.kind.personal', 'Personal')}
+        </Tag>
+      </div>
     </li>
   );
 }

@@ -83,6 +83,7 @@ describe('MetadataSection', () => {
     expect(within(labelCard).getByText('Select: EUR, USD')).toBeInTheDocument();
     expect(within(labelCard).getByText('Documents: 2')).toBeInTheDocument();
     expect(within(labelCard).getByText('Fields: 2')).toBeInTheDocument();
+    expect(within(labelCard).getByText('Personal')).toBeInTheDocument();
   });
 
   it('shows shared labels to administrators and lets them add fields to one', async () => {
@@ -107,6 +108,7 @@ describe('MetadataSection', () => {
     const user = userEvent.setup();
     render();
     const card = (await screen.findByText('Facturas compartidas')).closest('li') as HTMLElement;
+    expect(within(card).getByText('Shared')).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: 'Add field' }));
     const dialog = await screen.findByRole('dialog', { name: 'New metadata field' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Importe');
