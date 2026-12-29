@@ -2,7 +2,7 @@ use anyhow::Result;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
-use super::helpers::{apply_role_based_filter, map_row_to_document};
+use super::helpers::{apply_document_visibility, map_row_to_document};
 use super::metadata_filter::{push_field_label_join, FIELD_APPLIES};
 use crate::db::Database;
 use crate::models::label::Label;
@@ -168,7 +168,7 @@ impl Database {
             "SELECT mime_type as value, COUNT(*) as count FROM documents WHERE 1=1",
         );
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_visibility(&mut query, user_id, user_role);
         query.push(" GROUP BY mime_type ORDER BY count DESC, mime_type");
 
         let rows = query.build().fetch_all(&self.pool).await?;

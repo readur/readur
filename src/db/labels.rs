@@ -3,7 +3,7 @@ use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::db::{
-    documents::apply_role_based_filter, metadata::lock_documents_using, sanitize::ToDb,
+    documents::apply_document_visibility, metadata::lock_documents_using, sanitize::ToDb,
     unique_violation::violates_unique_constraint, Database,
 };
 use crate::errors::label::LabelError;
@@ -358,7 +358,7 @@ impl Database {
     ) -> Result<Option<Vec<Label>>> {
         let mut readable = QueryBuilder::<Postgres>::new("SELECT 1 FROM documents WHERE id = ");
         readable.push_bind(document_id);
-        apply_role_based_filter(&mut readable, user_id, user_role);
+        apply_document_visibility(&mut readable, user_id, user_role);
         if readable.build().fetch_optional(&self.pool).await?.is_none() {
             return Ok(None);
         }

@@ -52,12 +52,44 @@ pub fn map_row_to_document(row: &sqlx::postgres::PgRow) -> Document {
     }
 }
 
-/// Applies role-based filtering to a query builder
-/// Admins can see all documents, regular users only see their own
-pub fn apply_role_based_filter(query: &mut QueryBuilder<Postgres>, user_id: Uuid, role: UserRole) {
+/// Applies the read filter to a query builder: a user reads the documents it owns and the ones
+/// that carry a shared label one of its groups has a grant on; an administrator reads every
+/// document.
+///
+/// The query must select from `documents` without an alias, because the condition names
+/// `documents.id`.
+pub fn apply_document_visibility(
+    query: &mut QueryBuilder<Postgres>,
+    user_id: Uuid,
+    role: UserRole,
+) {
+    if role == UserRole::Admin {
+        return;
+    }
+    query.push(" AND (documents.user_id = ");
+    query.push_bind(user_id);
+    query.push(
+        " OR EXISTS (SELECT 1 FROM document_labels dl \
+         JOIN labels l ON l.id = dl.label_id AND l.kind = 'shared' \
+         JOIN label_grants g ON g.label_id = l.id \
+         JOIN group_members m ON m.group_id = g.group_id \
+         WHERE dl.document_id = documents.id AND m.user_id = ",
+    );
+    query.push_bind(user_id);
+    query.push("))");
+}
+
+/// Applies the write filter to a query builder: a user may change only the documents it owns; an
+/// administrator may change every document. Reading a document never implies the right to change
+/// it.
+pub fn apply_document_ownership(
+    query: &mut QueryBuilder<Postgres>,
+    user_id: Uuid,
+    role: UserRole,
+) {
     match role {
         UserRole::Admin => {
-            // Admins can see all documents - no additional filter needed
+            // Admins can change all documents - no additional filter needed
         }
         UserRole::User => {
             query.push(" AND user_id = ");

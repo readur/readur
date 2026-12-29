@@ -34,7 +34,7 @@ pub async fn get_document_debug_info(
 ) -> Result<Json<DocumentDebugInfo>, StatusCode> {
     let document = state
         .db
-        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             error!("Database error getting document {}: {}", document_id, e);
@@ -337,7 +337,7 @@ pub async fn validate_document_integrity(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let document = state
         .db
-        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             error!("Database error getting document {}: {}", document_id, e);

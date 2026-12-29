@@ -186,7 +186,7 @@ metadata.",
         let Some(document) = self
             .state
             .db
-            .get_document_by_id(p.document_id, user.id, user.role)
+            .get_owned_document_by_id(p.document_id, user.id, user.role)
             .await
             .map_err(|e| format::internal("get document for metadata", e))?
         else {

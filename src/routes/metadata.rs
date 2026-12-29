@@ -180,7 +180,7 @@ pub async fn get_document_metadata(
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
     let document = state
         .db
-        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             tracing::error!("Failed to load document for metadata: {}", e);

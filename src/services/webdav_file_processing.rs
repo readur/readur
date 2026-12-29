@@ -241,7 +241,7 @@ impl FileProcessor {
         let found = self
             .state
             .db
-            .get_document_by_id(document_id, self.user_id, UserRole::User)
+            .get_owned_document_by_id(document_id, self.user_id, UserRole::User)
             .await;
         match found {
             Ok(Some(document)) => Ok(document),

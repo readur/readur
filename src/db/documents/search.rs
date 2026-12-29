@@ -4,7 +4,7 @@ use sqlx::{PgConnection, Postgres, QueryBuilder, Row, Transaction};
 use uuid::Uuid;
 
 use super::helpers::{
-    apply_document_filters, apply_pagination, apply_role_based_filter, apply_sort,
+    apply_document_filters, apply_pagination, apply_document_visibility, apply_sort,
     map_row_to_document_with_progress, DocumentWithProgress, DOCUMENT_FIELDS, OCR_PROGRESS_FIELDS,
     OCR_PROGRESS_JOIN,
 };
@@ -168,7 +168,7 @@ fn push_search_scope(
     search_request: &SearchRequest,
     condition: &[SqlPart],
 ) {
-    apply_role_based_filter(query, user_id, user_role);
+    apply_document_visibility(query, user_id, user_role);
     if !condition.is_empty() {
         query.push(" AND ");
         push_parts(query, condition);

@@ -214,10 +214,10 @@ pub async fn update_ocr_settings(
     Path(document_id): Path<uuid::Uuid>,
     Json(settings): Json<serde_json::Value>,
 ) -> Result<ResponseJson<serde_json::Value>, StatusCode> {
-    // Verify user has access to the document
+    // Only the owner (or an administrator) may change a document's OCR settings.
     let _document = state
         .db
-        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             error!("Database error getting document {}: {}", document_id, e);

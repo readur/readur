@@ -180,7 +180,7 @@ async fn ocr_progress(state: &AppState, document_id: Uuid) -> Option<(Option<i32
 pub async fn delete_document(state: &AppState, user: &User, document_id: Uuid) -> Result<bool> {
     let Some(document) = state
         .db
-        .get_document_by_id(document_id, user.id, user.role)
+        .get_owned_document_by_id(document_id, user.id, user.role)
         .await?
     else {
         return Ok(false);
@@ -687,7 +687,7 @@ pub async fn retry_document_ocr(
 ) -> Result<OcrRetryOutcome, DocumentError> {
     let document = state
         .db
-        .get_document_by_id(document_id, user.id, user.role)
+        .get_owned_document_by_id(document_id, user.id, user.role)
         .await
         .map_err(|e| {
             error!("Database error getting document {}: {}", document_id, e);
@@ -799,7 +799,7 @@ pub async fn cancel_document_ocr(
 ) -> Result<OcrCancelOutcome, DocumentError> {
     let document = state
         .db
-        .get_document_by_id(document_id, user.id, user.role)
+        .get_owned_document_by_id(document_id, user.id, user.role)
         .await
         .map_err(|e| {
             error!("Database error getting document {}: {}", document_id, e);
