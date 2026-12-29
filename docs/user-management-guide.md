@@ -108,11 +108,11 @@ Documents are private to their owner unless they carry a **shared label** (a cat
 - **Groups** are named sets of accounts, managed in Settings → Groups by an administrator. Adding or removing an account from a group changes what that account can see at once.
 - A shared label **grants a role to a group**:
   - `viewer`: members see the label and every document that carries it. They can read, download, search and comment on those documents, and nothing else.
-  - `contributor`: members may also put the label on their own documents, which shares those documents with the other members of the granted groups.
+  - `contributor`: members may also put the label on their own documents, which shares those documents with the other members of the granted groups, and edit all custom metadata of documents shared through their labels.
 - Putting a shared label on a document is what shares it. Removing the label takes the document out of the groups' view again, unless another shared label keeps it visible. Deleting a shared label, a group or a grant revokes access the same way.
-- A document's owner keeps every right over it: editing, re-running OCR, custom metadata, public share links and deletion stay with the owner (and administrators). A viewer of a shared document cannot change or delete it.
+- A document's owner keeps every right over it: editing, re-running OCR, public share links and deletion stay with the owner (and administrators); custom metadata can also be edited by a contributor of a shared label on the document. A viewer of a shared document cannot change or delete it.
 - Personal labels are unchanged: they belong to one user and nobody else sees them.
-- Metadata fields scoped to a shared label are defined by administrators in Settings → Document metadata and apply to every document carrying the label. Document owners fill in their values on their own documents; viewers read them.
+- Metadata fields scoped to a shared label are defined by administrators in Settings → Document metadata and apply to every document carrying the label. Document owners fill in their values on their own documents; contributors can also edit the metadata of documents shared through their shared labels; viewers read it.
 
 Administrators manage shared labels and their grants in Settings → Labels, together with their personal labels. The REST API is described in the [API reference](api-reference.md#labels) and [Groups](api-reference.md#groups).
 

@@ -584,6 +584,135 @@ async fn shared_label_metadata_fields_are_managed_by_admins_and_filled_by_owners
 }
 
 #[tokio::test]
+async fn a_contributor_edits_all_metadata_of_a_shared_document() {
+    let ctx = Ctx::new().await;
+    let admin = ctx.admin().await;
+    let owner = ctx.user().await;
+    let contributor = ctx.user().await;
+    let viewer = ctx.user().await;
+
+    let contributors = ctx
+        .group(&admin, "Contributors", &[&owner, &contributor])
+        .await;
+    let viewers = ctx.group(&admin, "Viewers", &[&viewer]).await;
+    let label = ctx.shared_label(&admin, "Invoices").await;
+    let (status, body) = ctx
+        .send(
+            "PUT",
+            &format!("/api/labels/{label}/grants"),
+            Some(&admin.token),
+            Some(json!({ "grants": [
+                { "group_id": contributors, "role": "contributor" },
+                { "group_id": viewers, "role": "viewer" }
+            ] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let document = ctx.document(owner.id).await;
+    assert_eq!(
+        ctx.assign(&owner, document, label).await,
+        StatusCode::CREATED
+    );
+
+    // One general field of the owner and one field of the shared label.
+    let (status, field) = ctx
+        .send(
+            "POST",
+            "/api/metadata/fields",
+            Some(&owner.token),
+            Some(json!({ "name": "Owner field", "field_type": "text" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{field:?}");
+    let owner_field = field["id"].as_str().unwrap().to_string();
+    let (status, field) = ctx
+        .send(
+            "POST",
+            "/api/metadata/fields",
+            Some(&admin.token),
+            Some(json!({ "name": "Shared field", "field_type": "text", "label_id": label })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{field:?}");
+    let shared_field = field["id"].as_str().unwrap().to_string();
+
+    let values = json!({ "values": [
+        { "field_id": owner_field, "value": "Owner A" },
+        { "field_id": shared_field, "value": "Shared A" }
+    ] });
+    let (status, saved) = ctx
+        .send(
+            "PATCH",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&contributor.token),
+            Some(values.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved:?}");
+    for (field, value) in [(&owner_field, "Owner A"), (&shared_field, "Shared A")] {
+        assert!(saved["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["field_id"] == field.as_str() && v["value"] == value));
+    }
+
+    // Bulk changes work for the contributor; a viewer can change nothing.
+    let bulk = json!({ "document_ids": [document], "values": [
+        { "field_id": shared_field, "value": "Shared B" }
+    ] });
+    let (status, changed) = ctx
+        .send(
+            "POST",
+            "/api/metadata/bulk/documents",
+            Some(&contributor.token),
+            Some(bulk.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{changed:?}");
+    assert_eq!(changed["documents_updated"], 1);
+    let (status, _) = ctx
+        .send(
+            "PATCH",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&viewer.token),
+            Some(values),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = ctx
+        .send(
+            "POST",
+            "/api/metadata/bulk/documents",
+            Some(&viewer.token),
+            Some(bulk),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Removing the contributor from its group revokes the permission.
+    let (status, _) = ctx
+        .send(
+            "DELETE",
+            &format!("/api/groups/{contributors}/members/{}", contributor.id),
+            Some(&admin.token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = ctx
+        .send(
+            "PATCH",
+            &format!("/api/metadata/documents/{document}"),
+            Some(&contributor.token),
+            Some(json!({ "values": [{ "field_id": shared_field, "value": "Shared C" }] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn only_administrators_manage_shared_labels_and_grants() {
     let ctx = Ctx::new().await;
     let admin = ctx.admin().await;

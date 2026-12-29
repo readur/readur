@@ -340,12 +340,13 @@ impl Database {
         read_document_metadata(&mut conn, owner_id, document_id).await
     }
 
-    /// Changes values of one of the user's documents (see [`change_values`]) and returns its
-    /// metadata afterwards.
+    /// Changes values of one of the user's documents, or of a shared document the user
+    /// contributes to (see [`change_values`]), and returns its metadata afterwards.
     pub async fn update_document_metadata_for_user(
         &self,
         document_id: Uuid,
         user_id: Uuid,
+        role: UserRole,
         values: &[DocumentMetadataValueInput],
     ) -> Result<DocumentMetadataResponse, MetadataError> {
         let mut tx = self
@@ -353,21 +354,26 @@ impl Database {
             .begin()
             .await
             .map_err(|e| internal("starting document metadata update", e))?;
-        change_values(&mut tx, &[document_id], user_id, values).await?;
+        let documents = change_values(&mut tx, &[document_id], user_id, role, values).await?;
+        let owner_id = documents
+            .first()
+            .map(|(_, owner_id)| *owner_id)
+            .ok_or(MetadataError::DocumentNotFound)?;
         // Read before the commit: a failure must not report a saved change as failed.
-        let metadata = read_document_metadata(&mut tx, user_id, document_id).await?;
+        let metadata = read_document_metadata(&mut tx, owner_id, document_id).await?;
         tx.commit()
             .await
             .map_err(|e| internal("committing document metadata update", e))?;
         Ok(metadata)
     }
 
-    /// Makes the same changes on several of the user's documents (see [`change_values`]). Returns
-    /// how many documents the values were applied to.
+    /// Makes the same changes on several documents the user owns or contributes to (see
+    /// [`change_values`]). Returns how many documents the values were applied to.
     pub async fn bulk_update_document_metadata_for_user(
         &self,
         document_ids: &[Uuid],
         user_id: Uuid,
+        role: UserRole,
         values: &[DocumentMetadataValueInput],
     ) -> Result<usize, MetadataError> {
         let mut tx = self
@@ -375,11 +381,11 @@ impl Database {
             .begin()
             .await
             .map_err(|e| internal("starting bulk metadata update", e))?;
-        let updated = change_values(&mut tx, document_ids, user_id, values).await?;
+        let documents = change_values(&mut tx, document_ids, user_id, role, values).await?;
         tx.commit()
             .await
             .map_err(|e| internal("committing bulk metadata update", e))?;
-        Ok(updated)
+        Ok(documents.len())
     }
 }
 
@@ -430,10 +436,12 @@ async fn read_document_metadata(
     })
 }
 
-/// Sets the listed fields on every listed document of the user; the caller's transaction makes it
-/// all or nothing. A null value clears its field, applicable or not; fields not listed keep their
-/// values. Repeated document ids count once. Returns how many documents the values were applied to.
+/// Sets the listed fields on every listed document the user owns or contributes to through a
+/// shared label; the caller's transaction makes it all or nothing. A null value clears its field,
+/// applicable or not; fields not listed keep their values. Repeated document ids count once.
+/// Returns the locked documents with their owners, in id order.
 ///
+/// Fields may belong to the document's owner or to a shared label; other field ids are refused.
 /// Locks the documents, then the labels of the listed fields, then the fields, each in id order.
 /// The labels come first because deleting a label locks it and then its fields in any order, which
 /// would deadlock with a session already holding one of those fields.
@@ -441,34 +449,61 @@ async fn change_values(
     conn: &mut PgConnection,
     document_ids: &[Uuid],
     user_id: Uuid,
+    role: UserRole,
     values: &[DocumentMetadataValueInput],
-) -> Result<usize, MetadataError> {
+) -> Result<Vec<(Uuid, Uuid)>, MetadataError> {
     validate_value_changes(values)?;
     if document_ids.len() > MAX_BULK_IDS {
         return Err(MetadataError::TooManyDocuments { max: MAX_BULK_IDS });
     }
     if document_ids.is_empty() {
-        return Ok(0);
+        return Ok(Vec::new());
     }
 
     let requested = document_ids.iter().collect::<HashSet<_>>().len();
-    let document_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM documents WHERE id = ANY($1) AND user_id = $2 ORDER BY id FOR UPDATE",
+    // SQL interpolates no user data; values are binds. Administrators contribute to every shared
+    // label, so they may edit metadata of any document carrying a shared label.
+    let documents: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT d.id, d.user_id FROM documents d \
+         WHERE d.id = ANY($1) \
+           AND (d.user_id = $2 \
+                OR EXISTS (SELECT 1 FROM document_labels dl \
+                           JOIN labels l ON l.id = dl.label_id AND l.kind = 'shared' \
+                           JOIN label_grants g ON g.label_id = l.id AND g.role = 'contributor' \
+                           JOIN group_members m ON m.group_id = g.group_id AND m.user_id = $2 \
+                           WHERE dl.document_id = d.id) \
+                OR ($3 AND EXISTS (SELECT 1 FROM document_labels dl \
+                                   JOIN labels l ON l.id = dl.label_id AND l.kind = 'shared' \
+                                   WHERE dl.document_id = d.id))) \
+         ORDER BY d.id FOR UPDATE",
     )
     .bind(document_ids)
     .bind(user_id)
+    .bind(role == UserRole::Admin)
     .fetch_all(&mut *conn)
     .await
     .map_err(|e| internal("locking documents for metadata", e))?;
-    if document_ids.len() != requested {
+    if documents.len() != requested {
         return Err(MetadataError::DocumentNotFound);
     }
     if values.is_empty() {
-        return Ok(0);
+        return Ok(documents);
     }
 
     let field_ids: Vec<Uuid> = values.iter().map(|input| input.field_id).collect();
-    let fields = lock_fields(conn, user_id, &field_ids).await?;
+    let fields = lock_fields(conn, &field_ids).await?;
+    let label_ids: Vec<Uuid> = fields.values().filter_map(|field| field.label_id).collect();
+    let shared_labels: HashSet<Uuid> = if label_ids.is_empty() {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar("SELECT id FROM labels WHERE id = ANY($1) AND kind = 'shared'")
+            .bind(&label_ids)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(|e| internal("checking shared metadata labels", e))?
+            .into_iter()
+            .collect()
+    };
 
     let mut cleared: Vec<Uuid> = Vec::new();
     let mut changed: Vec<(Uuid, NormalizedValue)> = Vec::new();
@@ -476,6 +511,15 @@ async fn change_values(
         let field = fields
             .get(&input.field_id)
             .ok_or(MetadataError::FieldNotFound)?;
+        let allowed = documents.iter().all(|(_, owner_id)| {
+            field.user_id == *owner_id
+                || field
+                    .label_id
+                    .is_some_and(|label_id| shared_labels.contains(&label_id))
+        });
+        if !allowed {
+            return Err(MetadataError::FieldNotFound);
+        }
         if input.value.is_null() {
             cleared.push(field.id);
         } else {
@@ -489,19 +533,20 @@ async fn change_values(
     }
 
     let changed_ids: Vec<Uuid> = changed.iter().map(|(field_id, _)| *field_id).collect();
-    check_fields_apply(conn, &document_ids, &changed_ids).await?;
+    let target_ids: Vec<Uuid> = documents.iter().map(|(id, _)| *id).collect();
+    check_fields_apply(conn, &target_ids, &changed_ids).await?;
 
     sqlx::query("DELETE FROM document_metadata WHERE document_id = ANY($1) AND field_id = ANY($2)")
-        .bind(&document_ids)
+        .bind(&target_ids)
         .bind(&cleared)
         .execute(&mut *conn)
         .await
         .map_err(|e| internal("clearing document metadata", e))?;
 
     for (field_id, value) in &changed {
-        save_value(conn, &document_ids, *field_id, value).await?;
+        save_value(conn, &target_ids, *field_id, value).await?;
     }
-    Ok(document_ids.len())
+    Ok(documents)
 }
 
 /// Locks, in id order, the user's documents whose rows go when a label or metadata field with this
@@ -535,21 +580,19 @@ pub(crate) async fn lock_documents_using(
     Ok(())
 }
 
-/// Locks the labels of the given fields, then the user's fields themselves, and returns those by
-/// id. See [`change_values`] for the order.
+/// Locks the labels of the given fields, then the fields themselves, and returns those by id.
+/// Ownership is checked by [`change_values`] once the documents are known. See [`change_values`]
+/// for the order.
 async fn lock_fields(
     conn: &mut PgConnection,
-    user_id: Uuid,
     field_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, MetadataField>, MetadataError> {
     sqlx::query(
         "SELECT id FROM labels \
-         WHERE (user_id = $2 OR kind = 'shared') \
-           AND id IN (SELECT label_id FROM metadata_fields WHERE id = ANY($1)) \
+         WHERE id IN (SELECT label_id FROM metadata_fields WHERE id = ANY($1)) \
          ORDER BY id FOR KEY SHARE",
     )
     .bind(field_ids)
-    .bind(user_id)
     .execute(&mut *conn)
     .await
     .map_err(|e| internal("locking labels for metadata", e))?;
@@ -557,15 +600,9 @@ async fn lock_fields(
     let fields: Vec<MetadataField> = sqlx::query_as(concat!(
         "SELECT ",
         metadata_field_columns!(),
-        " FROM metadata_fields mf \
-          WHERE mf.id = ANY($1) \
-            AND (mf.user_id = $2 \
-                 OR EXISTS (SELECT 1 FROM labels l \
-                            WHERE l.id = mf.label_id AND l.kind = 'shared')) \
-          ORDER BY mf.id FOR SHARE"
+        " FROM metadata_fields mf WHERE mf.id = ANY($1) ORDER BY mf.id FOR SHARE"
     ))
     .bind(field_ids)
-    .bind(user_id)
     .fetch_all(&mut *conn)
     .await
     .map_err(|e| internal("locking metadata fields", e))?;

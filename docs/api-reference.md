@@ -956,7 +956,7 @@ A group is a named set of accounts an administrator manages; shared labels grant
 
 A metadata field holds one detail about a document, such as a supplier, an amount or whether an invoice is paid. Fields belong to the user who creates them. A field is either general (`label_id` is null) and applies to all of the user's documents, belongs to one of the user's labels and applies only to documents that carry that label, or (created by an administrator) belongs to a [shared label](#labels) and applies to every document that carries it, whoever owns the document.
 
-Anyone who can read a document can read its metadata values. Only the owner of a document can change its values; administrators can read them but do not edit another user's document metadata. Removing a label from a document hides the values of that label's fields until the label is added again. Deleting a label deletes its fields and all their values.
+Anyone who can read a document can read its metadata values. Its owner can change them; on a document shared through a shared label, a `contributor` of one of its shared labels can change all of its applicable metadata values too, while a `viewer` cannot. Administrators can read them, and can edit documents that carry a shared label (they hold the contributor role on every shared label). Removing a label from a document hides the values of that label's fields until the label is added again. Deleting a label deletes its fields and all their values.
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
@@ -966,8 +966,8 @@ Anyone who can read a document can read its metadata values. Only the owner of a
 | `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change, and sending them is a `422 Unprocessable Entity`; a shared-label field only for an administrator |
 | `DELETE /api/metadata/fields/{id}` | user | Delete a field and its values on every document; a shared-label field only for an administrator |
 | `GET /api/metadata/documents/{document_id}` | user | The fields that apply to the document, and its values; any user who can read the document may call it |
-| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document |
-| `POST /api/metadata/bulk/documents` | user | Make the same changes on several documents |
+| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document; the document's owner or a contributor of one of its shared labels |
+| `POST /api/metadata/bulk/documents` | user | Make the same changes on several documents that are owned by the caller or shared through a label it contributes to |
 
 #### Metadata Fields and Values
 

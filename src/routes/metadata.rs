@@ -204,7 +204,7 @@ pub async fn get_document_metadata(
     responses(
         (status = 200, description = "Applicable fields and stored values after the update", body = DocumentMetadataResponse),
         (status = 400, description = "Invalid value or field not applicable; nothing was changed"),
-        (status = 404, description = "Document or metadata field not found; nothing was changed"),
+        (status = 404, description = "Document not found or not editable, or metadata field not found; nothing was changed"),
         (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
 )]
@@ -216,7 +216,12 @@ pub async fn update_document_metadata(
 ) -> Result<Json<DocumentMetadataResponse>, MetadataError> {
     state
         .db
-        .update_document_metadata_for_user(document_id, auth_user.user.id, &payload.values)
+        .update_document_metadata_for_user(
+            document_id,
+            auth_user.user.id,
+            auth_user.user.role,
+            &payload.values,
+        )
         .await
         .map(Json)
 }
@@ -230,7 +235,7 @@ pub async fn update_document_metadata(
     responses(
         (status = 200, description = "Values changed on every listed document", body = BulkUpdateDocumentMetadataResponse),
         (status = 400, description = "Invalid value, field not applicable to every document, or too many documents; nothing was changed"),
-        (status = 404, description = "Document or metadata field not found; nothing was changed"),
+        (status = 404, description = "Document not found or not editable, or metadata field not found; nothing was changed"),
         (status = 422, description = "Body lacks a required field, has an unknown one, or one of the wrong type"),
     )
 )]
@@ -244,6 +249,7 @@ pub async fn bulk_update_document_metadata(
         .bulk_update_document_metadata_for_user(
             &payload.document_ids,
             auth_user.user.id,
+            auth_user.user.role,
             &payload.values,
         )
         .await?;

@@ -208,11 +208,11 @@ metadata.",
     }
 
     #[tool(
-        description = "Change metadata values of one of your documents. Only the fields you list \
-change: a value sets the field, null clears it, and fields not listed keep their values. If any \
-value is refused, nothing changes. A label's field can only be set while the document carries the \
-label; add it with add_document_label first. Use list_metadata_schema for field IDs, types and \
-select options.",
+        description = "Change metadata values of one of your documents, or of a shared document \
+where you are a contributor of one of its shared labels. Only the fields you list change: a value \
+sets the field, null clears it, and fields not listed keep their values. If any value is refused, \
+nothing changes. A label's field can only be set while the document carries the label; add it with \
+add_document_label first. Use list_metadata_schema for field IDs, types and select options.",
         annotations(
             title = "Set Document Metadata",
             read_only_hint = false,
@@ -230,7 +230,7 @@ select options.",
         let metadata = match self
             .state
             .db
-            .update_document_metadata_for_user(p.document_id, user.id, &p.values)
+            .update_document_metadata_for_user(p.document_id, user.id, user.role, &p.values)
             .await
         {
             Ok(metadata) => metadata,
