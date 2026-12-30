@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ocrService } from '../../../services/api';
-import type { LabelData } from '../../labels/Label';
+import { isAssignable, toLabelData, type LabelData } from '../../labels';
 import { categoryOf, ErrorCodes, hasCode, serverMessage } from '../shared/errors';
 
 type NewLabel = Omit<
   LabelData,
-  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count'
+  'id' | 'created_at' | 'updated_at' | 'document_count' | 'source_count' | 'kind' | 'my_role'
 >;
 
 /** Labels and OCR languages to apply to the next uploads. */
@@ -24,7 +24,11 @@ export function useUploadOptions() {
     api
       .get<LabelData[]>('/labels?include_counts=false')
       .then((res) => {
-        if (alive && Array.isArray(res?.data)) setAvailableLabels(res.data);
+        // Uploads can only carry labels the caller may assign: its own and the shared ones it is
+        // a contributor of.
+        if (alive && Array.isArray(res?.data)) {
+          setAvailableLabels(res.data.map(toLabelData).filter(isAssignable));
+        }
       })
       .catch((error) => {
         // Labels are optional for uploading, but say why the picker is empty.
@@ -70,8 +74,9 @@ export function useUploadOptions() {
   const createLabel = async (label: NewLabel): Promise<LabelData> => {
     try {
       const res = await api.post<LabelData>('/labels', label);
-      setAvailableLabels((prev) => [...prev, res.data]);
-      return res.data;
+      const created = toLabelData(res.data);
+      setAvailableLabels((prev) => [...prev, created]);
+      return created;
     } catch (error) {
       if (hasCode(error, ErrorCodes.LABEL_DUPLICATE_NAME))
         throw new Error(

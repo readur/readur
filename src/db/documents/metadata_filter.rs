@@ -72,9 +72,10 @@ fn comparable_types(operand: &NormalizedValue) -> Vec<&'static str> {
     types.iter().map(|field_type| field_type.as_str()).collect()
 }
 
-/// Documents of the field's owner to which the field applies and that have no value equal to
-/// `operand`, or no value at all without one. An operand of another type than the field's is a
-/// mistake that would exclude nothing, so it finds no documents instead of all of them.
+/// Documents to which the field applies and that have no value equal to `operand`, or no value
+/// at all without one. A field belongs to its owner's documents or to a shared label, whose
+/// documents belong to their own users. An operand of another type than the field's is a mistake
+/// that would exclude nothing, so it finds no documents instead of all of them.
 fn push_lacking(
     query: &mut QueryBuilder<Postgres>,
     condition: &MetadataCondition,
@@ -82,7 +83,8 @@ fn push_lacking(
 ) {
     query.push(
         " AND documents.id IN (SELECT d.id FROM metadata_fields mf \
-         JOIN documents d ON d.user_id = mf.user_id",
+         JOIN documents d ON (d.user_id = mf.user_id OR EXISTS ( \
+             SELECT 1 FROM labels l WHERE l.id = mf.label_id AND l.user_id IS NULL))",
     );
     push_field_label_join(query, "d.id");
     query.push(" LEFT JOIN document_metadata dm ON dm.document_id = d.id AND dm.field_id = mf.id");

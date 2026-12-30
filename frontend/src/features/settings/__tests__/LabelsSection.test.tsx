@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LabelsSection from '../labels/LabelsSection';
 import { createMockLabel } from '../../../test/label-test-utils';
-import { apiMock, httpError, ok, renderSettings } from './settingsTestUtils';
+import { apiMock, httpError, ok, plainUser, renderSettings } from './settingsTestUtils';
 
 vi.mock('../../../services/api/client', async () => {
   const { apiMock: client } = await import('./apiMock');
@@ -85,6 +85,39 @@ describe('LabelsSection: initial rendering', () => {
     expect(screen.getByText('Work')).toBeInTheDocument();
     expect(screen.getByText('Personal Project')).toBeInTheDocument();
   });
+
+  it('offers both create buttons to administrators', async () => {
+    render();
+    expect(await screen.findByRole('button', { name: 'Create Label' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create shared label' })).toBeInTheDocument();
+  });
+
+  it.each(['viewer', 'contributor'] as const)(
+    'shows shared labels read-only to %s members',
+    async (role) => {
+      const shared = createMockLabel({
+        id: 'label-shared',
+        name: 'Shared Invoices',
+        kind: 'shared',
+        my_role: role,
+      });
+      apiMock.get.mockResolvedValue(ok([...mockLabels, shared]));
+      renderSettings(<LabelsSection />, { path: '/settings/labels', user: plainUser });
+      const card = (await screen.findByText('Shared Invoices')).closest('li') as HTMLElement;
+      expect(within(card).getByText('Shared')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create shared label' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Edit label Shared Invoices' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Delete label Shared Invoices' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Permissions of Shared Invoices' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit label Important' })).toBeInTheDocument();
+    },
+  );
 });
 
 describe('LabelsSection: error handling', () => {

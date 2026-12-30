@@ -35,7 +35,7 @@ Local authentication provides robust security through multiple layers of protect
 
 Authentication sessions are managed through **JWT Tokens** whose lifetime is set by `JWT_TTL_HOURS` (default 12 hours). Signing out (`POST /api/auth/logout`) revokes all of the user's sessions, and users can change their own password with `POST /api/auth/password`. The system supports **User Registration** for self-service account creation when `ALLOW_REGISTRATION=true` (default `false`); self-registered accounts require administrator approval before they can sign in.
 
-**Password Requirements** can be configured to enforce organizational policies, including minimum length, character complexity, and password history. Additionally, the system implements **Account Lockout** after failed login attempts and supports **Password Recovery** workflows via email.
+**Password Rules**: local passwords must be at least 8 characters and at most 72 bytes (the bcrypt limit). Failed sign-ins are rate-limited per username and address rather than locking the account. There is no configurable password policy, password history or email-based password recovery; an administrator resets a forgotten password from Settings → Users.
 
 #### Creating Local Users:
 
@@ -43,7 +43,7 @@ Authentication sessions are managed through **JWT Tokens** whose lifetime is set
    Administrators can create new user accounts directly through the settings interface. Navigate to Settings → Users (admin access required), then click "Add User" to open the creation form. Enter the new user's username, email address, and initial password, then assign the appropriate role (Admin or User). The system will validate the information and create the account immediately.
 
 2. **Self Registration** (if enabled with `ALLOW_REGISTRATION=true`; disabled by default):
-   New users can create their own accounts by visiting the registration page. They'll need to provide a username, email address, and secure password. Accounts created through self-registration are assigned the User role and are created **disabled**. An administrator approves an account by marking it active in Settings → Users (or `PUT /api/users/{id}` with `{"is_active": true}`); until then the user cannot sign in. Administrators can promote users to Admin later if needed.
+   New users can create their own accounts by visiting the registration page. They'll need to provide a username, email address, and secure password. Accounts created through self-registration are assigned the User role and are created **disabled**. An administrator approves an account by marking it active in Settings → Users (or `PUT /api/users/{id}` with `{"is_active": true}`); until then the user cannot sign in. The role is chosen when an account is created; existing accounts cannot be promoted or demoted through the interface or API.
 
 ### OIDC/SSO Authentication
 
@@ -55,7 +55,7 @@ The OIDC implementation follows industry standards for maximum compatibility. **
 
 **Automatic Discovery** simplifies configuration by reading provider settings from the standard `.well-known/openid-configuration` endpoint, eliminating manual configuration of authorization, token, and userinfo endpoints. The system handles **User Provisioning** seamlessly, automatically creating user accounts on first login with information from the identity provider.
 
-**Identity Linking** ensures users are consistently identified by mapping OIDC identities to local user accounts using the subject claim and issuer URL. **Profile Sync** keeps user information current by updating email addresses and display names from the OIDC provider during each login. The system also supports **Group Mapping** for automatic role assignment and **Custom Claims** for extended user attributes.
+**Identity Linking** ensures users are consistently identified by mapping OIDC identities to local user accounts using the subject claim and issuer URL. The system does not map OIDC groups or custom claims to roles: every new OIDC account gets the `user` role, and roles are not changed by the identity provider.
 
 #### Supported Providers:
 
@@ -101,6 +101,22 @@ See the [OIDC Setup Guide](oidc-setup.md) for detailed configuration instruction
 - Username: from `ADMIN_USERNAME` (default `admin`); email from `ADMIN_EMAIL` (default `<username>@localhost`)
 - Password: `ADMIN_PASSWORD` if set; otherwise generated on first startup and written to `initial-admin-password` in the `.readur` directory inside `UPLOAD_PATH` (`/app/uploads/.readur/initial-admin-password` in Docker, mode `0600`, location configurable with `ADMIN_PASSWORD_FILE`). It is not written to the logs.
 
+## Groups and Shared Labels
+
+Documents are private to their owner unless they carry a **shared label** (a category). Only administrators create shared labels and manage who may use them.
+
+- **Groups** are named sets of accounts, managed in Settings → Groups by an administrator. Adding or removing an account from a group changes what that account can see at once.
+- A shared label **grants a role to a group**:
+  - `viewer`: members see the label and every document that carries it. They can read, download, search and comment on those documents, and nothing else.
+  - `contributor`: members may also put the label on their own documents, which shares those documents with the other members of the granted groups, and edit all custom metadata of documents shared through their labels.
+- Putting a shared label on a document is what shares it. Removing the label takes the document out of the groups' view again, unless another shared label keeps it visible. Deleting a shared label, a group or a grant revokes access the same way.
+- A document's owner keeps every right over it: editing, re-running OCR, public share links and deletion stay with the owner (and administrators); custom metadata can also be edited by a contributor of a shared label on the document. A viewer of a shared document cannot change or delete it.
+- Personal labels are unchanged: they belong to one user and nobody else sees them.
+- Members of a granted group see their shared labels and metadata fields read-only in Settings → Labels and Settings → Document metadata; only administrators manage shared labels, grants and their metadata fields.
+- Metadata fields scoped to a shared label are defined by administrators in Settings → Document metadata and apply to every document carrying the label. Document owners fill in their values on their own documents; contributors can also edit the metadata of documents shared through their shared labels; viewers read it.
+
+Administrators manage shared labels and their grants in Settings → Labels, together with their personal labels. The REST API is described in the [API reference](api-reference.md#labels) and [Groups](api-reference.md#groups).
+
 ## Admin User Management
 
 ### Accessing User Management
@@ -126,13 +142,9 @@ See the [OIDC Setup Guide](oidc-setup.md) for detailed configuration instruction
 
 #### Modifying Users
 
-#### Modifying Users
+**Edit** on a user row opens the dialog to change its username or email address, or to set a new password. The switch in the same row activates or deactivates the account: a deactivated account cannot sign in by any method. Changing the password or deactivating an account signs that user out of every existing session.
 
-To modify existing user accounts, first **Find the user** in the user list using the search function or scrolling through the user table. The interface supports filtering by role, authentication type, or activity status to quickly locate specific users.
-
-**Click "Edit"** on the user row or select the user to open the modification interface. Here you can **Update information** including email addresses for communication, reset passwords when users forget credentials, modify roles to grant or revoke administrative privileges, and update usernames if organizational standards change.
-
-Once you've made the necessary changes, **Save changes** to apply them immediately. The system will validate all modifications and update any active sessions if security-relevant changes were made. Note that some changes, like role modifications, may require the affected user to log out and back in to take full effect.
+Role changes and filters on the user list are not supported.
 
 #### Deleting Users
 
@@ -156,11 +168,9 @@ Once you've made the necessary changes, **Save changes** to apply them immediate
 
 The user management interface shows:
 - **Username and Email**: Primary identification
-- **Role**: Current role assignment
 - **Created Date**: Account creation timestamp
-- **Last Login**: Recent activity indicator
-- **Auth Provider**: Local or OIDC authentication method
-- **Status**: Active/disabled status (future feature)
+- **Status**: Active or disabled, with the switch that changes it and an Admin tag for administrators
+- **Watch Directory**: When per-user watch directories are enabled
 
 ## User Settings and Preferences
 
@@ -297,9 +307,9 @@ This results in near-immediate access to Readur, often taking just seconds from 
 
 OIDC authentication streamlines user provisioning through intelligent claim mapping. The **Username** is automatically derived from the OIDC `preferred_username` claim when available, falling back to the `sub` claim if needed, ensuring unique identification even when preferred usernames aren't provided.
 
-The system extracts the user's **Email** from the standard `email` claim, using this for notifications and account recovery if needed. New OIDC users receive the default **Role** of "User" for security, though administrators can promote trusted users to admin roles after their initial login.
+The system extracts the user's **Email** from the standard `email` claim. New OIDC users receive the default **Role** of "User" for security; roles are not synchronised from the directory.
 
-Accounts are clearly marked with **Auth Provider** as "OIDC" in the user management interface, helping administrators distinguish between local and federated accounts. The system also captures **Display Name** from the `name` claim, stores the **OIDC Issuer** for multi-provider support, and maintains **Last Login** timestamps for security auditing.
+The API reports each account's **Auth Provider** (`local` or `oidc`), and the external identity is stored as the **OIDC Subject** with its **OIDC Issuer**.
 
 **Identity Mapping:**
 - **OIDC Subject**: Unique identifier from identity provider
@@ -314,9 +324,9 @@ Readur supports both local and OIDC users in the same installation:
 
 Readur's flexible authentication system supports both local and OIDC users simultaneously, providing operational flexibility. **Local Admin Accounts** remain available for initial system setup, emergency access when OIDC providers are unavailable, and system maintenance tasks that might require authentication during provider outages.
 
-**OIDC User Accounts** serve regular enterprise users, providing seamless integration with corporate identity management, centralized password policies, and automatic deprovisioning when users leave the organization. This dual approach ensures business continuity while leveraging enterprise authentication.
+**OIDC User Accounts** serve regular enterprise users, providing seamless integration with corporate identity management and centralized password policies. Administrators can disable an account, which also blocks its OIDC sign-in. This dual approach ensures business continuity while leveraging enterprise authentication.
 
-**Role Management** works identically for both authentication types - administrators can promote OIDC users to admin roles just as easily as local users, ensuring organizational flexibility. The planned **Account Linking** feature will allow users to associate local and OIDC identities, enabling authentication fallback and migration scenarios. The system also maintains **Audit Trails** for both authentication types and supports **Conditional Access** policies based on authentication method.
+**Roles** are chosen when an account is created, for both authentication types. `OIDC_LINK_EXISTING_BY_EMAIL` controls whether an existing account whose verified email matches the OIDC identity is linked at first OIDC login. Group-based role mapping, conditional access policies and a built-in audit trail are not implemented; shared label access is controlled separately through groups and grants (see [Groups and Shared Labels](#groups-and-shared-labels)).
 
 ### OIDC Configuration
 
@@ -338,11 +348,11 @@ Protecting local accounts requires disciplined password management practices. **
 
 **Token Management:**
 
-JWT tokens require careful handling to maintain security while providing smooth user experiences. **Secure Storage** in browser localStorage provides a balance between security and usability, with tokens encrypted and accessible only to the application domain, though consider sessionStorage for higher security environments.
+Sign-in returns a JWT that the frontend keeps in `localStorage` and sends as `Authorization: Bearer`. The token is not encrypted by Readur.
 
-**Automatic Expiration** after 24 hours limits the exposure window if tokens are compromised, forcing regular re-authentication while avoiding excessive login prompts. The system validates expiration on every request, immediately rejecting expired tokens.
+**Automatic Expiration** follows `JWT_TTL_HOURS` (12 by default, up to 30 days) and is checked on every request. Signing out, changing a password or deactivating the account bumps the user's `token_version`, which invalidates every session token already issued. There are no refresh tokens or per-device sessions.
 
-**Secure Transmission** over HTTPS is mandatory for production deployments, preventing token interception during network transmission. The system refuses to send tokens over unencrypted connections. Planned **Token Rotation** will implement refresh tokens for seamless session extension without re-authentication, reducing user friction while maintaining security. The system also implements **Token Revocation** capabilities and **Jti Tracking** to prevent token replay attacks.
+**Secure Transmission** over HTTPS is recommended for production deployments. Tokens are signed with `JWT_SECRET` or the signing key stored in the database (see `readur rotate-jwt-secret`).
 
 ### Access Control
 
@@ -366,13 +376,7 @@ Secure OIDC integration requires careful attention to configuration details. **U
 
 ### Monitoring and Auditing
 
-**Access Monitoring:**
-
-Comprehensive monitoring helps detect and respond to security incidents quickly. **Login Tracking** captures both successful and failed authentication attempts, including timestamp, IP address, and authentication method, helping identify brute force attacks or compromised credentials.
-
-**Role Changes** require special attention - audit all administrator role assignments and revocations, including who made the change and when. Set up alerts for unexpected privilege escalations or role modifications outside normal business hours.
-
-**Account Activity** monitoring tracks document access patterns to identify unusual behavior such as mass downloads, access from unexpected locations, or activity outside normal working hours. **Security Events** logging captures all authentication and authorization events in a tamper-resistant audit trail. This includes password changes, token generation, permission checks, and access denials. Additionally, implement **Geo-location Tracking** for access anomalies and **Session Analytics** for concurrent login detection.
+Readur logs its own events to stdout through `tracing` (failed sign-ins, rate limits, sync and OCR activity), filtered with `RUST_LOG`; the Prometheus endpoint exposes service metrics. There is no built-in audit trail of administrative actions or document access. Complement the application logs with the reverse proxy's access log, and restrict who can reach the metrics endpoints.
 
 ## Troubleshooting
 
@@ -387,7 +391,7 @@ Resolving local login issues requires systematic troubleshooting. First, **Verif
 
 **Account existence** should be confirmed in the user management interface - search for the user by email or username to ensure the account was created successfully and hasn't been accidentally deleted. Check if the username format matches system requirements.
 
-**Password reset** by an administrator can resolve forgotten password issues quickly. Admins should generate a temporary password and require the user to change it on next login. For **Account status**, verify the account is active and not locked due to failed login attempts or administrative action. Check login attempt logs for specific error messages. Also verify **Database Connectivity** isn't causing authentication failures and check if **Case Sensitivity** in usernames is causing issues.
+**Password reset** by an administrator can resolve forgotten password issues quickly (Settings → Users → Edit). For **Account status**, verify the account is active: failed sign-ins are rate-limited for a short time rather than locking the account. Also verify **Database Connectivity** isn't causing authentication failures and check if **Case Sensitivity** in usernames is causing issues.
 
 #### OIDC Login Problems
 
@@ -442,22 +446,20 @@ When user settings fail to save, investigate both client and server-side issues.
 **Symptom**: User reports missing functionality
 **Solutions**:
 
-Feature access issues typically stem from permission misconfigurations or incomplete role updates. **Check user role** in the user management interface to verify the correct role is assigned. Sometimes display issues show the wrong role while the database has the correct value - check both the UI and database directly.
+Feature access issues typically stem from the account's role or from what is shared with it. **Check user role** in the user management interface to verify the correct role is assigned.
 
-**Permission scope** varies by role - confirm the specific feature is actually available to the user's assigned role by reviewing the role permission matrix. Some features might require additional flags beyond base role assignment. Check if custom permissions have been configured that override default role permissions.
-
-**Session refresh** is often necessary after role changes because JWT tokens contain role information that isn't updated until re-authentication. Have the user log out completely and log back in to receive a fresh token with updated permissions. **Feature availability** at the system level should be verified - ensure the feature isn't disabled globally in configuration, check if it requires additional licensing or modules, and verify any feature flags are properly set. Also investigate **Caching Issues** that might show outdated permissions and check **Group Memberships** if using group-based permissions.
+A `user` reads its own documents and the ones that carry a shared label one of its groups has a grant on; it changes only its own documents. Check **Group membership and label grants** in Settings → Groups and Settings → Labels (see [Groups and Shared Labels](#groups-and-shared-labels)) when a user misses a document or a category. **Feature availability** at the system level should be verified — ensure the feature isn't disabled in configuration (for example per-user watch directories, MCP, local sources).
 
 #### Admin Access Problems
 
 **Symptom**: Admin cannot access management features
 **Solutions**:
 
-Admin access problems require careful verification of authentication and authorization chains. **Role verification** should start by confirming the Admin role in the user management interface, but also check the database directly to ensure there's no display discrepancy. Verify the role wasn't accidentally changed by reviewing audit logs.
+Admin access problems require careful verification of authentication and authorization chains. **Role verification** should start by confirming the Admin role in the user management interface; a role cannot be changed after the account is created, so a missing Admin role means a different account is needed. Verify no administrator disabled the account.
 
-**Token validity** is crucial for admin access - decode the JWT token (using jwt.io or similar tools) to ensure it contains the correct role claim. Check if the token was issued before a role change and still contains old permissions. Verify the token hasn't been tampered with by validating its signature.
+**Token validity** is crucial for admin access - decode the JWT token (using jwt.io or similar tools) to check its expiry and signature. The user's role and active status are read from the database on every request, so a still-valid token stops working as soon as the account is deactivated or its sessions are revoked.
 
-**Database consistency** between the user's role and what's being authorized should be verified by checking for any pending database migrations that might affect permissions, ensuring role foreign keys are properly set, and confirming there are no orphaned permission records. A **Login refresh** often resolves token-related issues - have the user completely log out (clearing all sessions), clear browser storage to remove stale tokens, then log in fresh to receive updated credentials. Additionally, check **Permission Inheritance** and verify **Role Hierarchies** are properly configured.
+**Database consistency** between the user's role and what's being authorized should be verified by checking for any pending database migrations that might affect permissions. A **Login refresh** often resolves token-related issues - have the user completely log out (clearing all sessions), clear browser storage to remove stale tokens, then log in fresh to receive updated credentials.
 
 ### Performance Issues
 

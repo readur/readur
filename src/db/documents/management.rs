@@ -2,7 +2,7 @@ use anyhow::Result;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
-use super::helpers::{apply_role_based_filter, map_row_to_document};
+use super::helpers::{apply_document_visibility, map_row_to_document};
 use super::metadata_filter::{push_field_label_join, FIELD_APPLIES};
 use crate::db::Database;
 use crate::models::label::Label;
@@ -11,20 +11,15 @@ use crate::models::{
 };
 
 impl Database {
-    /// Gets labels for a specific document
-    pub async fn get_document_labels(&self, document_id: Uuid) -> Result<Vec<Label>> {
-        let rows = sqlx::query_as::<_, Label>(crate::db::labels::DOCUMENT_LABELS_SQL)
-            .bind(document_id)
-            .fetch_all(&self.pool)
-            .await?;
-
-        Ok(rows)
-    }
-
-    /// Gets labels for multiple documents in batch
+    /// Gets labels for multiple documents in batch, as `viewer_id` may see them: all of them for
+    /// the documents it owns and for an administrator, otherwise only the shared labels one of its
+    /// groups has a grant on. A personal label of a document's owner is never shown to anyone
+    /// else.
     pub async fn get_labels_for_documents(
         &self,
         document_ids: &[Uuid],
+        viewer_id: Uuid,
+        viewer_role: UserRole,
     ) -> Result<Vec<(Uuid, Vec<Label>)>> {
         if document_ids.is_empty() {
             return Ok(Vec::new());
@@ -32,14 +27,21 @@ impl Database {
 
         let rows = sqlx::query(
             r#"
-            SELECT dl.document_id, l.id as label_id, l.user_id, l.name, l.color, l.created_at, l.updated_at
+            SELECT dl.document_id, l.id as label_id, l.user_id, l.name, l.color, l.kind, l.created_at, l.updated_at
             FROM labels l
             JOIN document_labels dl ON l.id = dl.label_id
+            JOIN documents d ON d.id = dl.document_id
             WHERE dl.document_id = ANY($1)
+              AND ($3 OR d.user_id = $2 OR (l.kind = 'shared' AND EXISTS (
+                    SELECT 1 FROM label_grants g
+                    JOIN group_members m ON m.group_id = g.group_id
+                    WHERE g.label_id = l.id AND m.user_id = $2)))
             ORDER BY dl.document_id, l.name
             "#
         )
         .bind(document_ids)
+        .bind(viewer_id)
+        .bind(viewer_role == UserRole::Admin)
         .fetch_all(&self.pool)
         .await?;
 
@@ -59,6 +61,10 @@ impl Database {
                 icon: None,
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
+                kind: row
+                    .get::<String, _>("kind")
+                    .try_into()
+                    .unwrap_or(crate::models::label::LabelKind::Personal),
                 document_count: 0,
                 source_count: 0,
             };
@@ -164,7 +170,7 @@ impl Database {
             "SELECT mime_type as value, COUNT(*) as count FROM documents WHERE 1=1",
         );
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_visibility(&mut query, user_id, user_role);
         query.push(" GROUP BY mime_type ORDER BY count DESC, mime_type");
 
         let rows = query.build().fetch_all(&self.pool).await?;
@@ -178,13 +184,13 @@ impl Database {
             .collect())
     }
 
-    /// The caller's `select` and `boolean` metadata fields with the values in use, counting only
-    /// documents a field applies to. Fields have values on their owner's documents only, so this
-    /// needs no role. Free-form fields (text, number, date) are left out: their values are
-    /// unbounded.
+    /// The caller's `select` and `boolean` metadata fields, plus those of shared labels, with the
+    /// values in use on documents the caller can see, counting only documents a field applies to.
+    /// Free-form fields (text, number, date) are left out: their values are unbounded.
     pub async fn get_metadata_field_facets(
         &self,
         user_id: Uuid,
+        role: UserRole,
     ) -> Result<Vec<MetadataFieldFacet>> {
         let mut query = QueryBuilder::<Postgres>::new(
             "SELECT mf.id AS field_id, mf.name AS field_name, mf.field_type AS field_type, \
@@ -193,12 +199,15 @@ impl Database {
                     COUNT(*) AS count \
              FROM metadata_fields mf \
              JOIN document_metadata dm ON dm.field_id = mf.id \
+             JOIN documents ON documents.id = dm.document_id \
              LEFT JOIN labels l ON l.id = mf.label_id",
         );
         push_field_label_join(&mut query, "dm.document_id");
-        query.push(" WHERE mf.user_id = ").push_bind(user_id);
+        apply_document_visibility(&mut query, user_id, role);
         query
-            .push(" AND mf.field_type IN ('select', 'boolean') AND ")
+            .push(" WHERE (mf.user_id = ")
+            .push_bind(user_id)
+            .push(" OR l.kind = 'shared') AND mf.field_type IN ('select', 'boolean') AND ")
             .push(FIELD_APPLIES);
         query.push(
             " GROUP BY mf.id, mf.name, mf.field_type, mf.label_id, l.name, \

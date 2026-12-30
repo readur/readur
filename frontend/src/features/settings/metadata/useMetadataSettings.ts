@@ -38,6 +38,7 @@ export function useMetadataSettings() {
           t('metadata.errors.invalidData', 'Received invalid data format from server'),
         );
       }
+      // Shared labels are listed to their members; only administrators may manage their fields.
       return { labels: labels.data, fields: fields.data };
     } catch (err) {
       throw new Error(

@@ -33,6 +33,7 @@ const PUBLIC_PREFIXES: &[&str] = &["/api/public/shared/"];
 const REVIEWED_MOUNTS: &[&str] = &[
     "/api/auth",
     "/api/documents",
+    "/api/groups",
     "/api/ignored/files",
     "/api/labels",
     "/api/metadata",

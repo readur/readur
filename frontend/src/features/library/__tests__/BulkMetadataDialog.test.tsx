@@ -5,19 +5,21 @@ import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import '../../../test/test-utils';
 import type { MetadataField, MetadataFieldType } from '../../../types/generated';
+import { AuthContext } from '../../../contexts/AuthContext';
 import { ToastProvider } from '../../../ui';
-import { toLabelData } from '../../labels';
+import { toLabelData, type LabelData } from '../../labels';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
 import { BulkActions } from '../BulkActions';
 import { toRow, type LibraryRow } from '../data';
 import type { MetadataFieldsLoader } from '../MetadataFieldsState';
-import { LABELS, doc, loadedFields } from './serviceMocks';
+import { LABELS, doc, label, loadedFields } from './serviceMocks';
 
 const bulkUpdate = vi.hoisted(() => vi.fn());
+const getDocumentMetadata = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../services/api', async () => ({
   ...(await import('./serviceMocks')).apiModule(),
-  metadataService: { bulkUpdateDocumentMetadata: bulkUpdate },
+  metadataService: { bulkUpdateDocumentMetadata: bulkUpdate, getDocumentMetadata },
 }));
 vi.mock('../../../services/api/labels', async () =>
   (await import('./serviceMocks')).labelsModule(),
@@ -59,7 +61,7 @@ const ROWS = [
 ];
 
 const HIDDEN_FIELDS =
-  'A label’s fields are offered only when every selected document has that label.';
+  'Fields are offered only when they apply to every selected document.';
 const VALUE_REQUIRED = 'Enter a value. To remove the current one, choose “Clear the value”.';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -67,18 +69,32 @@ type User = ReturnType<typeof userEvent.setup>;
 const onChanged = vi.fn();
 const onClear = vi.fn();
 
-function ui(metadataFields: MetadataFieldsLoader, selected: LibraryRow[]) {
+const auth = {
+  user: { id: 'u1', username: 'ada', email: 'ada@example.com', role: 'user' as const },
+  loading: false,
+  login: async () => {},
+  register: async () => {},
+  logout: () => {},
+};
+
+function ui(
+  metadataFields: MetadataFieldsLoader,
+  selected: LibraryRow[],
+  availableLabels: LabelData[] = LABELS.map(toLabelData),
+) {
   return (
     <I18nextProvider i18n={i18n}>
       <ToastProvider>
-        <BulkActions
-          selected={selected}
-          onClear={onClear}
-          availableLabels={LABELS.map(toLabelData)}
-          onLabelCreated={() => undefined}
-          metadataFields={metadataFields}
-          onChanged={onChanged}
-        />
+        <AuthContext.Provider value={auth}>
+          <BulkActions
+            selected={selected}
+            onClear={onClear}
+            availableLabels={availableLabels}
+            onLabelCreated={() => undefined}
+            metadataFields={metadataFields}
+            onChanged={onChanged}
+          />
+        </AuthContext.Provider>
       </ToastProvider>
     </I18nextProvider>
   );
@@ -160,6 +176,28 @@ describe('Editing metadata of several documents', () => {
     view.rerender(ui(loadedFields(FIELDS), ROWS));
     await chooseField(user, dialog, 'Paid');
     expect(within(dialog).getByRole('button', { name: 'Set Paid on 2 documents' })).toBeEnabled();
+  });
+
+  test('offers the fields valid for another owner’s shared document', async () => {
+    const user = userEvent.setup();
+    const shared = {
+      ...label('l-shared', 'Invoices', { kind: 'shared', user_id: null }),
+      my_role: 'contributor' as const,
+    };
+    const ownerField = field('f-owner', 'Contract', 'text');
+    const foreignRow = toRow(
+      doc('d-shared', 'shared.pdf', { user_id: 'u2', username: 'bob', labels: [shared] }),
+    );
+    getDocumentMetadata.mockResolvedValue({
+      data: { document_id: 'd-shared', fields: [ownerField], values: [] },
+    });
+    render(ui(loadedFields(FIELDS), [foreignRow], [toLabelData(shared)]));
+    await user.click(screen.getByRole('button', { name: 'Edit metadata' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit metadata of 1 document' });
+    await chooseField(user, dialog, 'Contract');
+    expect(getDocumentMetadata).toHaveBeenCalledWith('d-shared');
+    expect(screen.queryByRole('option', { name: 'Paid' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Set Contract on 1 document' })).toBeEnabled();
   });
 
   test('says nothing about missing fields when all are offered', async () => {

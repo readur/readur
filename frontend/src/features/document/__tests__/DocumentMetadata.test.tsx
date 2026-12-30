@@ -90,6 +90,59 @@ beforeEach(() => {
 });
 
 describe('document metadata editor', () => {
+  it('shows a document shared with the caller read-only', async () => {
+    load(
+      metadata({
+        fields: [generalField, invoiceNumber],
+        values: [{ field_id: 'f1', value: 'ACME' }],
+      }),
+    );
+    m.documentService.getById.mockResolvedValue({
+      data: makeDocument({ user_id: 'someone-else' }),
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    expect(within(section).getByText('ACME')).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it('lets a contributor edit the metadata of a shared document', async () => {
+    const sharedLabel = {
+      id: 'l-shared',
+      user_id: null,
+      name: 'Invoices',
+      description: null,
+      color: '#0969da',
+      background_color: null,
+      icon: null,
+      created_at: '',
+      updated_at: '',
+      kind: 'shared' as const,
+      document_count: 0,
+      source_count: 0,
+    };
+    load(
+      metadata({
+        fields: [generalField],
+        values: [{ field_id: 'f1', value: 'ACME' }],
+      }),
+    );
+    m.documentService.getById.mockResolvedValue({
+      data: makeDocument({ user_id: 'someone-else' }),
+    });
+    m.labelService.getDocumentLabels.mockResolvedValue({ data: [sharedLabel] });
+    m.labelService.list.mockResolvedValue({
+      data: [{ ...sharedLabel, my_role: 'contributor' as const }],
+    });
+    const user = userEvent.setup();
+    const section = await openMetadataTab(user);
+    const supplier = textbox(section, 'Proveedor');
+    await user.clear(supplier);
+    await user.type(supplier, 'ACME SL');
+    await user.click(saveButton(section));
+    await waitFor(() => expect(sent()).toEqual([[{ field_id: 'f1', value: 'ACME SL' }]]));
+  });
+
   it('sends only the edited fields, typed, and tells the filters', async () => {
     const fields = [generalField, invoiceNumber, amount, currency];
     load(

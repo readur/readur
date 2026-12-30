@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChangeTag as Tag, StatusMark, Tooltip, TooltipTrigger } from '../../ui';
+import { AuthContext } from '../../contexts/AuthContext';
 import { useShownLit } from '../board/litStore';
 import { litTagOf } from '../board/litTag';
 import { DocumentThumbnail } from '../document/DocumentThumbnail';
@@ -22,6 +23,11 @@ export function ChangeTag({ id }: { id: string }) {
 }
 
 export function NameCell({ row }: { row: LibraryRow }) {
+  const { t } = useTranslation();
+  // The context is optional here: a row renders in tests and previews without a session.
+  const user = useContext(AuthContext)?.user;
+  // A document shared through a shared label belongs to someone else.
+  const shared = Boolean(row.user_id && user && row.user_id !== user.id);
   return (
     <span className={styles.nameCell}>
       <span className={styles.thumb}>
@@ -29,6 +35,13 @@ export function NameCell({ row }: { row: LibraryRow }) {
       </span>
       <span className={styles.name}>{displayName(row)}</span>
       <ChangeTag id={row.id} />
+      {shared ? (
+        <span className={styles.owner}>
+          {row.username
+            ? t('library.sharedBy', { name: row.username, defaultValue: 'Shared by {{name}}' })
+            : t('library.sharedWithYou', 'Shared with you')}
+        </span>
+      ) : null}
     </span>
   );
 }

@@ -12,6 +12,7 @@ Most route handlers return `Result<_, SomeError>`, where `SomeError` is one of t
 | `UserError` | `src/errors/user.rs` | `src/routes/users.rs` |
 | `SourceError` | `src/errors/source.rs` | `src/routes/sources/`, source error tracking, WebDAV sync |
 | `LabelError` | `src/errors/label.rs` | `src/routes/labels.rs`, MCP label tools |
+| `GroupError` | `src/errors/group.rs` | `src/routes/groups.rs` |
 | `MetadataError` | `src/errors/metadata.rs` | `src/routes/metadata.rs`, MCP metadata tools |
 | `SettingsError` | `src/errors/settings.rs` | `src/routes/settings.rs` |
 | `SearchError` | `src/errors/search.rs` | `src/routes/search.rs`, `src/services/search.rs`, MCP search tool |
@@ -164,6 +165,22 @@ The complete list, taken from the `error_code` and `status_code` implementations
 | `LABEL_DELETE_RESTRICTED` | 409 |
 | `LABEL_INVALID_ASSIGNMENT` | 400 |
 | `LABEL_RESERVED_NAME` | 409 |
+| `LABEL_SHARED_ADMIN_ONLY` | 403 |
+| `LABEL_GRANT_REQUIRED` | 403 |
+| `LABEL_GRANT_INVALID_ROLE` | 400 |
+| `LABEL_GRANT_GROUP_NOT_FOUND` | 404 |
+
+### GroupError (`src/errors/group.rs`)
+
+| Code | HTTP status |
+|------|-------------|
+| `GROUP_NOT_FOUND` | 404 |
+| `GROUP_NOT_FOUND_BY_ID` | 404 |
+| `GROUP_DUPLICATE_NAME` | 409 |
+| `GROUP_INVALID_NAME` | 400 |
+| `GROUP_DESCRIPTION_TOO_LONG` | 400 |
+| `GROUP_USER_NOT_FOUND` | 404 |
+| `GROUP_INTERNAL_ERROR` | 500 |
 
 ### MetadataError (`src/errors/metadata.rs`)
 

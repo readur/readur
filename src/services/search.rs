@@ -55,7 +55,7 @@ pub async fn run_basic_search(
 
     state
         .db
-        .attach_labels_to_search_results(&mut documents)
+        .attach_labels_to_search_results(&mut documents, user.id, user.role)
         .await
         .map_err(|e| SearchError::index_unavailable(format!("Loading labels failed: {}", e)))?;
 
@@ -197,16 +197,19 @@ fn generate_search_suggestions(query: &str) -> Vec<String> {
     suggestions.into_iter().take(3).collect()
 }
 
-/// MIME type and tag facets for the documents `user` can see, and value facets of the user's own
-/// metadata fields. Shared by `GET /api/search/facets` and the MCP `get_search_facets`
-/// tool.
+/// MIME type and tag facets for the documents `user` can see, and value facets of the metadata
+/// fields of the user and its shared labels. Shared by `GET /api/search/facets` and the MCP
+/// `get_search_facets` tool.
 pub async fn load_search_facets(
     state: &AppState,
     user: &User,
 ) -> anyhow::Result<SearchFacetsResponse> {
     let mime_types = state.db.get_mime_type_facets(user.id, user.role).await?;
     let tags = state.db.get_tag_facets(user.id, user.role).await?;
-    let metadata_fields = state.db.get_metadata_field_facets(user.id).await?;
+    let metadata_fields = state
+        .db
+        .get_metadata_field_facets(user.id, user.role)
+        .await?;
     Ok(SearchFacetsResponse {
         mime_types,
         tags,

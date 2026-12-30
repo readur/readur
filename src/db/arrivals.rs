@@ -19,7 +19,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
-use super::documents::apply_role_based_filter;
+use super::documents::apply_document_ownership;
 use super::Database;
 use crate::models::{DayCount, SourceArrivals, UserRole, UPLOAD_LANE_KEY, WATCH_LANE_KEY};
 
@@ -218,7 +218,7 @@ impl Database {
              FROM documents WHERE created_at >= ",
         );
         query.push_bind(since);
-        apply_role_based_filter(&mut query, user_id, role);
+        apply_document_ownership(&mut query, user_id, role);
         query.push(" GROUP BY 1, 2, 3");
         let rows = query.build().fetch_all(&self.pool).await?;
         Ok(rows

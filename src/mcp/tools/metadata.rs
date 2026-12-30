@@ -148,13 +148,13 @@ get_document_metadata, set_document_metadata, list_documents and search filters.
         let labels = self
             .state
             .db
-            .list_labels(user.id, true)
+            .list_labels(user.id, true, user.role)
             .await
             .map_err(|e| format::internal("list labels for metadata", e))?;
         let fields = self
             .state
             .db
-            .list_metadata_fields(user.id)
+            .list_metadata_fields(user.id, user.role)
             .await
             .map_err(|e| format::internal("list metadata fields", e))?;
         let text = describe_schema(&labels, &fields);
@@ -169,7 +169,7 @@ get_document_metadata, set_document_metadata, list_documents and search filters.
 
     #[tool(
         description = "Get one document's custom metadata: the metadata fields that apply to its \
-labels (plus general fields) and its stored values. Administrators can read any document's \
+labels (plus general fields) and its stored values. Anyone who can read the document can read its \
 metadata.",
         annotations(
             title = "Get Document Metadata",
@@ -208,11 +208,11 @@ metadata.",
     }
 
     #[tool(
-        description = "Change metadata values of one of your documents. Only the fields you list \
-change: a value sets the field, null clears it, and fields not listed keep their values. If any \
-value is refused, nothing changes. A label's field can only be set while the document carries the \
-label; add it with add_document_label first. Use list_metadata_schema for field IDs, types and \
-select options.",
+        description = "Change metadata values of one of your documents, or of a shared document \
+where you are a contributor of one of its shared labels. Only the fields you list change: a value \
+sets the field, null clears it, and fields not listed keep their values. If any value is refused, \
+nothing changes. A label's field can only be set while the document carries the label; add it with \
+add_document_label first. Use list_metadata_schema for field IDs, types and select options.",
         annotations(
             title = "Set Document Metadata",
             read_only_hint = false,
@@ -230,7 +230,7 @@ select options.",
         let metadata = match self
             .state
             .db
-            .update_document_metadata_for_user(p.document_id, user.id, &p.values)
+            .update_document_metadata_for_user(p.document_id, user.id, user.role, &p.values)
             .await
         {
             Ok(metadata) => metadata,
@@ -270,7 +270,7 @@ mod tests {
     fn applicable_fields_without_a_value_are_named() {
         let field = |name: &str, field_type| MetadataField {
             id: Uuid::new_v4(),
-            user_id: Uuid::nil(),
+            user_id: Some(Uuid::nil()),
             label_id: None,
             name: name.to_string(),
             description: None,

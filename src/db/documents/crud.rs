@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use crate::models::{Document, DocumentFilters, DocumentSortField, SortOrder, UserRole};
 use super::helpers::{
-    apply_document_filters, apply_pagination, apply_role_based_filter, apply_sort, map_row_to_document,
+    apply_document_filters, apply_document_ownership, apply_document_visibility,
+    apply_pagination, apply_sort, map_row_to_document,
     map_row_to_document_with_progress, DocumentWithProgress, DOCUMENT_FIELDS, OCR_PROGRESS_FIELDS,
     OCR_PROGRESS_JOIN,
 };
@@ -61,14 +62,34 @@ impl Database {
         Ok(map_row_to_document(&row))
     }
 
-    /// Retrieves a document by ID with role-based access control
+    /// Retrieves a document by ID the caller may read: its own, one shared with one of its groups,
+    /// or any for an administrator.
     pub async fn get_document_by_id(&self, document_id: Uuid, user_id: Uuid, user_role: UserRole) -> Result<Option<Document>> {
         let mut query = QueryBuilder::<Postgres>::new("SELECT ");
         query.push(DOCUMENT_FIELDS);
         query.push(" FROM documents WHERE id = ");
         query.push_bind(document_id);
-        
-        apply_role_based_filter(&mut query, user_id, user_role);
+
+        apply_document_visibility(&mut query, user_id, user_role);
+
+        let row = query
+            .build()
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(row.map(|r| map_row_to_document(&r)))
+    }
+
+    /// Retrieves a document by ID the caller may change: its own, or any for an administrator.
+    /// Reading a document never implies the right to change it, so every write path uses this
+    /// instead of [`Database::get_document_by_id`].
+    pub async fn get_owned_document_by_id(&self, document_id: Uuid, user_id: Uuid, user_role: UserRole) -> Result<Option<Document>> {
+        let mut query = QueryBuilder::<Postgres>::new("SELECT ");
+        query.push(DOCUMENT_FIELDS);
+        query.push(" FROM documents WHERE id = ");
+        query.push_bind(document_id);
+
+        apply_document_ownership(&mut query, user_id, user_role);
 
         let row = query
             .build()
@@ -113,8 +134,8 @@ impl Database {
         query.push(OCR_PROGRESS_JOIN);
         query.push(" WHERE 1=1");
 
-        apply_role_based_filter(&mut query, user_id, user_role);
-        apply_document_filters(&mut query, filters);
+        apply_document_visibility(&mut query, user_id, user_role);
+        apply_document_filters(&mut query, filters, user_id);
         apply_sort(&mut query, sort, order, false);
         apply_pagination(&mut query, limit, offset);
 

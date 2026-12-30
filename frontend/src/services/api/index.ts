@@ -23,6 +23,7 @@ export * from './sharedLinks';
 export * from './comments';
 export * from './apiKeys';
 export * from './labels';
+export * from './groups';
 export * from './metadata';
 export * from './ignoredFiles';
 export * from './types';

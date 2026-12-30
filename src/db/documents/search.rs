@@ -4,7 +4,7 @@ use sqlx::{PgConnection, Postgres, QueryBuilder, Row, Transaction};
 use uuid::Uuid;
 
 use super::helpers::{
-    apply_document_filters, apply_pagination, apply_role_based_filter, apply_sort,
+    apply_document_filters, apply_document_visibility, apply_pagination, apply_sort,
     map_row_to_document_with_progress, DocumentWithProgress, DOCUMENT_FIELDS, OCR_PROGRESS_FIELDS,
     OCR_PROGRESS_JOIN,
 };
@@ -168,12 +168,12 @@ fn push_search_scope(
     search_request: &SearchRequest,
     condition: &[SqlPart],
 ) {
-    apply_role_based_filter(query, user_id, user_role);
+    apply_document_visibility(query, user_id, user_role);
     if !condition.is_empty() {
         query.push(" AND ");
         push_parts(query, condition);
     }
-    apply_document_filters(query, &search_request.filters);
+    apply_document_filters(query, &search_request.filters, user_id);
 }
 
 /// The request's search mode (simple when unset).
@@ -395,28 +395,34 @@ impl Database {
                 )
             })
             .collect();
-        self.attach_labels_to_search_results(&mut results).await?;
+        self.attach_labels_to_search_results(&mut results, user_id, user_role)
+            .await?;
         Ok(results)
     }
 
-    /// Batch-loads labels onto search results.
+    /// Batch-loads labels onto search results, as `viewer_id` may see them.
     pub async fn attach_labels_to_search_results(
         &self,
         results: &mut [EnhancedDocumentResponse],
+        viewer_id: Uuid,
+        viewer_role: UserRole,
     ) -> Result<()> {
         if results.is_empty() {
             return Ok(());
         }
         let ids: Vec<Uuid> = results.iter().map(|r| r.id).collect();
         let mut labels: std::collections::HashMap<Uuid, _> = self
-            .get_labels_for_documents(&ids)
+            .get_labels_for_documents(&ids, viewer_id, viewer_role)
             .await?
             .into_iter()
             .collect();
+        let owner_ids: Vec<Uuid> = results.iter().map(|r| r.user_id).collect();
+        let mut usernames = self.get_usernames_by_ids(&owner_ids).await?;
         for result in results.iter_mut() {
             if let Some(doc_labels) = labels.remove(&result.id) {
                 result.labels = doc_labels;
             }
+            result.username = usernames.get(&result.user_id).cloned();
         }
         Ok(())
     }

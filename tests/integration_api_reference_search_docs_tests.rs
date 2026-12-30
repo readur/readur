@@ -327,6 +327,9 @@ fn copy_volatile(real: &mut Value, documented: &Value) {
     let doc = &documented["documents"][0];
     let real_doc = &mut real["documents"][0];
     copy(real_doc, doc, "id");
+    for key in ["user_id", "username"] {
+        copy(real_doc, doc, key);
+    }
     let label = &doc["labels"][0];
     let real_label = &mut real_doc["labels"][0];
     for key in ["id", "user_id", "created_at", "updated_at"] {

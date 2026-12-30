@@ -3,6 +3,7 @@ export type SectionId =
   | 'account'
   | 'ocr'
   | 'users'
+  | 'groups'
   | 'server'
   | 'api-keys'
   | 'labels'
@@ -174,6 +175,16 @@ export const SECTIONS: readonly SectionDef[] = [
     entries: [
       e('users', 'settings.userManagement.addUser', 'Add user'),
       e('users', 'settings.userManagement.tableHeaders.watchDirectory', 'Watch Directory'),
+    ],
+  },
+  {
+    id: 'groups',
+    label: 'settings.sections.groups',
+    fallback: 'Groups',
+    adminOnly: true,
+    entries: [
+      e('groups', 'settings.groupManagement.add', 'Add group'),
+      e('groups', 'settings.groupManagement.members', 'Members'),
     ],
   },
   {

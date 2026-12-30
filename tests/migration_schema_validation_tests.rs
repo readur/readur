@@ -18,8 +18,11 @@ mod migration_schema_validation_tests {
             "document_metadata",
             "metadata_fields",
             "failed_documents",
+            "groups",
+            "group_members",
             "ignored_files",
             "labels",
+            "label_grants",
             "notifications",
             "ocr_metrics",
             "ocr_queue",
@@ -120,6 +123,9 @@ mod migration_schema_validation_tests {
             ("failed_documents", "failed_documents_pkey"),
             ("ocr_queue", "ocr_queue_pkey"),
             ("labels", "labels_pkey"),
+            ("groups", "groups_pkey"),
+            ("group_members", "group_members_pkey"),
+            ("label_grants", "label_grants_pkey"),
             ("settings", "settings_pkey"),
         ];
         
@@ -139,6 +145,10 @@ mod migration_schema_validation_tests {
             ("document_metadata", "document_metadata_document_id_fkey"),
             ("document_metadata", "document_metadata_field_id_fkey"),
             ("metadata_fields", "metadata_fields_label_id_fkey"),
+            ("group_members", "group_members_group_id_fkey"),
+            ("group_members", "group_members_user_id_fkey"),
+            ("label_grants", "label_grants_label_id_fkey"),
+            ("label_grants", "label_grants_group_id_fkey"),
         ];
         
         for (table, constraint) in foreign_keys {
@@ -152,6 +162,7 @@ mod migration_schema_validation_tests {
             ("failed_documents", "check_failure_stage"),
             ("documents", "check_ocr_status"),
             ("users", "check_user_role"),
+            ("labels", "check_label_kind"),
         ];
         
         for (table, constraint) in check_constraints {
@@ -178,6 +189,8 @@ mod migration_schema_validation_tests {
             ("ocr_queue", "idx_ocr_queue_status"),
             ("ocr_queue", "idx_ocr_queue_document_id"),
             ("document_metadata", "idx_document_metadata_field_id"),
+            ("group_members", "idx_group_members_user_id"),
+            ("label_grants", "idx_label_grants_group_id"),
         ];
         
         for (table, index) in expected_indexes {

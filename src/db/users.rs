@@ -108,6 +108,24 @@ impl Database {
         Ok(rows.iter().map(user_from_row).collect())
     }
 
+    /// The usernames of the given accounts, by id; ids without an account are absent.
+    pub async fn get_usernames_by_ids(
+        &self,
+        user_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, String>> {
+        if user_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let rows = sqlx::query("SELECT id, username FROM users WHERE id = ANY($1)")
+            .bind(user_ids)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|row| (row.get("id"), row.get("username")))
+            .collect())
+    }
+
     /// Update account fields. Changing the password or deactivating the
     /// account revokes all outstanding session tokens.
     ///

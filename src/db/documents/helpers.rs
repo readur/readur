@@ -52,12 +52,40 @@ pub fn map_row_to_document(row: &sqlx::postgres::PgRow) -> Document {
     }
 }
 
-/// Applies role-based filtering to a query builder
-/// Admins can see all documents, regular users only see their own
-pub fn apply_role_based_filter(query: &mut QueryBuilder<Postgres>, user_id: Uuid, role: UserRole) {
+/// Applies the read filter to a query builder: a user reads the documents it owns and the ones
+/// that carry a shared label one of its groups has a grant on; an administrator reads every
+/// document.
+///
+/// The query must select from `documents` without an alias, because the condition names
+/// `documents.id`.
+pub fn apply_document_visibility(
+    query: &mut QueryBuilder<Postgres>,
+    user_id: Uuid,
+    role: UserRole,
+) {
+    if role == UserRole::Admin {
+        return;
+    }
+    query.push(" AND (documents.user_id = ");
+    query.push_bind(user_id);
+    query.push(
+        " OR EXISTS (SELECT 1 FROM document_labels dl \
+         JOIN labels l ON l.id = dl.label_id AND l.kind = 'shared' \
+         JOIN label_grants g ON g.label_id = l.id \
+         JOIN group_members m ON m.group_id = g.group_id \
+         WHERE dl.document_id = documents.id AND m.user_id = ",
+    );
+    query.push_bind(user_id);
+    query.push("))");
+}
+
+/// Applies the write filter to a query builder: a user may change only the documents it owns; an
+/// administrator may change every document. Reading a document never implies the right to change
+/// it.
+pub fn apply_document_ownership(query: &mut QueryBuilder<Postgres>, user_id: Uuid, role: UserRole) {
     match role {
         UserRole::Admin => {
-            // Admins can see all documents - no additional filter needed
+            // Admins can change all documents - no additional filter needed
         }
         UserRole::User => {
             query.push(" AND user_id = ");
@@ -104,8 +132,13 @@ pub fn map_row_to_document_with_progress(row: &sqlx::postgres::PgRow) -> Documen
 }
 
 /// Appends `AND ...` conditions for every set filter. User-supplied values are
-/// only ever passed through `push_bind`.
-pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &DocumentFilters) {
+/// only ever passed through `push_bind`. `user_id` is the caller, for filters that compare
+/// against the caller (such as `shared_with_me`).
+pub fn apply_document_filters(
+    query: &mut QueryBuilder<Postgres>,
+    filters: &DocumentFilters,
+    user_id: Uuid,
+) {
     if let Some(status) = filters.ocr_status.as_deref() {
         if status == "pending" {
             // Documents that never had a status set are pending as well
@@ -165,6 +198,13 @@ pub fn apply_document_filters(query: &mut QueryBuilder<Postgres>, filters: &Docu
     if let Some(to) = filters.created_to {
         query.push(" AND created_at <= ");
         query.push_bind(to);
+    }
+
+    if filters.shared_with_me == Some(true) {
+        // Visibility already limits the query to what the caller may read; this keeps only the
+        // documents owned by someone else, which for a regular user are those shared with it.
+        query.push(" AND documents.user_id <> ");
+        query.push_bind(user_id);
     }
 }
 
@@ -299,9 +339,10 @@ mod tests {
             ),
             created_from: Some(chrono::Utc::now()),
             created_to: Some(chrono::Utc::now()),
+            shared_with_me: None,
         };
         let mut query = QueryBuilder::<Postgres>::new(BASE);
-        apply_document_filters(&mut query, &filters);
+        apply_document_filters(&mut query, &filters, Uuid::nil());
         apply_sort(
             &mut query,
             Some(DocumentSortField::MimeType),
@@ -346,7 +387,7 @@ mod tests {
             ..Default::default()
         };
         let mut query = QueryBuilder::<Postgres>::new(BASE);
-        apply_document_filters(&mut query, &filters);
+        apply_document_filters(&mut query, &filters, Uuid::nil());
         assert!(query
             .sql()
             .as_str()
@@ -360,16 +401,43 @@ mod tests {
             ..Default::default()
         };
         let mut query = QueryBuilder::<Postgres>::new(BASE);
-        apply_document_filters(&mut query, &filters);
+        apply_document_filters(&mut query, &filters, Uuid::nil());
         let sql = query.sql().as_str().to_owned();
         assert!(sql.contains("AND (source_type = ANY($1))"));
         assert!(!sql.contains("source_id IS NULL"));
     }
 
     #[test]
+    fn shared_with_me_excludes_the_callers_own_documents() {
+        let caller = Uuid::new_v4();
+        let filters = DocumentFilters {
+            shared_with_me: Some(true),
+            ..Default::default()
+        };
+        let mut query = QueryBuilder::<Postgres>::new(BASE);
+        apply_document_filters(&mut query, &filters, caller);
+        let sql = query.sql().as_str().to_owned();
+        assert!(
+            sql.contains("AND documents.user_id <> $1"),
+            "missing owner filter in {sql}"
+        );
+    }
+
+    #[test]
+    fn shared_with_me_false_adds_nothing() {
+        let filters = DocumentFilters {
+            shared_with_me: Some(false),
+            ..Default::default()
+        };
+        let mut query = QueryBuilder::<Postgres>::new(BASE);
+        apply_document_filters(&mut query, &filters, Uuid::new_v4());
+        assert_eq!(query.sql(), BASE);
+    }
+
+    #[test]
     fn empty_filters_add_nothing() {
         let mut query = QueryBuilder::<Postgres>::new(BASE);
-        apply_document_filters(&mut query, &DocumentFilters::default());
+        apply_document_filters(&mut query, &DocumentFilters::default(), Uuid::nil());
         assert_eq!(query.sql(), BASE);
     }
 }

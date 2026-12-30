@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use readur::models::UserRole;
 use readur::test_utils::{document_helpers, TestContext, TestUser};
 
 async fn user_with_token(ctx: &TestContext) -> (TestUser, String) {
@@ -509,7 +510,13 @@ async fn add_document_label_reports_every_outcome() {
         );
     }
 
-    let labels = ctx.state.db.get_document_labels(document_id).await.unwrap();
+    let labels = ctx
+        .state
+        .db
+        .get_document_labels_for_user(document_id, user.user_response.id, UserRole::User)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         labels.iter().map(|l| l.id).collect::<Vec<_>>(),
         vec![label_id]
@@ -517,8 +524,9 @@ async fn add_document_label_reports_every_outcome() {
     assert!(ctx
         .state
         .db
-        .get_document_labels(foreign_document)
+        .get_document_labels_for_user(foreign_document, owner.user_response.id, UserRole::User)
         .await
+        .unwrap()
         .unwrap()
         .is_empty());
 }

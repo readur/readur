@@ -132,7 +132,7 @@ impl ReadurMcp {
         let labels = self
             .state
             .db
-            .list_labels(user.id, p.include_counts)
+            .list_labels(user.id, p.include_counts, user.role)
             .await
             .map_err(|e| format::internal("list labels", e))?;
 
@@ -294,7 +294,7 @@ impl ReadurMcp {
         let outcome = self
             .state
             .db
-            .add_document_label_for_user(p.document_id, p.label_id, user.id)
+            .add_document_label_for_user(p.document_id, p.label_id, user.id, user.role)
             .await
             .map_err(|e| format::internal("add document label", e))?;
 

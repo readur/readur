@@ -3,6 +3,7 @@ mod tests {
     use anyhow::Result;
     use axum::http::StatusCode;
     use readur::db::labels::{is_label_name_taken, LABEL_NAME_UNIQUE_CONSTRAINT};
+    use readur::models::UserRole;
     use readur::routes::labels::{CreateLabel, Label, UpdateLabel};
     use readur::test_utils::{TestAuthHelper, TestContext};
     use serde_json::json;
@@ -47,7 +48,7 @@ mod tests {
 
             // Verify label was created
             let created_label = sqlx::query_as::<_, Label>(
-                "SELECT id, user_id, name, description, color, background_color, icon, created_at, updated_at, 0::bigint as document_count, 0::bigint as source_count FROM labels WHERE id = $1"
+                "SELECT id, user_id, name, description, color, background_color, icon, created_at, updated_at, kind, 0::bigint as document_count, 0::bigint as source_count FROM labels WHERE id = $1"
             )
             .bind(label_id)
             .fetch_one(&ctx.state.db.pool)
@@ -58,7 +59,7 @@ mod tests {
             assert_eq!(created_label.description.as_ref().unwrap(), "A test label");
             assert_eq!(created_label.color, "#ff0000");
             assert_eq!(created_label.icon.as_ref().unwrap(), "star");
-            assert_eq!(created_label.user_id, user.user_response.id);
+            assert_eq!(created_label.user_id, Some(user.user_response.id));
 
             Ok(())
         }.await;
@@ -197,7 +198,7 @@ mod tests {
                     icon = COALESCE($5, icon),
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = $1 AND user_id = $6
-                RETURNING id, user_id, name, description, color, background_color, icon, created_at, updated_at, 0::bigint as document_count, 0::bigint as source_count
+                RETURNING id, user_id, name, description, color, background_color, icon, created_at, updated_at, kind, 0::bigint as document_count, 0::bigint as source_count
                 "#,
             )
             .bind(label_id)
@@ -861,9 +862,10 @@ mod tests {
             let labels = ctx
                 .state
                 .db
-                .get_document_labels(document_id)
+                .get_document_labels_for_user(document_id, user.user_response.id, UserRole::User)
                 .await
-                .expect("Failed to get document labels");
+                .expect("Failed to get document labels")
+                .expect("Document should exist");
 
             // Verify we got the label
             assert_eq!(labels.len(), 1);
@@ -879,7 +881,7 @@ mod tests {
             assert_eq!(label.color, "#FF5733");
             assert_eq!(label.background_color.as_ref().unwrap(), "#FFA500");
             assert_eq!(label.icon.as_ref().unwrap(), "star");
-            assert_eq!(label.user_id, user.user_response.id);
+            assert_eq!(label.user_id, Some(user.user_response.id));
 
             // Verify the counts are also returned (as 0 since this query doesn't join for counts)
             assert_eq!(label.document_count, 0);

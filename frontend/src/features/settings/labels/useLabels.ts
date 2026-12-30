@@ -43,18 +43,35 @@ export function useLabels() {
     }
   }, []);
 
+  const createError = (err: unknown, fallback: string): never => {
+    const info = ErrorHelper.formatErrorForDisplay(err, true);
+    const is = (code: ErrorCode) => ErrorHelper.isErrorCode(err, code);
+    if (is(ErrorCodes.LABEL_DUPLICATE_NAME)) throw new Error(t('labels.errors.duplicateName'));
+    if (is(ErrorCodes.LABEL_INVALID_NAME)) throw new Error(t('labels.errors.invalidName'));
+    if (is(ErrorCodes.LABEL_INVALID_COLOR)) throw new Error(t('labels.errors.invalidColor'));
+    if (is(ErrorCodes.LABEL_MAX_LABELS_REACHED))
+      throw new Error(t('labels.errors.maxLabelsReached'));
+    throw new Error(info.message || fallback);
+  };
+
   const createLabel = async (data: LabelInput) => {
     try {
       await api.post('/labels', data);
     } catch (err) {
-      const info = ErrorHelper.formatErrorForDisplay(err, true);
-      const is = (code: ErrorCode) => ErrorHelper.isErrorCode(err, code);
-      if (is(ErrorCodes.LABEL_DUPLICATE_NAME)) throw new Error(t('labels.errors.duplicateName'));
-      if (is(ErrorCodes.LABEL_INVALID_NAME)) throw new Error(t('labels.errors.invalidName'));
-      if (is(ErrorCodes.LABEL_INVALID_COLOR)) throw new Error(t('labels.errors.invalidColor'));
-      if (is(ErrorCodes.LABEL_MAX_LABELS_REACHED))
-        throw new Error(t('labels.errors.maxLabelsReached'));
-      throw new Error(info.message || t('settings.labels.createFailed', 'Failed to create label'));
+      return createError(err, t('settings.labels.createFailed', 'Failed to create label'));
+    }
+    notifyLabelsChanged();
+    await loader.reload();
+  };
+
+  const createSharedLabel = async (data: LabelInput) => {
+    try {
+      await labelService.createShared(data);
+    } catch (err) {
+      return createError(
+        err,
+        t('settings.sharedLabels.createFailed', 'Could not create the label.'),
+      );
     }
     notifyLabelsChanged();
     await loader.reload();
@@ -94,5 +111,5 @@ export function useLabels() {
     await loader.reload();
   };
 
-  return { loader, createLabel, updateLabel, deleteLabel };
+  return { loader, createLabel, createSharedLabel, updateLabel, deleteLabel };
 }

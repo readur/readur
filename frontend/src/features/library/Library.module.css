@@ -363,6 +363,14 @@
   flex: none;
 }
 
+/* Who owns a document shared with the reader. */
+.owner {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--fg-meta);
+  white-space: nowrap;
+}
+
 /*
  * Phones: BoardTable stacks the row, so the name takes the full width and may wrap to two lines.
  * The thumbnail repeats the type already on the meta line, so it goes; the tag moves to the start

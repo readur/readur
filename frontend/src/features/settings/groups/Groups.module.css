@@ -1,0 +1,55 @@
+/* Group members dialog: a hairline list and the add-member row. */
+
+.membersDialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.memberList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.memberRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+
+.memberRow + .memberRow {
+  border-top: 1px solid var(--line);
+}
+
+.memberInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.memberName {
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.addMemberRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.addSelect {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

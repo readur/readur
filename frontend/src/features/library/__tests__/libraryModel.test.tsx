@@ -58,6 +58,14 @@ describe('URL state', () => {
     expect(q).toMatchObject({ sort: 'created_at', order: 'desc', sortExplicit: false, types: ['pdf'], status: null, from: null, page: 1, size: 50, mode: null });
   });
 
+  test('shared=1 is the shared-with-me filter', () => {
+    const q = parse('shared=1');
+    expect(q.shared).toBe(true);
+    expect(hasFilters(q)).toBe(true);
+    expect(toParams(q).toString()).toBe('shared=1');
+    expect(NO_FILTERS.shared).toBe(false);
+  });
+
   test('round-trips through the URL, leaving defaults out', () => {
     const qs = `q=tax&sort=filename&order=asc&type=office&labels=a&${META}&status=pending&source=uploaded&from=2026-01-01&to=2026-01-31&mode=phrase&page=2&size=25`;
     expect(toParams(parse(qs)).toString()).toBe(qs);

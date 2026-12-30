@@ -18,9 +18,10 @@ import {
   useToast,
 } from '../../../ui';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isAdmin } from '../../../auth/roles';
 import type { DocumentMetadataValueInput } from '../../../types/generated';
 import { acknowledge } from '../../board/litStore';
-import type { LabelData } from '../../labels';
+import { canEditSharedDocumentMetadata, type LabelData } from '../../labels';
 import { notifyMetadataChanged } from '../../metadata/metadataData';
 import { CommentsPanel, useComments } from '../comments/CommentsPanel';
 import { DocumentDetails } from '../details/DocumentDetails';
@@ -184,6 +185,11 @@ function DocumentBody({
   const metadataDraft = useMetadataDraft(metadataState, labelNames);
   useUnsavedChanges(metadataDraft.isDirty);
   const isOwner = Boolean(user && doc && user.id === doc.user_id);
+  // A document shared with the caller through a shared label is read-only for them, except that
+  // a contributor of one of its shared labels may edit its metadata.
+  const canManage = isOwner || isAdmin(user);
+  const canEditMetadata =
+    isOwner || canEditSharedDocumentMetadata(labels.labels, labels.available);
   const retry = useRetryHistory(id, `${doc?.ocr_status ?? ''}:${awaitingRetry}`);
   const sourceName = useSourceName(doc?.source_id);
   const comments = useComments(id, { poll: tab === 'comments' });
@@ -455,7 +461,7 @@ function DocumentBody({
               </>
             ) : null}
           </Tab>
-          <Tab id="links">{t('document.tabs.links', 'Share links')}</Tab>
+          {canManage ? <Tab id="links">{t('document.tabs.links', 'Share links')}</Tab> : null}
         </TabList>
         <TabPanel id="text" className={styles.textPanel}>
           <OcrTextPanel
@@ -486,7 +492,7 @@ function DocumentBody({
                 <DocumentMetadataEditor
                   metadata={metadata}
                   draft={metadataDraft}
-                  editable={isOwner}
+                  editable={canEditMetadata}
                   onSave={(values) => void saveMetadata(values)}
                 />
               </Suspense>
@@ -530,15 +536,18 @@ function DocumentBody({
         >
           <CommentsPanel documentId={doc.id} comments={comments} />
         </TabPanel>
-        <TabPanel id="links" className={styles.panel}>
-          <SharedLinksManager documentId={doc.id} />
-        </TabPanel>
+        {canManage ? (
+          <TabPanel id="links" className={styles.panel}>
+            <SharedLinksManager documentId={doc.id} />
+          </TabPanel>
+        ) : null}
       </Tabs>
 
       <DrawerActions
         document={doc}
         isRetrying={retrying}
         isDownloading={downloading}
+        canManage={canManage}
         onDownload={download}
         onShare={() => onTabChange('links')}
         onRetry={retryOcr}

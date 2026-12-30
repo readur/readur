@@ -3,7 +3,8 @@ use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
 use super::helpers::{
-    apply_document_filters, apply_role_based_filter, map_row_to_document, DOCUMENT_FIELDS,
+    apply_document_filters, apply_document_ownership, apply_document_visibility,
+    map_row_to_document, DOCUMENT_FIELDS,
 };
 use crate::db::constraint_validation::ConstraintValidator;
 use crate::db::sanitize::ToDb;
@@ -23,7 +24,7 @@ impl Database {
         let mut query = QueryBuilder::<Postgres>::new("DELETE FROM documents WHERE id = ");
         query.push_bind(document_id);
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_ownership(&mut query, user_id, user_role);
 
         let result = query.build().execute(&self.pool).await?;
         Ok(result.rows_affected() > 0)
@@ -64,7 +65,7 @@ impl Database {
         );
         lock_jobs.push_bind(document_ids);
         lock_jobs.push(")");
-        apply_role_based_filter(&mut lock_jobs, user_id, user_role);
+        apply_document_ownership(&mut lock_jobs, user_id, user_role);
         lock_jobs.push(") ORDER BY id FOR UPDATE");
         lock_jobs.build().execute(&mut *tx).await?;
 
@@ -73,7 +74,7 @@ impl Database {
         );
         query.push_bind(document_ids.to_vec());
         query.push(")");
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_ownership(&mut query, user_id, user_role);
         query.push(
             r#" ORDER BY id FOR UPDATE
             ),
@@ -147,7 +148,7 @@ impl Database {
         query.push(" FROM documents WHERE ocr_confidence IS NOT NULL AND ocr_confidence <= ");
         query.push_bind(max_confidence);
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_ownership(&mut query, user_id, user_role);
         query.push(" ORDER BY ocr_confidence ASC, created_at DESC");
         query.push(" LIMIT ");
         query.push_bind(limit);
@@ -170,7 +171,7 @@ impl Database {
         query.push(DOCUMENT_FIELDS);
         query.push(" FROM documents WHERE ocr_status = 'failed'");
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_ownership(&mut query, user_id, user_role);
         query.push(" ORDER BY created_at DESC");
         query.push(" LIMIT ");
         query.push_bind(limit);
@@ -196,7 +197,7 @@ impl Database {
         query.push_bind(max_confidence);
         query.push("))");
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_ownership(&mut query, user_id, user_role);
         query.push(" ORDER BY CASE WHEN ocr_status = 'failed' THEN 0 ELSE 1 END, ocr_confidence ASC, created_at DESC");
         query.push(" LIMIT ");
         query.push_bind(limit);
@@ -383,7 +384,7 @@ impl Database {
             "#,
         );
 
-        apply_role_based_filter(&mut query, user_id, user_role);
+        apply_document_visibility(&mut query, user_id, user_role);
 
         let row = query.build().fetch_one(&self.pool).await?;
 
@@ -429,8 +430,8 @@ impl Database {
     ) -> Result<i64> {
         let mut query =
             QueryBuilder::<Postgres>::new("SELECT COUNT(*) as total FROM documents WHERE 1=1");
-        apply_role_based_filter(&mut query, user_id, user_role);
-        apply_document_filters(&mut query, filters);
+        apply_document_visibility(&mut query, user_id, user_role);
+        apply_document_filters(&mut query, filters, user_id);
         let row = query.build().fetch_one(&self.pool).await?;
         Ok(row.get("total"))
     }

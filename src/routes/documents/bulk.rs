@@ -68,7 +68,7 @@ pub async fn bulk_delete_documents(
     for document_id in &request.document_ids {
         match state
             .db
-            .get_document_by_id(*document_id, auth_user.user.id, auth_user.user.role)
+            .get_owned_document_by_id(*document_id, auth_user.user.id, auth_user.user.role)
             .await
         {
             Ok(Some(document)) => {

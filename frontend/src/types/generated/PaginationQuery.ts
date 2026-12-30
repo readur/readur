@@ -55,4 +55,9 @@ created_from?: string,
 /**
  * Only documents created at or before this RFC 3339 timestamp
  */
-created_to?: string, };
+created_to?: string, 
+/**
+ * Only documents owned by another account: for a regular user, the ones shared with it
+ * through a shared label
+ */
+shared_with_me?: boolean | null, };

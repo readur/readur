@@ -133,7 +133,7 @@ pub async fn create_shared_link(
     // Verify the user owns this document (or is admin)
     let document = state
         .db
-        .get_document_by_id(payload.document_id, user_id, auth_user.user.role)
+        .get_owned_document_by_id(payload.document_id, user_id, auth_user.user.role)
         .await
         .map_err(|e| {
             error!("Failed to fetch document: {}", e);
@@ -219,10 +219,10 @@ pub async fn list_shared_links_for_document(
     auth_user: AuthUser,
     Path(document_id): Path<Uuid>,
 ) -> Result<Json<Vec<SharedLinkResponse>>, SharedLinkError> {
-    // Verify document access
+    // Only the owner (or an administrator) sees a document's shared links.
     state
         .db
-        .get_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
+        .get_owned_document_by_id(document_id, auth_user.user.id, auth_user.user.role)
         .await
         .map_err(|e| {
             error!("Failed to fetch document: {}", e);

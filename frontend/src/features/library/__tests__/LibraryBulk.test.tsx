@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentUrl, renderLibrary, settle } from './libraryTestUtils';
 import { METADATA_CHANGED_EVENT } from '../../metadata/metadataData';
-import { DOCS, FIELDS, doc, documentService, labelService, listResponse, retryModal, setupLibraryMocks } from './serviceMocks';
+import { DOCS, FIELDS, doc, documentService, label, labelService, listResponse, metadataService, retryModal, setupLibraryMocks } from './serviceMocks';
 
 vi.mock('../../../services/api', async () => (await import('./serviceMocks')).apiModule());
 vi.mock('../../../services/api/labels', async () => (await import('./serviceMocks')).labelsModule());
@@ -33,6 +33,70 @@ describe('Library bulk actions', () => {
     await select(user, /invoice-march/, /lease\.pdf/);
     expect(within(bar()).getByText('2')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('disables write actions when the selection includes a document shared with the caller', async () => {
+    const user = userEvent.setup();
+    metadataService.listFields.mockResolvedValue({ data: [FIELDS.supplier] });
+    documentService.listFiltered.mockResolvedValue(
+      listResponse([DOCS[0], doc('d-shared', 'shared.pdf', { user_id: 'u2', username: 'bob' })]),
+    );
+    renderLibrary();
+    await select(user, /invoice-march/, /shared\.pdf/);
+    const toolbar = bar();
+    expect(within(toolbar).getByRole('button', { name: 'Download' })).toBeEnabled();
+    for (const name of ['Add label', 'Edit metadata', 'Retry OCR', 'Delete']) {
+      expect(within(toolbar).getByRole('button', { name })).toBeDisabled();
+    }
+    expect(
+      within(toolbar).getByText('Shared documents in the selection can only be downloaded'),
+    ).toBeInTheDocument();
+  });
+
+  test('lets a contributor edit metadata of a shared document without enabling other writes', async () => {
+    const user = userEvent.setup();
+    const sharedLabel = label('l-shared', 'Invoices', { kind: 'shared', user_id: null });
+    labelService.list.mockResolvedValue({
+      data: [{ ...sharedLabel, my_role: 'contributor' as const }],
+    });
+    metadataService.listFields.mockResolvedValue({ data: [FIELDS.supplier] });
+    documentService.listFiltered.mockResolvedValue(
+      listResponse([
+        DOCS[0],
+        doc('d-shared', 'shared.pdf', { user_id: 'u2', username: 'bob', labels: [sharedLabel] }),
+      ]),
+    );
+    renderLibrary();
+    await select(user, /invoice-march/, /shared\.pdf/);
+    const toolbar = bar();
+    expect(within(toolbar).getByRole('button', { name: 'Edit metadata' })).toBeEnabled();
+    for (const name of ['Add label', 'Retry OCR', 'Delete']) {
+      expect(within(toolbar).getByRole('button', { name })).toBeDisabled();
+    }
+    expect(
+      within(toolbar).getByText('Shared documents only allow download and metadata edits'),
+    ).toBeInTheDocument();
+  });
+
+  test('lets an administrator delete and retry another owner’s documents', async () => {
+    const user = userEvent.setup();
+    metadataService.listFields.mockResolvedValue({ data: [FIELDS.supplier] });
+    documentService.listFiltered.mockResolvedValue(
+      listResponse([
+        DOCS[0],
+        doc('d-other', 'other.pdf', { user_id: 'u2', username: 'bob' }),
+      ]),
+    );
+    renderLibrary('/documents', undefined, 'admin');
+    await select(user, /invoice-march/, /other\.pdf/);
+    const toolbar = bar();
+    expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: 'Retry OCR' })).toBeEnabled();
+    expect(within(toolbar).getByRole('button', { name: 'Add label' })).toBeDisabled();
+    expect(within(toolbar).getByRole('button', { name: 'Edit metadata' })).toBeDisabled();
+    expect(
+      within(toolbar).queryByText('Shared documents in the selection can only be downloaded'),
+    ).not.toBeInTheDocument();
   });
 
   test('Space on a focused row selects it', async () => {

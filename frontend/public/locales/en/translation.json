@@ -1141,7 +1141,8 @@
       "server": "Server",
       "users": "Users",
       "account": "Account",
-      "metadata": "Document metadata"
+      "metadata": "Document metadata",
+      "groups": "Groups"
     },
     "summary": {
       "advanced": "window {{w}} · morphology {{m}} · equalization {{h}} · save images {{s}}",
@@ -1197,6 +1198,59 @@
       "updatePassword": "Update password",
       "wrongCurrentPassword": "Current password is incorrect",
       "passwordTooLong": "Password must be at most {{max}} bytes long"
+    },
+    "groupManagement": {
+      "intro": "Groups are sets of accounts. A shared label grants a role to a group, and every member of the group gets it.",
+      "add": "Add group",
+      "edit": "Edit {{name}}",
+      "createTitle": "Create group",
+      "editTitle": "Edit group",
+      "name": "Name",
+      "description": "Description",
+      "nameRequired": "Enter a name.",
+      "members": "Members",
+      "membersOf": "Members of {{name}}",
+      "addMember": "Add member",
+      "addMemberButton": "Add",
+      "removeMember": "Remove {{name}}",
+      "noMembers": "No members yet",
+      "empty": "No groups yet",
+      "loadFailed": "Failed to load groups",
+      "saveFailed": "Could not save the group.",
+      "created": "Group created",
+      "updated": "Group updated",
+      "deleted": "Group deleted",
+      "deleteTitle": "Delete group",
+      "delete": "Delete {{name}}",
+      "deleteMessage": "Delete {{name}}? Its members lose access to every shared label the group was granted.",
+      "deleteFailed": "Could not delete the group.",
+      "addMemberFailed": "Could not add the member.",
+      "removeMemberFailed": "Could not remove the member."
+    },
+    "sharedLabels": {
+      "title": "Shared labels",
+      "intro": "A shared label is a category with no owner. Members of a granted group see every document that carries it; contributors may also put it on their own documents.",
+      "create": "Create shared label",
+      "permissions": "Permissions of {{name}}",
+      "group": "Group",
+      "role": "Role",
+      "roleViewer": "Viewer",
+      "roleContributor": "Contributor",
+      "addGrant": "Add group",
+      "removeGrant": "Remove {{name}}",
+      "noGrants": "No groups have access yet",
+      "documents": "Documents",
+      "empty": "No shared labels yet",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete shared label",
+      "deleteMessage": "Delete {{name}}? It is removed from every document, and those documents stop being shared unless another shared label keeps them visible.",
+      "loadFailed": "Failed to load shared labels",
+      "loadGrantsFailed": "Could not load the permissions.",
+      "saveFailed": "Could not save the permissions.",
+      "createFailed": "Could not create the label.",
+      "deleteFailed": "Could not delete the label.",
+      "deleted": "Shared label deleted",
+      "selectGroup": "Select a group"
     }
   },
   "labels": {
@@ -1238,7 +1292,8 @@
       "noLabelsMatch": "No labels match \"{{query}}\"",
       "noLabelsAvailable": "No labels available",
       "label": "Labels",
-      "selected": "Selected labels"
+      "selected": "Selected labels",
+      "sharedCategory": "Shared category"
     },
     "empty": {
       "title": "No labels found",
@@ -1303,6 +1358,10 @@
     },
     "tag": {
       "remove": "Remove {{name}}"
+    },
+    "kind": {
+      "personal": "Personal",
+      "shared": "Shared"
     }
   },
   "notifications": {
@@ -2330,7 +2389,7 @@
       "metadataField": "Field",
       "metadataFieldPlaceholder": "Choose a field",
       "metadataNoFields": "No field applies to all of them",
-      "metadataFieldsHidden": "A label’s fields are offered only when every selected document has that label.",
+      "metadataFieldsHidden": "Fields are offered only when they apply to every selected document.",
       "metadataOperation": "Change",
       "metadataSet": "Set a value",
       "metadataClear": "Clear the value",
@@ -2346,7 +2405,9 @@
       "metadataWasSet": "{{name}} set on {{count}} documents",
       "metadataWasSet_one": "{{name}} set on 1 document",
       "metadataWasCleared": "{{name}} cleared on {{count}} documents",
-      "metadataWasCleared_one": "{{name}} cleared on 1 document"
+      "metadataWasCleared_one": "{{name}} cleared on 1 document",
+      "readOnlyNote": "Shared documents in the selection can only be downloaded",
+      "sharedMetadataNote": "Shared documents only allow download and metadata edits"
     },
     "cancel": "Cancel",
     "columns": {
@@ -2424,7 +2485,8 @@
         "dateUpTo": "{{field}} up to {{value}}",
         "unreadable": "Unreadable filter",
         "unknownField": "Unknown field"
-      }
+      },
+      "shared": "Shared with me"
     },
     "help": {
       "boolean": "Operators",
@@ -2544,7 +2606,9 @@
       "grid": "Grid",
       "label": "Layout",
       "table": "Table"
-    }
+    },
+    "sharedBy": "Shared by {{name}}",
+    "sharedWithYou": "Shared with you"
   },
   "intake": {
     "actions": {

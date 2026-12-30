@@ -7,6 +7,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use readur::models::UserRole;
 use readur::test_utils::{document_helpers::create_test_document_with_hash, TestContext};
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -412,21 +413,32 @@ async fn attaching_upload_labels_skips_anything_not_the_users() {
         a.documents[0],
         &[a.labels[0], b.labels[0], Uuid::new_v4()],
         a.id,
+        UserRole::User,
     )
     .await
     .unwrap();
     assert_eq!(labels_on(pool, a.documents[0]).await, vec![a.labels[0]]);
 
     // Someone else's document is left alone, whichever labels are named.
-    db.add_labels_to_document(b.documents[0], &[a.labels[1], b.labels[1]], a.id)
-        .await
-        .unwrap();
+    db.add_labels_to_document(
+        b.documents[0],
+        &[a.labels[1], b.labels[1]],
+        a.id,
+        UserRole::User,
+    )
+    .await
+    .unwrap();
     assert!(labels_on(pool, b.documents[0]).await.is_empty());
 
     // Repeating an attachment is a no-op.
-    db.add_labels_to_document(a.documents[0], &[a.labels[0], a.labels[0]], a.id)
-        .await
-        .unwrap();
+    db.add_labels_to_document(
+        a.documents[0],
+        &[a.labels[0], a.labels[0]],
+        a.id,
+        UserRole::User,
+    )
+    .await
+    .unwrap();
     assert_eq!(labels_on(pool, a.documents[0]).await, vec![a.labels[0]]);
 }
 

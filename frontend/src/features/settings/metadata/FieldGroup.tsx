@@ -21,10 +21,13 @@ interface FieldGroupProps {
   title: string;
   /** Lines under the title, e.g. the label's description and counts. */
   details?: ReactNode;
+  /** Content at the bottom of the card, after its fields. */
+  footer?: ReactNode;
   labelId: string | null;
   fields: MetadataField[];
   emptyText: string;
-  actions: FieldActions;
+  /** Omitted when the fields are read-only for the caller. */
+  actions?: FieldActions;
 }
 
 /** The fields that apply to every document, or those of one label. */
@@ -33,6 +36,7 @@ export function FieldGroup({
   headingAs: Heading,
   title,
   details,
+  footer,
   labelId,
   fields,
   emptyText,
@@ -49,14 +53,16 @@ export function FieldGroup({
           </Heading>
           {details}
         </div>
-        <Button
-          size="sm"
-          icon={<Add fontSize="inherit" />}
-          aria-describedby={headingId}
-          onPress={() => actions.onAdd(labelId)}
-        >
-          {t('metadata.actions.addField', 'Add field')}
-        </Button>
+        {actions ? (
+          <Button
+            size="sm"
+            icon={<Add fontSize="inherit" />}
+            aria-describedby={headingId}
+            onPress={() => actions.onAdd(labelId)}
+          >
+            {t('metadata.actions.addField', 'Add field')}
+          </Button>
+        ) : null}
       </div>
       {fields.length === 0 ? (
         <p className={shared.meta}>{emptyText}</p>
@@ -67,11 +73,12 @@ export function FieldGroup({
           ))}
         </ul>
       )}
+      {footer ? <div className={shared.cardKind}>{footer}</div> : null}
     </Card>
   );
 }
 
-function FieldRow({ field, actions }: { field: MetadataField; actions: FieldActions }) {
+function FieldRow({ field, actions }: { field: MetadataField; actions?: FieldActions }) {
   const { t } = useTranslation();
   return (
     <li className={styles.fieldRow}>
@@ -83,21 +90,23 @@ function FieldRow({ field, actions }: { field: MetadataField; actions: FieldActi
         </span>
         {field.description ? <span className={shared.meta}>{field.description}</span> : null}
       </div>
-      <span className={styles.fieldActions}>
-        <IconButton
-          size="sm"
-          label={`${t('metadata.actions.editField', 'Edit field')} ${field.name}`}
-          icon={<Edit fontSize="inherit" />}
-          onPress={() => actions.onEdit(field)}
-        />
-        <IconButton
-          size="sm"
-          variant="ghost"
-          label={`${t('metadata.actions.deleteField', 'Delete field')} ${field.name}`}
-          icon={<Delete fontSize="inherit" />}
-          onPress={() => actions.onDelete(field)}
-        />
-      </span>
+      {actions ? (
+        <span className={styles.fieldActions}>
+          <IconButton
+            size="sm"
+            label={`${t('metadata.actions.editField', 'Edit field')} ${field.name}`}
+            icon={<Edit fontSize="inherit" />}
+            onPress={() => actions.onEdit(field)}
+          />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            label={`${t('metadata.actions.deleteField', 'Delete field')} ${field.name}`}
+            icon={<Delete fontSize="inherit" />}
+            onPress={() => actions.onDelete(field)}
+          />
+        </span>
+      ) : null}
     </li>
   );
 }

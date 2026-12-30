@@ -202,7 +202,7 @@ GET /api/documents?limit=50&offset=100
 
 ## Endpoints
 
-Each group starts with a table of its endpoints. The access column says who may call an endpoint: `public` needs no credential, `user` needs any signed-in user, `admin` needs an administrator, and `admin or self` lets a user act on their own account and an administrator on any. Regular users only ever see and change their own documents, labels, sources and other data.
+Each group starts with a table of its endpoints. The access column says who may call an endpoint: `public` needs no credential, `user` needs any signed-in user, `admin` needs an administrator, and `admin or self` lets a user act on their own account and an administrator on any. Regular users only ever see and change their own documents, labels, sources and other data, plus the documents and labels shared with them through a [shared label](#labels).
 
 ### Authentication Endpoints
 
@@ -494,6 +494,7 @@ The two cleanup endpoints act on the caller's own documents, administrators incl
 | `metadata` | JSON array, URL-encoded | | [Conditions on custom metadata values](#metadata-conditions); a document must meet all of them |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
+| `shared_with_me` | boolean | | Only documents owned by another account: for a regular user, the ones shared with it through a shared label |
 
 Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, an invalid UUID, an unknown `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to`, gets `400 Bad Request`.
 
@@ -520,6 +521,7 @@ Authorization: Bearer <token>
       "created_at": "2024-03-10T09:00:00Z",
       "updated_at": "2024-03-10T09:00:00Z",
       "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "username": "alice",
       "file_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       "has_ocr_text": true,
       "ocr_confidence": 95.5,
@@ -537,7 +539,7 @@ Authorization: Bearer <token>
 }
 ```
 
-`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `file_path` is the document's storage path on the server; only administrators see it, everyone else (the owner included) gets `null`, here and wherever else a document is returned (`GET /api/documents/{id}`, `GET /api/documents/duplicates`, a source's `recent_documents`). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
+`labels` holds the document's labels in the format of [Create a Label](#create-a-label). `username` is the name of the account that owns the document, which is not always the caller: a document shared through a [shared label](#labels) belongs to the user who uploaded it. `file_path` is the document's storage path on the server; only administrators see it, everyone else (the owner included) gets `null`, here and wherever else a document is returned (`GET /api/documents/{id}`, `GET /api/documents/duplicates`, a source's `recent_documents`). `ocr_confidence` runs from 0 to 100. `ocr_status` is `pending`, `processing`, `completed` or `failed`. `has_more` says whether another page follows.
 
 #### Upload a Document
 
@@ -711,6 +713,7 @@ All search endpoints only see the documents the caller may see (their own; admin
 | `ocr_status` | string | | `pending` (also documents without a status), `processing`, `completed` or `failed` |
 | `created_from` | RFC 3339 timestamp | | Documents created at or after this instant |
 | `created_to` | RFC 3339 timestamp | | Documents created at or before this instant |
+| `shared_with_me` | boolean | | Only documents owned by another account: for a regular user, the ones shared with it through a shared label |
 
 Filters combine with AND. A comma-separated list takes up to 50 values and 2000 bytes; `mime_types` takes up to 200 values and 8000 bytes. A longer list, a query that is too short or too long, an out-of-range `limit`, `offset` or `snippet_length`, an unknown `search_mode`, `sort_by` or `ocr_status`, an invalid `metadata` condition, or `created_from` later than `created_to` is a `400 Bad Request`. Errors have the usual [error body](#errors). All three endpoints use the same codes, and the message says what is wrong: for example `SEARCH_QUERY_TOO_SHORT`, or `SEARCH_INVALID_SYNTAX` for an unknown `ocr_status`, a `metadata` value that does not suit its `op`, or more than 10 conditions. A parameter that cannot be parsed, such as an unknown `search_mode`, an invalid UUID, malformed JSON or a list that is too long, gets `BAD_REQUEST`. A search the server cannot run gets `503 Service Unavailable` (`SEARCH_INDEX_UNAVAILABLE`). `GET /api/search` also refuses more than 10000 matches with `413` (`SEARCH_TOO_MANY_RESULTS`).
 
@@ -740,6 +743,8 @@ Search in any mode, ranked by relevance (`search_rank`; in fuzzy mode the pg_trg
   "documents": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
+      "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "username": "alice",
       "filename": "march_invoice.pdf",
       "original_filename": "march_invoice.pdf",
       "file_size": 2048,
@@ -756,6 +761,7 @@ Search in any mode, ranked by relevance (`search_rank`; in fuzzy mode the pg_trg
           "icon": null,
           "created_at": "2024-03-01T08:00:00Z",
           "updated_at": "2024-03-01T08:00:00Z",
+          "kind": "personal",
           "document_count": 0,
           "source_count": 0
         }
@@ -835,20 +841,25 @@ The MIME types of the caller's documents and the names of all their labels, each
 
 ### Labels
 
-Labels belong to the user who creates them. Every new account starts with a few default labels.
+A label is either **personal** (it belongs to the user who creates it, and nobody else sees it) or **shared** (a category with no owner, which only an administrator creates). Every new account starts with a few default personal labels.
+
+A shared label grants a role to groups: a member of a granted group sees the label and every document that carries it (`viewer`), and may also put the label on its own documents (`contributor`), which shares those documents with the other members of the granted groups. Putting a shared label on a document is what shares it; taking the label off takes the document out of the groups' view again, unless another shared label keeps it visible. A personal label is never shown to anyone but its owner.
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
-| `GET /api/labels` | user | The user's labels; with `?include_counts=true` each carries its `document_count` and `source_count` (otherwise both are 0) |
-| `POST /api/labels` | user | Create a label |
-| `GET /api/labels/{id}` | user | One label |
-| `PUT /api/labels/{id}` | user | Change a label's `name`, `description`, `color`, `background_color` or `icon` (send only what changes) |
-| `DELETE /api/labels/{id}` | user | Delete a label and remove it from every document. Its [metadata fields](#document-metadata) and their values are deleted too |
-| `GET /api/labels/documents/{document_id}` | user | A document's labels; administrators can read those of any document, but only its owner can change them |
-| `PUT /api/labels/documents/{document_id}` | user | Replace a document's labels |
-| `POST /api/labels/documents/{document_id}/labels/{label_id}` | user | Add one label to a document |
-| `DELETE /api/labels/documents/{document_id}/labels/{label_id}` | user | Remove one label from a document |
-| `POST /api/labels/bulk/documents` | user | Add, remove or replace labels on many documents: `{"document_ids": [...], "label_ids": [...], "mode": "add"}`, with `mode` `add`, `remove` or `replace` |
+| `GET /api/labels` | user | The caller's personal labels and the shared labels it has a grant on. Each carries `kind` and `my_role` (`viewer` or `contributor` for a shared label, `null` otherwise); with `?include_counts=true` each also carries its `document_count` and `source_count` (otherwise both are 0) |
+| `POST /api/labels` | user | Create a personal label |
+| `POST /api/labels/shared` | admin | Create a shared label; it grants nothing until groups are added to it |
+| `GET /api/labels/{id}` | user | One label the caller may see, with its `kind` and `my_role` |
+| `PUT /api/labels/{id}` | user | Change a label's `name`, `description`, `color`, `background_color` or `icon` (send only what changes); a shared label only an administrator may change |
+| `DELETE /api/labels/{id}` | user | Delete a label and remove it from every document. Its [metadata fields](#document-metadata) and their values are deleted too. A shared label only an administrator may delete; its grants go with it, so documents that carried it stop being shared unless another shared label keeps them visible |
+| `GET /api/labels/{id}/grants` | admin | The groups a shared label grants a role to |
+| `PUT /api/labels/{id}/grants` | admin | Replace those grants: `{"grants": [{"group_id": "...", "role": "viewer"}]}`, with `role` `viewer` or `contributor` |
+| `GET /api/labels/documents/{document_id}` | user | A document's labels; its owner and administrators see all of them, anyone else only the shared labels they have a grant on. Only the owner can change them |
+| `PUT /api/labels/documents/{document_id}` | user | Replace the labels of one of the caller's own documents; a shared label needs the contributor role |
+| `POST /api/labels/documents/{document_id}/labels/{label_id}` | user | Add one label to one of the caller's own documents; a shared label needs the contributor role |
+| `DELETE /api/labels/documents/{document_id}/labels/{label_id}` | user | Remove one label from one of the caller's own documents |
+| `POST /api/labels/bulk/documents` | user | Add, remove or replace labels on many of the caller's own documents: `{"document_ids": [...], "label_ids": [...], "mode": "add"}`, with `mode` `add`, `remove` or `replace` |
 
 #### Create a Label
 
@@ -881,6 +892,7 @@ Content-Type: application/json
   "icon": null,
   "created_at": "2026-04-21T12:34:56Z",
   "updated_at": "2026-04-21T12:34:56Z",
+  "kind": "personal",
   "document_count": 0,
   "source_count": 0
 }
@@ -916,6 +928,7 @@ Content-Type: application/json
     "icon": null,
     "created_at": "2026-04-21T12:34:56Z",
     "updated_at": "2026-04-21T12:34:56Z",
+    "kind": "personal",
     "document_count": 0,
     "source_count": 0
   }
@@ -924,22 +937,37 @@ Content-Type: application/json
 
 The list replaces the document's labels: labels not listed are removed, and an empty list removes them all.
 
-### Document Metadata
+### Groups
 
-A metadata field holds one detail about a document, such as a supplier, an amount or whether an invoice is paid. Fields belong to the user who creates them. A field is either general (`label_id` is null) and applies to all of the user's documents, or belongs to one of the user's labels and applies only to documents that carry that label.
-
-Only the owner of a document can change its values; administrators can read them. Removing a label from a document hides the values of that label's fields until the label is added again. Deleting a label deletes its fields and all their values.
+A group is a named set of accounts an administrator manages; shared labels grant their roles to groups. Deleting a group removes its memberships and the grants it holds, so the documents of a shared label it was the only group of stop being shared.
 
 | Endpoint | Access | What it does |
 |----------|--------|--------------|
-| `GET /api/metadata/fields` | user | The user's metadata fields: general fields first, then label fields |
-| `POST /api/metadata/fields` | user | Create a field |
-| `GET /api/metadata/fields/{id}` | user | One metadata field |
-| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change, and sending them is a `422 Unprocessable Entity` |
-| `DELETE /api/metadata/fields/{id}` | user | Delete a field and its values on every document |
-| `GET /api/metadata/documents/{document_id}` | user | The fields that apply to the document, and its values |
-| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document |
-| `POST /api/metadata/bulk/documents` | user | Make the same changes on several documents |
+| `GET /api/groups` | admin | Every group with its `member_count` |
+| `POST /api/groups` | admin | Create a group: `{"name": "Finance", "description": "..."}` |
+| `GET /api/groups/{id}` | admin | One group |
+| `PUT /api/groups/{id}` | admin | Change a group's `name` or `description` (send only what changes; an empty description clears it) |
+| `DELETE /api/groups/{id}` | admin | Delete a group, its memberships and its label grants |
+| `GET /api/groups/{id}/members` | admin | The accounts in the group |
+| `POST /api/groups/{id}/members` | admin | Add an account: `{"user_id": "..."}`; adding one that is already a member changes nothing |
+| `DELETE /api/groups/{id}/members/{user_id}` | admin | Remove an account from the group |
+
+### Document Metadata
+
+A metadata field holds one detail about a document, such as a supplier, an amount or whether an invoice is paid. Fields belong to the user who creates them. A field is either general (`label_id` is null) and applies to all of the user's documents, belongs to one of the user's labels and applies only to documents that carry that label, or (created by an administrator) belongs to a [shared label](#labels) and applies to every document that carries it, whoever owns the document.
+
+Anyone who can read a document can read its metadata values. Its owner can change them; on a document shared through a shared label, a `contributor` of one of its shared labels can change all of its applicable metadata values too, while a `viewer` cannot. Administrators can read them, and can edit documents that carry a shared label (they hold the contributor role on every shared label). Removing a label from a document hides the values of that label's fields until the label is added again. Deleting a label deletes its fields and all their values.
+
+| Endpoint | Access | What it does |
+|----------|--------|--------------|
+| `GET /api/metadata/fields` | user | The user's metadata fields (general fields first, then label fields) and the fields of shared labels it can see |
+| `POST /api/metadata/fields` | user | Create a field; a shared label can only be its scope for an administrator |
+| `GET /api/metadata/fields/{id}` | user | One metadata field; a shared-label field only for an administrator |
+| `PUT /api/metadata/fields/{id}` | user | Change a field's `name`, `description` or (for `select`) `options` (send only what changes); `field_type` and `label_id` cannot change, and sending them is a `422 Unprocessable Entity`; a shared-label field only for an administrator |
+| `DELETE /api/metadata/fields/{id}` | user | Delete a field and its values on every document; a shared-label field only for an administrator |
+| `GET /api/metadata/documents/{document_id}` | user | The fields that apply to the document, and its values; any user who can read the document may call it |
+| `PATCH /api/metadata/documents/{document_id}` | user | Change the listed values of a document; the document's owner or a contributor of one of its shared labels |
+| `POST /api/metadata/bulk/documents` | user | Make the same changes on several documents that are owned by the caller or shared through a label it contributes to |
 
 #### Metadata Fields and Values
 
@@ -1136,6 +1164,7 @@ Authorization: Bearer <token>
       "created_at": "2024-03-10T09:00:00Z",
       "updated_at": "2024-03-10T09:00:00Z",
       "user_id": "0b9e8d7c-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+      "username": "alice",
       "file_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       "has_ocr_text": true,
       "ocr_confidence": 95.5,
