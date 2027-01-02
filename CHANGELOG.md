@@ -1,5 +1,45 @@
 # Changelog
 
+## [3.2.1](https://github.com/readur/readur/compare/v3.2.0...v3.2.1) (2027-01-02)
+
+
+### Miscellaneous Chores
+
+* **container:** Update image rust (1.100 ➔ 1.101) ([#1281](https://github.com/readur/readur/issues/1281)) ([3d89c64](https://github.com/readur/readur/commit/3d89c64a8bab81bc6749da6f5b785d17079d148c))
+* **container:** Update image sigoden/dufs (v0.47.0 ➔ v0.48.0) ([#1251](https://github.com/readur/readur/issues/1251)) ([6a179f8](https://github.com/readur/readur/commit/6a179f843340f2a2d3f6b8f41b64e2b355940214))
+* **container:** Update image sigoden/dufs (v0.48.0 ➔ v0.49.0) ([#1269](https://github.com/readur/readur/issues/1269)) ([5b07e0f](https://github.com/readur/readur/commit/5b07e0feb11e15205363f8cd3b1b924d6f188fb3))
+* **deps:** Update dependency ocrmypdf (17.15.1 ➔ 17.16.0) ([#1268](https://github.com/readur/readur/issues/1268)) ([d22e642](https://github.com/readur/readur/commit/d22e642d3a1edfb8b5d8331899d8c9a7985026ae))
+* **deps:** Update dependency ocrmypdf (17.16.0 ➔ 17.16.1) ([#1289](https://github.com/readur/readur/issues/1289)) ([fefd049](https://github.com/readur/readur/commit/fefd0494004171b52d12548cf9a711b91bcf1787))
+* **github-action:** Update action taiki-e/install-action (v2.91.10 ➔ v2.91.11) ([#1275](https://github.com/readur/readur/issues/1275)) ([646d7df](https://github.com/readur/readur/commit/646d7df110923bb27bb0225af15a86de0460ce96))
+* **github-action:** Update action taiki-e/install-action (v2.91.6 ➔ v2.91.7) ([#1257](https://github.com/readur/readur/issues/1257)) ([b5e2678](https://github.com/readur/readur/commit/b5e26781ae39ff679a2d88596ca0efe0c8691916))
+* **github-action:** Update action taiki-e/install-action (v2.91.8 ➔ v2.91.9) ([#1270](https://github.com/readur/readur/issues/1270)) ([eeeedd2](https://github.com/readur/readur/commit/eeeedd26501abcf1203e324d8b9147943703aeb9))
+* **github-action:** Update github-actions ([#1265](https://github.com/readur/readur/issues/1265)) ([4a62b22](https://github.com/readur/readur/commit/4a62b22b7ed29777917ac5bbc1bed264f19bca1a))
+* **github-action:** Update github-actions ([#1272](https://github.com/readur/readur/issues/1272)) ([8158c02](https://github.com/readur/readur/commit/8158c02aebdb5d45b86650d9afd3f47590036a03))
+* **github-action:** Update github-actions ([#1279](https://github.com/readur/readur/issues/1279)) ([767ccee](https://github.com/readur/readur/commit/767cceeed1a2eed187e03dcfb541ddd13fc9b570))
+* **helm:** Update chart common (5.4.0 ➔ 5.5.2) ([#1278](https://github.com/readur/readur/issues/1278)) ([e588c5e](https://github.com/readur/readur/commit/e588c5ec8ad4c18bc006f012337c7ae8980649f9))
+* **mise:** Update tool aqua:zizmorcore/zizmor (1.33.1 ➔ 1.34.0) ([#1288](https://github.com/readur/readur/issues/1288)) ([b3a89df](https://github.com/readur/readur/commit/b3a89dfa24732d16d571db877c9c0ea8f1df9ed8))
+* **mise:** Update tool rust (1.100.1 ➔ 1.101.0) ([#1266](https://github.com/readur/readur/issues/1266)) ([34c1458](https://github.com/readur/readur/commit/34c14586520dba0415f39f129d7c9fd52e978e4c))
+* **npm:** Update dependency @vitejs/plugin-react (6.3.1 ➔ 6.4.0) ([#1254](https://github.com/readur/readur/issues/1254)) ([5da0429](https://github.com/readur/readur/commit/5da04293a09831940201045cd5c56051c2002620))
+* **npm:** Update dependency axios (1.22.0 ➔ 1.23.0) ([#1259](https://github.com/readur/readur/issues/1259)) ([1f333f8](https://github.com/readur/readur/commit/1f333f81401d5ea4ee96e86675bb508418313fa0))
+* **npm:** Update dependency lucide-react (1.94.0 ➔ 1.95.0) ([#1253](https://github.com/readur/readur/issues/1253)) ([ff2c601](https://github.com/readur/readur/commit/ff2c601c6ba868b2eaef944e49f3f054358c2718))
+* **npm:** Update dependency lucide-react (1.95.0 ➔ 1.96.0) ([#1262](https://github.com/readur/readur/issues/1262)) ([926e274](https://github.com/readur/readur/commit/926e2744528a4d50c716c1e8549999fabbb2d8f0))
+* **npm:** Update dependency lucide-react (1.96.0 ➔ 1.97.0) ([#1290](https://github.com/readur/readur/issues/1290)) ([abead8a](https://github.com/readur/readur/commit/abead8a6f647456325d460033b0a15999868a763))
+* **npm:** Update dependency vite (8.4.5 ➔ 8.4.6) ([#1267](https://github.com/readur/readur/issues/1267)) ([d402ff2](https://github.com/readur/readur/commit/d402ff24362a4d5a732c7c4318f33a357356c54c))
+* **rust:** Update aws-sdk-rust monorepo ([#1225](https://github.com/readur/readur/issues/1225)) ([f5e87f4](https://github.com/readur/readur/commit/f5e87f431dc77d49784dd53c18b2e3371d8d0440))
+* **rust:** Update aws-sdk-rust monorepo ([#1287](https://github.com/readur/readur/issues/1287)) ([5ab6c14](https://github.com/readur/readur/commit/5ab6c148df14d6c0e831772ba20b47e0f8bdcc31))
+* **rust:** Update crate async-trait (0.1.92 ➔ 0.1.95) ([#1273](https://github.com/readur/readur/issues/1273)) ([0ac44f8](https://github.com/readur/readur/commit/0ac44f80af059bfa93e0c5d4357963bdfac4599b))
+* **rust:** Update crate aws-sdk-s3 (1.166.0 ➔ 1.167.0) ([#1264](https://github.com/readur/readur/issues/1264)) ([2795efd](https://github.com/readur/readur/commit/2795efdebc5a1108c5dfbc03e027c908da5b0735))
+* **rust:** Update crate hyper-util (0.1.22 ➔ 0.1.23) ([#1283](https://github.com/readur/readur/issues/1283)) ([1122f19](https://github.com/readur/readur/commit/1122f19bba2efb5601c2f3c3bcf8e6cb1f7f1cac))
+* **rust:** Update crate reqwest (0.13.5 ➔ 0.13.6) ([#1285](https://github.com/readur/readur/issues/1285)) ([7cef131](https://github.com/readur/readur/commit/7cef131130ae648341325d0f45c7d586713fd6a1))
+* **rust:** Update crate rmcp (3.16.0 ➔ 3.17.0) ([#1255](https://github.com/readur/readur/issues/1255)) ([34c4834](https://github.com/readur/readur/commit/34c48343569ff23d0c7d1f2bd2b3be81807c4180))
+* **rust:** Update crate rmcp (3.17.0 ➔ 3.17.1) ([#1280](https://github.com/readur/readur/issues/1280)) ([b315240](https://github.com/readur/readur/commit/b315240a62298749d07ee2a6dd2e8f21edbe6de0))
+* **rust:** Update crate tesseract (0.15.2 ➔ 0.16.1) ([#1274](https://github.com/readur/readur/issues/1274)) ([d24b303](https://github.com/readur/readur/commit/d24b303321b86f49dfa6ab754afe6d0e00566442))
+* **rust:** Update crate thiserror (2.0.21 ➔ 2.0.23) ([#1261](https://github.com/readur/readur/issues/1261)) ([8646692](https://github.com/readur/readur/commit/8646692cadd6a0a277e8ea48ce4fd8e7db4b0069))
+* **rust:** Update crate thiserror (2.0.23 ➔ 2.0.24) ([#1263](https://github.com/readur/readur/issues/1263)) ([ec46115](https://github.com/readur/readur/commit/ec46115b58d1d0e445613ed57b8a830bc056b0bf))
+* **rust:** Update crate uuid (1.29.3 ➔ 1.30.0) ([#1260](https://github.com/readur/readur/issues/1260)) ([600906c](https://github.com/readur/readur/commit/600906c0faa059630e26e59ce4930138bb047832))
+* **rust:** Update crate zip (9.10.0 ➔ 9.10.1) ([#1258](https://github.com/readur/readur/issues/1258)) ([f5a997a](https://github.com/readur/readur/commit/f5a997aba7afd6bfb363ba17052f8e0e9b27f625))
+* **rust:** Update github-actions ([#1286](https://github.com/readur/readur/issues/1286)) ([168db3d](https://github.com/readur/readur/commit/168db3d4bc9f9a155316d844bccc16139dcda52b))
+
 ## [3.2.0](https://github.com/readur/readur/compare/v3.1.7...v3.2.0) (2026-12-25)
 
 
